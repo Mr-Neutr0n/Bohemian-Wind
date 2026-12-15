@@ -3,6 +3,8 @@ r"""Checks of the Windows bundle and of the installer, run by the build server a
 
     python packaging\windows\check.py tests      <work>   every test of the repository, run by the bundle's own Python
     python packaging\windows\check.py installer  <out>    install, run the demo and the installed start, uninstall
+    python packaging\windows\check.py msix       <out>    the Store package: install it, start it from its Start-menu
+                                                         entry, run the demo inside it, remove it (build server only)
 
 "tests" needs BW_DEMO_CSV for the synthetic-mast tests (see .github/workflows/tests.yml) and the internet for pytest.
 "installer" works on a copy of the user folder made for the check, so nothing of the person running it is touched,
@@ -219,14 +221,137 @@ def installer(out: Path) -> None:
     say("The installer installs, the installed copy works, and the removal leaves nothing behind.")
 
 
+# ---------- the Store package ----------
+
+def powershell(script: str, what: str) -> str:
+    """Windows PowerShell 5.1, which has the Appx commands. Its output; a failure stops the check."""
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",  # noqa: S603,S607
+                        "$ErrorActionPreference = 'Stop'; " + script], capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        raise CheckError(f"{what}:\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}")
+    return r.stdout.strip()
+
+
+def find_signtool() -> Path:
+    kits = Path(os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)") / "Windows Kits" / "10" / "bin"
+    found = sorted(kits.glob("10.*/x64/signtool.exe"), key=lambda f: [int(x) for x in f.parent.parent.name.split(".")])
+    if not found:
+        raise CheckError("SignTool.exe of the Windows SDK was not found.")
+    return found[-1]
+
+
+def quit_app(port: int) -> None:
+    with LOCAL.open(f"http://127.0.0.1:{port}/", timeout=10) as page:
+        token = re.search(r'name="bw-token" content="([^"]+)"', page.read().decode("utf-8")).group(1)
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/quit", data=b"{}", method="POST",
+                                 headers={"X-BW-Token": token, "Content-Type": "application/json"})
+    LOCAL.open(req, timeout=10).close()
+
+
+def msix(out: Path) -> None:
+    """The Store package, the way a Store user gets it: installed by Windows into its read-only folder, started by
+    Windows from its Start-menu entry (in the package's context), the demo run inside that context, then removed.
+    Windows installs only a signed package, so this signs a copy with a certificate made for the check and trusted on
+    this computer for the length of it. It uses the user folder of the account that runs it: build server only."""
+    import zipfile  # noqa: PLC0415
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise CheckError("the package check trusts a certificate of its own on this computer and starts the program in "
+                         "your own user folder: it runs on the build server only.")
+    pkgs = sorted(out.glob("BohemianWind-*.msix"))
+    if len(pkgs) != 1:
+        raise CheckError(f"expected one package in {out}, found {len(pkgs)}.")
+    pkg = pkgs[0]
+    manifest = zipfile.ZipFile(pkg).read("AppxManifest.xml").decode("utf-8")
+    ident = re.search(r'<Identity Name="([^"]+)" Publisher="([^"]+)" Version="([^"]+)"', manifest)
+    name, publisher, pversion = ident.groups()
+    publisher = publisher.replace("&quot;", '"').replace("&amp;", "&")
+    scratch = Path(tempfile.mkdtemp(prefix="bw-msix-", dir=str(out.parent))).resolve()   # not under AppData (step 4), no space
+    if " " in str(scratch):
+        raise CheckError(f"the check's folder {scratch} must have no space in its path: put the package elsewhere.")
+    signed = scratch / pkg.name
+    shutil.copyfile(pkg, signed)
+    pfx, cer = scratch / "check.pfx", scratch / "check.cer"
+    say(f"1. Sign a copy of {pkg.name} ({pkg.stat().st_size / 1e6:,.0f} MB) for the check, as {publisher}")
+    thumb = powershell(
+        f"$c = New-SelfSignedCertificate -Type Custom -Subject '{publisher}' -KeyUsage DigitalSignature "
+        "-FriendlyName 'Bohemian Wind package check' -CertStoreLocation Cert:\\CurrentUser\\My "
+        "-TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'); "
+        f"$pw = ConvertTo-SecureString -String 'check' -Force -AsPlainText; "
+        f"Export-PfxCertificate -Cert $c -FilePath '{pfx}' -Password $pw | Out-Null; "
+        f"Export-Certificate -Cert $c -FilePath '{cer}' | Out-Null; "
+        f"Import-Certificate -FilePath '{cer}' -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null; "
+        "$c.Thumbprint", "the check's certificate could not be made")
+    r = run([find_signtool(), "sign", "/fd", "SHA256", "/f", pfx, "/p", "check", signed], capture_output=True, text=True)
+    if r.returncode:
+        raise CheckError(f"SignTool could not sign the copy:\n{r.stdout[-1500:]}\n{r.stderr[-1500:]}")
+    state_file = Path.home() / ".bohemian-wind" / "app.json"
+    demo = scratch / "demo"
+    try:
+        say("2. Install it")
+        t0 = time.time()
+        powershell(f"Add-AppxPackage -Path '{signed}'", "Windows did not install the package")
+        got = json.loads(powershell(f"Get-AppxPackage -Name '{name}' | Select-Object InstallLocation, PackageFamilyName, Version "
+                                    "| ConvertTo-Json -Compress", "the installed package is not listed"))
+        where, family = Path(got["InstallLocation"]), got["PackageFamilyName"]
+        say(f"   installed in {time.time() - t0:.0f} s, version {got['Version']}, at {where}")
+        if got["Version"] != pversion:
+            raise CheckError(f"Windows lists version {got['Version']}, the package is {pversion}.")
+        for rel in ("python\\pythonw.exe", "python\\python.exe", "licenses\\PACKAGES.txt", "licenses\\Bohemian-Wind-LICENSE.txt",
+                    "openfoam", "Assets\\Square44x44Logo.png"):
+            if not (where / rel).exists():
+                raise CheckError(f"{rel} is not in the installed package.")
+
+        say("3. Start it as the Start-menu entry does, in the package's context")
+        if state_file.exists():
+            state_file.unlink()
+        started = time.time()
+        subprocess.run(["explorer.exe", f"shell:AppsFolder\\{family}!App"])  # noqa: S603,S607  (its exit code means nothing)
+        if not wait_for(state_file.is_file, 240):
+            raise CheckError("the package's Start-menu entry did not start the program (no app.json after four minutes).")
+        state = json.loads(state_file.read_text(encoding="utf-8"))
+        port, pid = int(state["port"]), int(state["pid"])
+        if not wait_for(lambda: ping(port), 30):
+            raise CheckError(f"the packaged program wrote its state but does not answer on port {port}.")
+        exe = powershell(f"(Get-Process -Id {pid}).Path", "the packaged program's process is not there")
+        if not exe.lower().startswith(str(where).lower() + "\\"):
+            raise CheckError(f"the program runs from {exe}, not from the package at {where}.")
+        with LOCAL.open(f"http://127.0.0.1:{port}/static/app.js", timeout=10) as a:
+            if a.status != 200 or not a.read(16):
+                raise CheckError("the packaged program does not serve its page.")
+        say(f"   ready {time.time() - started:.0f} s after the start, version {state['version']}, from {exe}")
+        quit_app(port)
+        if not wait_for(lambda: not ping(port), 60):
+            raise CheckError("the packaged program did not stop when asked.")
+
+        say("4. The demo project, all six steps, inside the package's context")
+        # A Store app's writes under AppData go to a private copy; the demo folder is elsewhere, as a user's projects are.
+        powershell(f"Invoke-CommandInDesktopPackage -PackageFamilyName '{family}' -AppId App "
+                   f"-Command '{where / 'python' / 'python.exe'}' -Args '-m bohemian_wind demo {demo}'",
+                   "the demo could not be started inside the package")
+        if not wait_for(lambda: any((demo / "permitting").glob("pack_*/index.html")), 1200, 5):
+            raise CheckError(f"the demo project did not run through all six steps inside the package (in {demo}).")
+        say("   ran through all six steps")
+    finally:
+        say("5. Remove it, and the check's certificate")
+        subprocess.run(["powershell.exe", "-NoProfile", "-Command",  # noqa: S603,S607
+                        f"Get-AppxPackage -Name '{name}' | Remove-AppxPackage; "
+                        f"Get-ChildItem Cert:\\LocalMachine\\TrustedPeople, Cert:\\CurrentUser\\My | "
+                        f"Where-Object Subject -eq '{publisher}' | Remove-Item"], capture_output=True)
+    left = powershell(f"Get-AppxPackage -Name '{name}' | Measure-Object | Select-Object -ExpandProperty Count", "the package list")
+    if left != "0":
+        raise CheckError("the package is still installed after its removal.")
+    shutil.rmtree(scratch, ignore_errors=True)
+    say("The Store package installs, starts from its Start-menu entry, runs the demo in its own context, and is removed.")
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if len(argv) != 2 or argv[0] not in ("tests", "installer"):
+    if len(argv) != 2 or argv[0] not in ("tests", "installer", "msix"):
         print(__doc__)
         return 2
     if sys.platform != "win32":
         raise CheckError("these checks run on Windows.")
-    (tests if argv[0] == "tests" else installer)(Path(argv[1]).resolve())
+    {"tests": tests, "installer": installer, "msix": msix}[argv[0]](Path(argv[1]).resolve())
     return 0
 
 

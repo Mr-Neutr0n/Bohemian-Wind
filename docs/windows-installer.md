@@ -83,11 +83,30 @@ python packaging\windows\build.py installer
 python packaging\windows\check.py installer dist
 ```
 
+## The Microsoft Store package
+
+The same folder is also packed for the Microsoft Store (`build.py msix`, MakeAppx of the Windows SDK):
+`BohemianWind-<version>.msix`. Windows installs a Store app into its own read-only folder and starts the same command
+as the Start-menu entry of the setup program. The Python files are compiled once more for it, to be used as they are,
+because that folder cannot be written. The build stops if a path inside the package would pass 259 characters there.
+
+On the build server, after the setup program has been checked and kept, the package is signed with a certificate
+made for the check, installed by Windows, started from its Start-menu entry (in the package's context), checked to
+answer as the right version from the package's folder, asked to stop, given the demo project to run through all six
+steps inside the package's context, and removed. Only then is it kept, as `BohemianWind-MSIX`.
+
+The package is not signed: the Store signs what it publishes, and Store installs show no SmartScreen warning. It
+carries the identity Partner Center gives the app (Product identity) once the repository variables `MSIX_NAME`,
+`MSIX_PUBLISHER` and `MSIX_PUBLISHER_NAME` hold it, and a test identity until then. The Store refuses a package
+with any other identity, and each submission needs a higher version than the one before.
+
+Privacy policy for the Store listing: [privacy.md](privacy.md).
+
 ## Not signed
 
 The setup program carries no publisher's signature, so Windows SmartScreen shows "Windows protected your PC" the
-first time: choose *More info*, then *Run anyway*. Check the file against the SHA-256 published with it first. A
-signature needs a code-signing certificate in Bohemian Renewables' name; the build is ready to take one.
+first time: choose *More info*, then *Run anyway*. Check the file against the SHA-256 published with it first. The
+Microsoft Store package is the way to install without that warning.
 
 ## Moving to newer packages
 
