@@ -1,9 +1,13 @@
-"""The setup program's pictures: the logo in the corner of every page, and the panel on the last page.
+"""The pictures of the Windows packages, drawn from icon.png:
 
-Run once when the logo changes; the pictures are kept in the repository beside installer.iss, so the build server
-needs nothing more. 24-bit BMP, which every Inno Setup 6 reads (PNG needs 6.5 or later).
+- the setup program's logo in the corner of every page and the panel of its last page (24-bit BMP beside
+  installer.iss, which every Inno Setup 6 reads; PNG needs 6.5 or later);
+- the Store package's logos (msix/Assets: the Start menu, the taskbar, the tile and the Store), at the sizes
+  Windows asks for at 100 % scaling.
 
-    python packaging/windows/make_wizard_images.py <bold font .ttf/.otf> <regular font .ttf/.otf>
+Run once when the logo changes; the pictures are kept in the repository, so the build server needs nothing more.
+
+    python packaging/windows/make_images.py <bold font .ttf/.otf> <regular font .ttf/.otf>
 
 Any sans-serif font will do; the committed pictures were drawn with Inter (SIL Open Font License).
 """
@@ -49,11 +53,29 @@ def panel(scale: int, bold: str, regular: str) -> Image.Image:
     return im
 
 
+# The Store package's logos: name -> (width, height, share of the height the logo fills). Transparent around the logo,
+# which carries its own background.
+MSIX_ASSETS = {"StoreLogo": (50, 50, 1.0), "Square44x44Logo": (44, 44, 1.0), "Square150x150Logo": (150, 150, 0.66),
+               "Wide310x150Logo": (310, 150, 0.66)}
+
+
+def tile(w: int, h: int, share: float) -> Image.Image:
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    s = round(h * share)
+    icon = Image.open(ICON).convert("RGBA").resize((s, s), Image.LANCZOS)
+    im.alpha_composite(icon, ((w - s) // 2, (h - s) // 2))
+    return im
+
+
 def main(bold: str, regular: str) -> None:
     for pct, size in ((100, 58), (150, 87), (200, 116)):
         logo(size, PAGE).save(HERE / f"wizard-small-{pct}.bmp")
     for pct, scale in ((100, 1), (200, 2)):
         panel(scale, bold, regular).save(HERE / f"wizard-panel-{pct}.bmp")
+    assets = HERE / "msix" / "Assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    for name, (w, h, share) in MSIX_ASSETS.items():
+        tile(w, h, share).save(assets / f"{name}.png")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,14 @@ r"""Builds the Windows installer of Bohemian Wind. Run on 64-bit Windows with th
 "installer" turns that folder into <out>\BohemianWind-<version>-Setup.exe with Inno Setup 6 (ISCC.exe). Between the
 two the build server runs every test inside the bundle (check.py), so what is tested is what is shipped.
 
+"msix" turns the same folder into <out>\BohemianWind-<version>.msix, the package for the Microsoft Store (MakeAppx.exe
+of the Windows SDK). It is not signed: the Store signs what it publishes. The identity comes from Partner Center
+(--name, --publisher, --publisher-name, or MSIX_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_NAME); without it the package
+carries a test identity, for the build server's own check. Run it after "installer": it compiles the Python files
+of the bundle again, so that the copy in the read-only folder of a Store app never needs to.
+
+    python packaging\windows\build.py msix       [--work build\windows] [--out dist]
+
 The build stops when the bundle holds a package or a library file that notices.json does not list, when a package
 declares a GPL licence that the list does not expect, or when the bundle's Python cannot import everything.
 """
@@ -73,6 +81,12 @@ def say(msg: str) -> None:
 def run(cmd: list, **kw) -> subprocess.CompletedProcess:
     say("  $ " + " ".join(str(c) for c in cmd)[:400])
     return subprocess.run([str(c) for c in cmd], check=True, **kw)  # noqa: S603
+
+
+def run_kept(cmd: list) -> subprocess.CompletedProcess:
+    """run, with the output kept and the exit code left to the caller."""
+    say("  $ " + " ".join(str(c) for c in cmd)[:400])
+    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, errors="replace")  # noqa: S603
 
 
 def norm(name: str) -> str:
@@ -515,17 +529,111 @@ def build_installer(work: Path, out: Path) -> Path:
     return exe
 
 
+# ---------- the Store package ----------
+
+# The build server's own identity, used until Partner Center's is given. The Store refuses a package that does not
+# carry the identity it reserved for the app, so a package with this one can only be installed by hand, for a check.
+TEST_IDENTITY = {"Name": "BohemianRenewables.BohemianWind.Check", "Publisher": "CN=Bohemian Renewables Check",
+                 "PublisherDisplayName": "Bohemian Renewables"}
+# Where Windows puts a Store app: C:\Program Files\WindowsApps\<name>_<version>_x64__<13 characters>\. Python on a
+# computer without long paths switched on opens nothing whose full path passes 259 characters.
+WINDOWSAPPS = len("C:\\Program Files\\WindowsApps\\") + len("_x64__") + 13 + 1
+MAX_PATH = 259
+
+
+def find_sdk_tool(name: str) -> Path:
+    """MakeAppx.exe or SignTool.exe of the newest Windows SDK on this computer."""
+    hit = shutil.which(name)
+    if hit:
+        return Path(hit)
+    kits = Path(os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)") / "Windows Kits" / "10" / "bin"
+    found = sorted(kits.glob(f"10.*/x64/{name}"), key=lambda f: [int(x) for x in f.parent.parent.name.split(".")])
+    if not found:
+        raise BuildError(f"{name} was not found: it comes with the Windows SDK (Windows Kits\\10).")
+    return found[-1]
+
+
+def msix_identity(name: str = "", publisher: str = "", publisher_name: str = "") -> dict:
+    given = {"Name": name or os.environ.get("MSIX_NAME", ""), "Publisher": publisher or os.environ.get("MSIX_PUBLISHER", ""),
+             "PublisherDisplayName": publisher_name or os.environ.get("MSIX_PUBLISHER_NAME", "")}
+    if not any(given.values()):
+        return dict(TEST_IDENTITY)
+    if not all(given.values()):
+        raise BuildError("the Store identity needs all three values from Partner Center (Product identity): "
+                         "Package/Identity/Name, Package/Identity/Publisher and Package/Identity/PublisherDisplayName.")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{2,49}", given["Name"]):
+        raise BuildError(f"{given['Name']!r} is not a package name (3 to 50 letters, digits, dots and hyphens).")
+    if not given["Publisher"].startswith("CN="):
+        raise BuildError(f"{given['Publisher']!r} is not a publisher: Partner Center gives one that starts with CN=.")
+    return given
+
+
+def msix_manifest(identity: dict, version: str) -> str:
+    from xml.sax.saxutils import escape  # noqa: PLC0415
+    text = (HERE / "msix" / "AppxManifest.xml").read_text(encoding="utf-8")
+    for key, value in {**identity, "Version": numeric_version(version)}.items():
+        text = text.replace("{" + key + "}", escape(value, {'"': "&quot;"}))
+    left = re.findall(r"\{[A-Za-z]+\}", text)
+    if left:
+        raise BuildError(f"the package manifest still holds {left}.")
+    return text
+
+
+def build_msix(work: Path, out: Path, identity: dict) -> Path:
+    bundle = work / "bundle"
+    if not (bundle / "BUILD.txt").is_file():
+        raise BuildError(f"no bundle in {bundle}: run 'build.py bundle' first.")
+    version = app_version()
+    say(f"Store package of Bohemian Wind {version} as {identity['Name']} ({identity['Publisher']})")
+    say("1. The Python files compiled once more, to be used as they are (a Store app's folder cannot be written)")
+    python = bundle / "python" / "python.exe"
+    r = run_kept([python, "-m", "compileall", "-q", "-f", "-j", "0", "--invalidation-mode", "unchecked-hash", bundle / "python" / "Lib"])
+    if r.returncode:
+        say("   files Python itself cannot compile (they are never imported):\n" + (r.stdout + r.stderr)[-1500:])
+    stage = work / "msix"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    (stage / "AppxManifest.xml").write_text(msix_manifest(identity, version), encoding="utf-8")
+    pairs = [(stage / "AppxManifest.xml", "AppxManifest.xml")]
+    pairs += [(f, "Assets\\" + f.name) for f in sorted((HERE / "msix" / "Assets").glob("*.png"))]
+    pairs += [(f, str(f.relative_to(bundle))) for f in sorted(bundle.rglob("*")) if f.is_file()]
+    longest = max(pairs, key=lambda p: len(p[1]))[1]
+    room = MAX_PATH - WINDOWSAPPS - len(identity["Name"]) - len(numeric_version(version))
+    say(f"2. {len(pairs):,} files; the longest path inside is {len(longest)} characters ({room} allowed): {longest}")
+    if len(longest) > room:
+        raise BuildError(f"{longest} would pass {MAX_PATH} characters in the folder of a Store app.")
+    mapping = stage / "mapping.txt"
+    mapping.write_text("[Files]\n" + "".join(f'"{src}" "{dest}"\n' for src, dest in pairs), encoding="utf-8")
+    out.mkdir(parents=True, exist_ok=True)
+    pkg = out / f"BohemianWind-{version}.msix"
+    say("3. MakeAppx")
+    r = run_kept([find_sdk_tool("makeappx.exe"), "pack", "/o", "/f", mapping, "/p", pkg])
+    if r.returncode or not pkg.is_file():
+        raise BuildError(f"MakeAppx could not make the package:\n{(r.stdout + r.stderr)[-3000:]}")
+    digest = hashlib.sha256(pkg.read_bytes()).hexdigest()
+    (out / (pkg.name + ".sha256")).write_text(f"{digest}  {pkg.name}\n", encoding="ascii")
+    (out / "AppxManifest.xml").write_text(msix_manifest(identity, version), encoding="utf-8")
+    say(f"Store package: {pkg} ({pkg.stat().st_size / 1e6:,.0f} MB)\nSHA-256:       {digest}")
+    return pkg
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    ap.add_argument("stage", choices=("bundle", "installer"))
+    ap.add_argument("stage", choices=("bundle", "installer", "msix"))
     ap.add_argument("--work", default=str(REPO / "build" / "windows"))
     ap.add_argument("--out", default=str(REPO / "dist"))
     ap.add_argument("--commit", default="")
+    ap.add_argument("--name", default="", help="msix: Package/Identity/Name from Partner Center")
+    ap.add_argument("--publisher", default="", help="msix: Package/Identity/Publisher (CN=...)")
+    ap.add_argument("--publisher-name", default="", help="msix: Package/Identity/PublisherDisplayName")
     a = ap.parse_args(argv)
     if a.stage == "bundle":
         build_bundle(Path(a.work), a.commit)
-    else:
+    elif a.stage == "installer":
         build_installer(Path(a.work), Path(a.out))
+    else:
+        build_msix(Path(a.work), Path(a.out), msix_identity(a.name, a.publisher, a.publisher_name))
     return 0
 
 

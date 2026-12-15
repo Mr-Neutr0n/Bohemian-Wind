@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Store package of Bohemian Wind (MSIX). build.py msix fills in the four values in braces: the identity comes from
+     Partner Center (Product identity) for the Store, or is a test identity for the build server's own check.
+     The package holds the same folder as the setup program (Python, the packages, OpenFOAM, the licences); Windows
+     starts the same command as the Start-menu entry of the setup program. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap">
+
+  <Identity Name="{Name}" Publisher="{Publisher}" Version="{Version}" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Bohemian Wind</DisplayName>
+    <PublisherDisplayName>{PublisherDisplayName}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>From met mast data to a permitting pack</Description>
+  </Properties>
+
+  <Dependencies>
+    <!-- 10.0.19041 (Windows 10, version 2004): the first that passes the start command's parameters (uap10). -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="python\pythonw.exe" EntryPoint="Windows.FullTrustApplication"
+                 uap10:Parameters="-m bohemian_wind desktop">
+      <uap:VisualElements DisplayName="Bohemian Wind" Description="From met mast data to a permitting pack"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- A desktop program: it runs its own Python, opens its window in Edge or Chrome, and reads and writes the
+         project folders the user chooses. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

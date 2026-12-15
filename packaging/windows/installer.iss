@@ -48,7 +48,7 @@ SetupIconFile={#Repo}\icon.ico
 UninstallDisplayIcon={app}\icon.ico
 UninstallDisplayName={#AppName} {#AppVersion}
 WizardStyle=modern
-; The logo in the corner of every page, and the panel of the last page (make_wizard_images.py); Setup takes the size
+; The logo in the corner of every page, and the panel of the last page (make_images.py); Setup takes the size
 ; nearest the screen's scaling.
 WizardSmallImageFile={#SourcePath}\wizard-small-100.bmp,{#SourcePath}\wizard-small-150.bmp,{#SourcePath}\wizard-small-200.bmp
 WizardImageFile={#SourcePath}\wizard-panel-100.bmp,{#SourcePath}\wizard-panel-200.bmp

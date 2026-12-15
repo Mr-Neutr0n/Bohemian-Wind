@@ -160,3 +160,38 @@ def test_the_setup_program_says_who_made_it_and_shows_its_logo():
             assert w == h, name
         else:
             assert abs(w / h - 202 / 386) < 0.01, name
+
+
+def test_the_store_package_manifest_its_logos_and_its_identity():
+    """The Store package (build.py msix): every value of the manifest filled in, every logo it names there at the size
+    Windows asks for, Partner Center's identity checked before anything is built, and the package made only after
+    the setup program has been built, checked and kept."""
+    from PIL import Image
+    from xml.dom import minidom
+    text = build.msix_manifest(build.TEST_IDENTITY, "0.3.9-dev")
+    doc = minidom.parseString(text.encode("utf-8"))
+    ident = doc.getElementsByTagName("Identity")[0]
+    assert ident.getAttribute("Version") == "0.3.9.0" and ident.getAttribute("ProcessorArchitecture") == "x64"
+    app = doc.getElementsByTagName("Application")[0]
+    assert app.getAttribute("Executable") == "python\\pythonw.exe"
+    assert app.getAttribute("uap10:Parameters") == '-m bohemian_wind desktop'
+    assert app.getAttribute("EntryPoint") == "Windows.FullTrustApplication"
+    named = set(re.findall(r'"(Assets\\[\w.]+\.png)"', text)) | set(re.findall(r">(Assets\\[\w.]+\.png)<", text))
+    sizes = {"StoreLogo": (50, 50), "Square44x44Logo": (44, 44), "Square150x150Logo": (150, 150), "Wide310x150Logo": (310, 150)}
+    assert {n.split("\\")[1][:-4] for n in named} == set(sizes)
+    for n in named:
+        im = Image.open(WIN / "msix" / n.replace("\\", "/"))
+        assert im.size == sizes[Path(n.replace("\\", "/")).stem] and im.mode == "RGBA", n
+
+    weird = build.msix_manifest({**build.TEST_IDENTITY, "PublisherDisplayName": 'A & "B"'}, "1.0.0")
+    assert "A &amp; &quot;B&quot;" in weird
+    given = build.msix_identity("Bohemian.Wind", "CN=1A2B3C4D-0000-1111-2222-333344445555", "Bohemian Renewables")
+    assert given["Name"] == "Bohemian.Wind"
+    for bad in (("Bohemian.Wind", "", ""), ("Bo", "CN=X", "Y"), ("Bohemian Wind", "CN=X", "Y"), ("Bohemian.Wind", "X", "Y")):
+        with pytest.raises(SystemExit):
+            build.msix_identity(*bad)
+
+    workflow = (REPO / ".github" / "workflows" / "installer.yml").read_text(encoding="utf-8")
+    order = [workflow.index(x) for x in ("check.py installer", "name: BohemianWind-Setup", "build.py msix", "check.py msix",
+                                         "name: BohemianWind-MSIX")]
+    assert order == sorted(order), "the Store package is made after the setup program is kept, and kept only once checked"
