@@ -568,6 +568,22 @@ def msix_identity(name: str = "", publisher: str = "", publisher_name: str = "")
     return given
 
 
+RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
+FOOTPRINT = {"appxmanifest.xml", "appxblockmap.xml", "appxsignature.p7x", "[content_types].xml"}
+
+
+def msix_name_ok(dest: str) -> bool:
+    """A path a package can hold: no part a name Windows reserves (CON, AUX, NUL...), with a character it refuses, or
+    ending in a dot or a space, and no file of the package's own at its root except the manifest."""
+    parts = dest.split("\\")
+    for part in parts:
+        if not part or part != part.rstrip(". ") or re.search(r'[<>:"/|?*\x00-\x1f]', part):
+            return False
+        if part.split(".")[0].lower() in RESERVED:
+            return False
+    return not (len(parts) == 1 and parts[0].lower() in FOOTPRINT - {"appxmanifest.xml"}) and not parts[0].lower() == "appxmetadata"
+
+
 def msix_manifest(identity: dict, version: str) -> str:
     from xml.sax.saxutils import escape  # noqa: PLC0415
     text = (HERE / "msix" / "AppxManifest.xml").read_text(encoding="utf-8")
@@ -603,14 +619,32 @@ def build_msix(work: Path, out: Path, identity: dict) -> Path:
     say(f"2. {len(pairs):,} files; the longest path inside is {len(longest)} characters ({room} allowed): {longest}")
     if len(longest) > room:
         raise BuildError(f"{longest} would pass {MAX_PATH} characters in the folder of a Store app.")
+    refused = [dest for _, dest in pairs if not msix_name_ok(dest)]
+    if refused:
+        raise BuildError(f"{len(refused)} file names a package cannot hold (a name Windows reserves, a character it "
+                         f"refuses, or a name ending in a dot or space): {refused[:10]}")
+    marks = {}
+    for _, dest in pairs:
+        for ch in {c for c in dest if not (c.isalnum() or c in "._-\\ ")}:
+            marks.setdefault(ch, []).append(dest)
+    if marks:
+        say("   other characters in file names: " + "; ".join(f"{ch!r} in {len(v)} ({v[0]})" for ch, v in sorted(marks.items())))
+    odd = [dest for _, dest in pairs if not dest.isascii()]
+    if odd:
+        say(f"   {len(odd)} file names outside ASCII, kept (the list is read as UTF-8): {odd[:5]}")
     mapping = stage / "mapping.txt"
-    mapping.write_text("[Files]\n" + "".join(f'"{src}" "{dest}"\n' for src, dest in pairs), encoding="utf-8")
+    mapping.write_text("[Files]\n" + "".join(f'"{src}" "{dest}"\n' for src, dest in pairs), encoding="utf-8-sig")
     out.mkdir(parents=True, exist_ok=True)
     pkg = out / f"BohemianWind-{version}.msix"
     say("3. MakeAppx")
     r = run_kept([find_sdk_tool("makeappx.exe"), "pack", "/o", "/f", mapping, "/p", pkg])
+    log = out / "makeappx.log"
+    log.write_text(r.stdout + r.stderr, encoding="utf-8")
     if r.returncode or not pkg.is_file():
-        raise BuildError(f"MakeAppx could not make the package:\n{(r.stdout + r.stderr)[-3000:]}")
+        lines = (r.stdout + r.stderr).splitlines()
+        hits = [i for i, x in enumerate(lines) if "error" in x.lower()]
+        near = "\n".join(x for i in hits[:2] for x in lines[max(0, i - 40):i + 3] if x.strip())
+        raise BuildError(f"MakeAppx could not make the package (all of its output: {log}):\n{near}")
     digest = hashlib.sha256(pkg.read_bytes()).hexdigest()
     (out / (pkg.name + ".sha256")).write_text(f"{digest}  {pkg.name}\n", encoding="ascii")
     (out / "AppxManifest.xml").write_text(msix_manifest(identity, version), encoding="utf-8")
