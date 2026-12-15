@@ -21,6 +21,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - With a second reference, `longterm.carry` can be `best`: the reference whose monthly means follow the mast more closely is carried forward, and the step says which and why. It is the default for new projects; projects made before keep `first`. The application's settings for step 2 offer the choice and the r squared floor.
 
 ### Changed
+- The setup program shows the Bohemian Wind logo on every page and a panel on its last page, and its details (Properties, Details) name Bohemian Renewables as the company, with the copyright and version.
 - The demo project keeps the default settings of step 2 it did not set itself.
 
 ## [0.3.8-dev] - 2026-12-08

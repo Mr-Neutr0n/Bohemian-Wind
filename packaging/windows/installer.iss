@@ -13,6 +13,7 @@
 #endif
 #define AppName "Bohemian Wind"
 #define AppPublisher "Bohemian Renewables"
+#define AppCopyright "Copyright (C) 2026 Bohemian Renewables (Africa). MIT licence."
 #define AppURL "https://github.com/MugambiD/bohemian-wind"
 #define Start "-m bohemian_wind desktop"
 
@@ -25,9 +26,16 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}
+AppCopyright={#AppCopyright}
+; What Windows shows under the setup program's Properties, Details
 VersionInfoVersion={#NumericVersion}
 VersionInfoProductName={#AppName}
+VersionInfoProductVersion={#NumericVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoTextVersion={#AppVersion}
 VersionInfoDescription={#AppName} setup
+VersionInfoCompany={#AppPublisher}
+VersionInfoCopyright={#AppCopyright}
 DefaultDirName={autopf}\Bohemian Wind
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -40,6 +48,10 @@ SetupIconFile={#Repo}\icon.ico
 UninstallDisplayIcon={app}\icon.ico
 UninstallDisplayName={#AppName} {#AppVersion}
 WizardStyle=modern
+; The logo in the corner of every page, and the panel of the last page (make_wizard_images.py); Setup takes the size
+; nearest the screen's scaling.
+WizardSmallImageFile={#SourcePath}\wizard-small-100.bmp,{#SourcePath}\wizard-small-150.bmp,{#SourcePath}\wizard-small-200.bmp
+WizardImageFile={#SourcePath}\wizard-panel-100.bmp,{#SourcePath}\wizard-panel-200.bmp
 LicenseFile={#Bundle}\licenses\Bohemian-Wind-LICENSE.txt
 InfoBeforeFile={#SourcePath}\before-install.txt
 Compression=lzma2/max
