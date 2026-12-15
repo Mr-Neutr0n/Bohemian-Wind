@@ -92,15 +92,11 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       # The Microsoft Store package: the same bundle, packed by MakeAppx, then installed, started from its Start-menu
-      # entry and removed by Windows itself. It carries Partner Center's identity once the repository variables
-      # MSIX_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_NAME are set, a test identity until then. Not signed: the Store
-      # signs what it publishes; the check signs a copy with a certificate of its own.
+      # entry and removed by Windows itself. It carries the identity Partner Center reserved for the app
+      # (packaging/windows/msix/identity.json). Not signed: the Store signs what it publishes; the check signs a copy
+      # with a certificate of its own.
       - name: The Store package (MSIX)
         working-directory: 'D:\src'
-        env:
-          MSIX_NAME: ${{ vars.MSIX_NAME }}
-          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
-          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
         run: python packaging/windows/build.py msix --work 'D:\bw-build' --out 'D:\bw-msix'
       - name: Install the package, start it from its Start-menu entry, run the demo in it, remove it
         working-directory: 'D:\src'
