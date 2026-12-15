@@ -139,3 +139,24 @@ def test_the_setup_script_and_its_check_agree():
     workflow = (REPO / ".github" / "workflows" / "installer.yml").read_text(encoding="utf-8")
     order = [workflow.index(x) for x in ("build.py bundle", "check.py tests", "build.py installer", "check.py installer", "upload-artifact")]
     assert order == sorted(order), "the setup program is offered only after it was tested, installed and removed"
+
+
+def test_the_setup_program_says_who_made_it_and_shows_its_logo():
+    """Publisher, company and copyright in the setup program's details; every picture the script names is there,
+    as a BMP that every Inno Setup 6 reads, at the sizes the wizard expects."""
+    from PIL import Image
+    iss = (WIN / "installer.iss").read_text(encoding="utf-8")
+    for key in ("AppPublisher=", "AppCopyright=", "VersionInfoCompany=", "VersionInfoCopyright="):
+        assert re.search(rf"^{key}\S", iss, re.M), key
+    named = re.findall(r"\{#SourcePath\}\\([\w.-]+)", iss)
+    assert {"before-install.txt", "wizard-small-100.bmp", "wizard-panel-100.bmp"} <= set(named)
+    for name in named:
+        assert (WIN / name).is_file(), name
+    for name in (n for n in named if n.endswith(".bmp")):
+        im = Image.open(WIN / name)
+        assert im.format == "BMP" and im.mode == "RGB", name
+        w, h = im.size
+        if name.startswith("wizard-small"):
+            assert w == h, name
+        else:
+            assert abs(w / h - 202 / 386) < 0.01, name
