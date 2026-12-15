@@ -18,8 +18,8 @@ two the build server runs every test inside the bundle (check.py), so what is te
 
 "msix" turns the same folder into <out>\BohemianWind-<version>.msix, the package for the Microsoft Store (MakeAppx.exe
 of the Windows SDK). It is not signed: the Store signs what it publishes. The identity comes from Partner Center
-(--name, --publisher, --publisher-name, or MSIX_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_NAME); without it the package
-carries a test identity, for the build server's own check. Run it after "installer": it compiles the Python files
+and is kept in msix\identity.json (--name, --publisher, --publisher-name or MSIX_NAME, MSIX_PUBLISHER,
+MSIX_PUBLISHER_NAME take its place); without that file the package carries a test identity. Run it after "installer": it compiles the Python files
 of the bundle again, so that the copy in the read-only folder of a Store app never needs to.
 
     python packaging\windows\build.py msix       [--work build\windows] [--out dist]
@@ -565,7 +565,11 @@ def msix_identity(name: str = "", publisher: str = "", publisher_name: str = "")
     given = {"Name": name or os.environ.get("MSIX_NAME", ""), "Publisher": publisher or os.environ.get("MSIX_PUBLISHER", ""),
              "PublisherDisplayName": publisher_name or os.environ.get("MSIX_PUBLISHER_NAME", "")}
     if not any(given.values()):
-        return dict(TEST_IDENTITY)
+        kept = HERE / "msix" / "identity.json"
+        if not kept.is_file():
+            return dict(TEST_IDENTITY)
+        read = json.loads(kept.read_text(encoding="utf-8"))
+        given = {k: str(read.get(k, "")) for k in given}
     if not all(given.values()):
         raise BuildError("the Store identity needs all three values from Partner Center (Product identity): "
                          "Package/Identity/Name, Package/Identity/Publisher and Package/Identity/PublisherDisplayName.")

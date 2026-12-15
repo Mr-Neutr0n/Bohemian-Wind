@@ -188,6 +188,8 @@ def test_the_store_package_manifest_its_logos_and_its_identity():
 
     weird = build.msix_manifest({**build.TEST_IDENTITY, "PublisherDisplayName": 'A & "B"'}, "1.0.0")
     assert "A &amp; &quot;B&quot;" in weird
+    kept = build.msix_identity()
+    assert kept["Name"] == "DansonMugambi.BohemianWind" and kept["Publisher"].startswith("CN=") and set(kept) == set(build.TEST_IDENTITY)
     given = build.msix_identity("Bohemian.Wind", "CN=1A2B3C4D-0000-1111-2222-333344445555", "Bohemian Renewables")
     assert given["Name"] == "Bohemian.Wind"
     for bad in (("Bohemian.Wind", "", ""), ("Bo", "CN=X", "Y"), ("Bohemian Wind", "CN=X", "Y"), ("Bohemian.Wind", "X", "Y")):
