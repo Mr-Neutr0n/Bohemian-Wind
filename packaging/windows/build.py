@@ -107,6 +107,14 @@ def app_version() -> str:
     return about()[0]
 
 
+def store_version(version: str) -> str:
+    """0.3.9-dev -> 1.3.9.0: the version of the Store package. The Store takes no version that starts with 0 and keeps
+    the fourth number for itself, so the first number is the application's plus one, for good: 1.0.0 will be 2.0.0.0,
+    and every later version stays higher than the one before."""
+    nums = ([int(n) for n in re.findall(r"\d+", version)[:3]] + [0, 0, 0])[:3]
+    return f"{nums[0] + 1}.{nums[1]}.{nums[2]}.0"
+
+
 def numeric_version(version: str) -> str:
     """0.2.0-dev -> 0.2.0.0: the four numbers Windows keeps for a program."""
     nums = [int(n) for n in re.findall(r"\d+", version)[:3]]
@@ -581,13 +589,15 @@ def msix_name_ok(dest: str) -> bool:
             return False
         if part.split(".")[0].lower() in RESERVED:
             return False
-    return not (len(parts) == 1 and parts[0].lower() in FOOTPRINT - {"appxmanifest.xml"}) and not parts[0].lower() == "appxmetadata"
+    if parts[-1].lower() == "[content_types].xml" or parts[0].lower() == "appxmetadata":
+        return False
+    return not (len(parts) == 1 and parts[0].lower() in FOOTPRINT - {"appxmanifest.xml"})
 
 
 def msix_manifest(identity: dict, version: str) -> str:
     from xml.sax.saxutils import escape  # noqa: PLC0415
     text = (HERE / "msix" / "AppxManifest.xml").read_text(encoding="utf-8")
-    for key, value in {**identity, "Version": numeric_version(version)}.items():
+    for key, value in {**identity, "Version": store_version(version)}.items():
         text = text.replace("{" + key + "}", escape(value, {'"': "&quot;"}))
     left = re.findall(r"\{[A-Za-z]+\}", text)
     if left:
@@ -614,8 +624,15 @@ def build_msix(work: Path, out: Path, identity: dict) -> Path:
     pairs = [(stage / "AppxManifest.xml", "AppxManifest.xml")]
     pairs += [(f, "Assets\\" + f.name) for f in sorted((HERE / "msix" / "Assets").glob("*.png"))]
     pairs += [(f, str(f.relative_to(bundle))) for f in sorted(bundle.rglob("*")) if f.is_file()]
+    # MakeAppx takes no file named [Content_Types].xml, wherever it lies: a package keeps that name for itself.
+    # python-docx carries one in the unpacked copy of its default template, which it never opens (it reads
+    # templates\default.docx), so that folder stays out of the Store package. Anything else of that name stops the build.
+    unpacked = "python\\Lib\\site-packages\\docx\\templates\\default-docx-template\\"
+    pairs = [(f, d) for f, d in pairs if not d.startswith(unpacked)]
+    if not (bundle / "python" / "Lib" / "site-packages" / "docx" / "templates" / "default.docx").is_file():
+        raise BuildError("python-docx no longer carries templates\\default.docx: see what it opens before leaving its unpacked copy out.")
     longest = max(pairs, key=lambda p: len(p[1]))[1]
-    room = MAX_PATH - WINDOWSAPPS - len(identity["Name"]) - len(numeric_version(version))
+    room = MAX_PATH - WINDOWSAPPS - len(identity["Name"]) - len(store_version(version))
     say(f"2. {len(pairs):,} files; the longest path inside is {len(longest)} characters ({room} allowed): {longest}")
     if len(longest) > room:
         raise BuildError(f"{longest} would pass {MAX_PATH} characters in the folder of a Store app.")
@@ -642,8 +659,7 @@ def build_msix(work: Path, out: Path, identity: dict) -> Path:
     log.write_text(r.stdout + r.stderr, encoding="utf-8")
     if r.returncode or not pkg.is_file():
         lines = (r.stdout + r.stderr).splitlines()
-        hits = [i for i, x in enumerate(lines) if "error" in x.lower()]
-        near = "\n".join(x for i in hits[:2] for x in lines[max(0, i - 40):i + 3] if x.strip())
+        near = "\n".join(x for x in lines if x.strip() and not x.startswith("Processing "))[-3000:]
         raise BuildError(f"MakeAppx could not make the package (all of its output: {log}):\n{near}")
     digest = hashlib.sha256(pkg.read_bytes()).hexdigest()
     (out / (pkg.name + ".sha256")).write_text(f"{digest}  {pkg.name}\n", encoding="ascii")
