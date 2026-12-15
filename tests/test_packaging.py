@@ -171,7 +171,10 @@ def test_the_store_package_manifest_its_logos_and_its_identity():
     text = build.msix_manifest(build.TEST_IDENTITY, "0.3.9-dev")
     doc = minidom.parseString(text.encode("utf-8"))
     ident = doc.getElementsByTagName("Identity")[0]
-    assert ident.getAttribute("Version") == "0.3.9.0" and ident.getAttribute("ProcessorArchitecture") == "x64"
+    assert ident.getAttribute("Version") == "1.3.9.0" and ident.getAttribute("ProcessorArchitecture") == "x64"
+    assert build.store_version("1.0.0") == "2.0.0.0" and build.store_version("0.10.2-dev") == "1.10.2.0"
+    assert not build.msix_name_ok("python\\Lib\\x\\[Content_Types].xml") and not build.msix_name_ok("a\\aux.py")
+    assert build.msix_name_ok("openfoam\\bin\\libstdc++-6.dll")
     app = doc.getElementsByTagName("Application")[0]
     assert app.getAttribute("Executable") == "python\\pythonw.exe"
     assert app.getAttribute("uap10:Parameters") == '-m bohemian_wind desktop'

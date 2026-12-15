@@ -98,7 +98,9 @@ steps inside the package's context, and removed. Only then is it kept, as `Bohem
 The package is not signed: the Store signs what it publishes, and Store installs show no SmartScreen warning. It
 carries the identity Partner Center gives the app (Product identity) once the repository variables `MSIX_NAME`,
 `MSIX_PUBLISHER` and `MSIX_PUBLISHER_NAME` hold it, and a test identity until then. The Store refuses a package
-with any other identity, and each submission needs a higher version than the one before.
+with any other identity, and each submission needs a higher version than the one before. The Store takes no version
+that starts with 0, so the package's version is the application's with one added to its first number: 0.3.9 is
+package 1.3.9.0, and 1.0.0 will be 2.0.0.0.
 
 Privacy policy for the Store listing: [privacy.md](privacy.md).
 
