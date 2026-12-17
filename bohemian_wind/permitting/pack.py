@@ -281,6 +281,12 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
 <p>{nz['n_receptors']:,} homes assessed; {nz['over_limit']:,} above the {nz['limit_dba']:g} dB(A) level used here
 ({nz['over_limit_with_uncertainty']:,} with a {nz['uncertainty_db']:g} dB allowance). Sound power {nz['sound_power_dba']:g} dB(A) per turbine.
 Method: {_e(nz['method'])}.</p>""")
+        if nz.get("terrain"):
+            nt = nz["terrain"]
+            sec.append(f"<p>Terrain: the corrections of the Institute of Acoustics' Good Practice Guide raise the level by 3 dB on paths "
+                       f"across concave ground ({nt['homes_concave']:,} homes have at least one) and lower it by 2 dB where the ground "
+                       f"hides a blade tip from the home ({nt['homes_tip_hidden']:,} homes). Taken together they raise the level at "
+                       f"{nt['homes_raised']:,} homes and lower it at {nt['homes_lowered']:,}. The map follows the same corrections.</p>")
         if origin.get("fetched"):
             sec.append(f"<p>Where the homes come from: {origin['fetched']:,} buildings from open data ({_e(_sources(bld))})"
                        + (f" and {origin['yours']:,} marked by the developer" if origin.get("yours") else "")
@@ -315,7 +321,7 @@ Method: {_e(nz['method'])}.</p>""")
         sec.append(f"""<h2>{n}. Shadow flicker screening</h2>
 <p>{fl['with_any_flicker']:,} of {fl['n_receptors']:,} homes could see flicker; {fl['over_limit']:,} exceed {fl['limit_hours_year']:g} hours a year or
 {fl['limit_min_day']:g} minutes a day in the astronomical worst case (sun always shining, rotor always turning and facing the
-sun, nothing in between). Real flicker is a fraction of this. Stopping turbines whenever a home could be affected would cost at most
+sun, {"no tree or wall in between; the hills taken into account" if fl.get("terrain_hides") else "nothing in between"}). Real flicker is a fraction of this. Stopping turbines whenever a home could be affected would cost at most
 {fl['shutdown_upper_bound_pct']:.2f} % of operating time. Method: {_e(fl['method'])}.</p>""")
         if fl.get("expected"):
             ex, bud = fl["expected"], fl.get("budget")
@@ -323,13 +329,24 @@ sun, nothing in between). Real flicker is a fraction of this. Stopping turbines 
                        + (f" With a budget of {bud['hours']:g} expected hours a year per home, {bud['homes_over']:,} homes are over it; "
                           f"stopping the turbines as far as needed would cost {bud['shutdown_loss_pct']:.2f} % of the energy." if bud else "")
                        + "</p>")
+        if fl.get("terrain"):
+            ft = fl["terrain"]
+            sec.append(f"<p>Terrain: a minute counts only when the hills leave the sun in view from the window. They hide some of the "
+                       f"minutes at {ft['homes_with_minutes_hidden']:,} homes; {fl['over_limit']:,} homes are above a limit, against "
+                       f"{ft['over_limit_without_terrain']:,} if the hills are ignored, and the highest worst case falls from "
+                       f"{ft['highest_hours_without_terrain']:.0f} to {fl['highest_hours']:.0f} hours a year.</p>")
         if (out_dir / "map_shadow_flicker.png").is_file():
             sec.append("<img class='map' src='map_shadow_flicker.png' alt='Shadow flicker map'>")
         shown = [r for r in fl["receptors"] if r["hours_per_year"] > 0][:25]
         more = fl["with_any_flicker"] - len(shown)
-        sec.append(_table(["Home", "Hours a year, worst case", "Longest day, min", "Days", "Turbines", "Against the limits used"],
-                          [[r["name"], f"{r['hours_per_year']:.1f}", f"{r['max_minutes_per_day']:.0f}", r["days_with_flicker"],
-                            ", ".join(r["turbines"]), "Over" if r["over_limit"] else "Within"] for r in shown], over_col=5)
+        hills = bool(fl.get("terrain"))
+        sec.append(_table(["Home", "Hours a year, worst case"] + (["Without the hills, hours"] if hills else [])
+                          + ["Longest day, min", "Days", "Turbines", "Against the limits used"],
+                          [[r["name"], f"{r['hours_per_year']:.1f}"]
+                           + ([f"{r.get('hours_per_year_without_terrain', r['hours_per_year']):.1f}"] if hills else [])
+                           + [f"{r['max_minutes_per_day']:.0f}", r["days_with_flicker"],
+                              ", ".join(r["turbines"]), "Over" if r["over_limit"] else "Within"] for r in shown],
+                          over_col=6 if hills else 5)
                    if shown else "<p>No home is within range of flicker.</p>")
         if shown and more > 0:
             sec.append(f"<p>The {len(shown)} longest of {fl['with_any_flicker']:,} homes with flicker are shown; the full list is in "

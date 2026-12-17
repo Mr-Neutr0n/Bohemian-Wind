@@ -555,10 +555,22 @@ def _screening_extras(nz: dict, fl: dict) -> list:
     budget and what keeping to it costs, and the quiet modes that bring the homes within the noise level."""
     rows = []
     ex, bud, qm = fl.get("expected"), fl.get("budget"), nz.get("quiet_modes")
+    if nz.get("terrain_corrections"):
+        nt = nz.get("terrain") or {}
+        rows.append(("Noise: terrain", "IOA Good Practice Guide corrections: +3 dB across concave ground, −2 dB where the ground "
+                     "hides the blade tip"
+                     + (f"; {nt['homes_concave']:,} homes with a path across concave ground, {nt['homes_tip_hidden']:,} with a tip "
+                        "hidden" if nt else "")))
+    ft = fl.get("terrain")
+    if ft:
+        rows.append(("Shadow flicker: terrain", f"a minute counts only when the hills leave the sun in view: {fl['over_limit']:,} homes "
+                     f"above a limit against {ft['over_limit_without_terrain']:,} without terrain; highest {fl['highest_hours']:.0f} hours "
+                     f"a year against {ft['highest_hours_without_terrain']:.0f}"))
     if ex:
         sun = "sunshine share as entered" if ex.get("sunshine_entered") else "no sunshine share entered: the sun taken to shine all day"
         rows.append(("Shadow flicker: expected case", f"highest {ex['highest_hours']:.0f} hours a year (rotor across the wind of each "
-                     f"sector, running {ex['running_share_pct']:.0f} % of the time; {sun}). Hills, trees and walls still ignored"))
+                     f"sector, running {ex['running_share_pct']:.0f} % of the time; {sun}). "
+                     + ("Trees and walls still ignored" if fl.get("terrain_hides") else "Hills, trees and walls still ignored")))
     if bud:
         rows.append(("Shadow flicker: budget", f"{bud['hours']:g} expected hours a year per home: {bud['homes_over']:,} homes over it; "
                      f"stopping the turbines as far as needed costs {bud['shutdown_loss_pct']:.2f} % of the energy"))

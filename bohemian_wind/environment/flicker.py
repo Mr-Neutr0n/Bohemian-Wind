@@ -18,8 +18,14 @@ A budget (optional) is the expected hours a year a home may have. Where a home i
 shade it are stopped for the share of their shading time that brings the home down to the budget; the energy
 this costs is reported.
 
-[COMPLIANCE] A screening. Hills, trees and walls are still ignored. A permit application needs the study the
-country's rules ask for.
+Terrain (optional, terrain_hides=True): a minute counts only if the sun is in view from the window. The line from
+the eye towards the sun is followed over the terrain, cell by cell, to the edge of the grid; where the ground rises
+above it, the sun is hidden and the minute is dropped. This takes in both a hill between the home and the turbine
+and a hill behind the turbine that the sun has set behind. Terrain beyond the grid hides nothing. The expected
+case and the budget follow the same minutes, and each home keeps its hours without terrain for comparison.
+
+[COMPLIANCE] A screening. Trees, walls and buildings are still ignored, and so are hills unless terrain is chosen.
+A permit application needs the study the country's rules ask for.
 """
 from __future__ import annotations
 
@@ -41,6 +47,35 @@ def year_times(year: int, step_min: int = 1, days=None) -> np.ndarray:
     per_day = 1440 // step_min
     offs = (day_list[:, None] * 1440 + np.arange(per_day)[None, :] * step_min).ravel()
     return start + offs.astype("timedelta64[m]")
+
+
+def sun_hidden(grid: Grid, x: float, y: float, z: float, sun: np.ndarray) -> np.ndarray:
+    """For an eye at (x, y) and z metres above sea level, and sun directions sun[n, 3] (unit vectors east, north, up):
+    does the terrain hide the sun? The line from the eye towards the sun is followed in steps of one cell to the edge
+    of the grid, and the sun is hidden where the ground stands above the line. Terrain beyond the grid hides nothing.
+    A direction stops being followed once its line is above the highest ground of the grid."""
+    sun = np.atleast_2d(np.asarray(sun, dtype=float))
+    hidden = np.zeros(len(sun), bool)
+    flat = np.hypot(sun[:, 0], sun[:, 1])
+    rising = sun[:, 2] / np.maximum(flat, 1e-12)                 # metres up per metre across
+    dx, dy = sun[:, 0] / np.maximum(flat, 1e-12), sun[:, 1] / np.maximum(flat, 1e-12)
+    top = float(np.nanmax(grid.elev))
+    if not len(sun) or z >= top:
+        return hidden
+    reach = np.where(flat > 1e-9, (top - z) / np.maximum(rising, 1e-12), 0.0)    # past this, the line clears every hill
+    step = grid.res
+    live = np.flatnonzero(reach > 0)
+    k = 1
+    while len(live):
+        s = k * step
+        px, py = x + s * dx[live], y + s * dy[live]
+        inside = grid.inside(px, py)
+        above = inside & (grid.sample(px, py) > z + s * rising[live])
+        hidden[live[above]] = True
+        keep = inside & ~above & (s < reach[live])
+        live = live[keep]
+        k += 1
+    return hidden
 
 
 def _expected_inputs(e: dict, n_turbines: int) -> dict:
@@ -77,7 +112,7 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                  step_min: int = 1, limit_hours_year: float = 30.0, limit_min_day: float = 30.0,
                  utc_offset_h: float | None = None, days=None, min_sun_elevation: float = MIN_SUN_ELEVATION,
                  max_distance_rotors: float = MAX_DISTANCE_ROTORS, eye_height: float = EYE_HEIGHT,
-                 expected: dict | None = None, budget_hours: float | None = None) -> dict:
+                 expected: dict | None = None, budget_hours: float | None = None, terrain_hides: bool = False) -> dict:
     """turbines, receptors: dicts with x, y in local metres. utc_offset_h: where the days are split, as hours ahead
     of UTC (default: the zone of the site's longitude, which keeps midnight in the dark; it is not the civil time of
     the country and changes no figure unless the sun is up at that midnight). The verdicts against the two limits go
@@ -85,7 +120,8 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
 
     expected: the figures for the expected case: {"centres": sector centres in degrees the wind comes from,
     "freq": their frequencies, "run": the share of time running, per sector or [turbine, sector], "sunshine": the
-    share of daylight with direct sun, one value or twelve (January first)}. budget_hours: see the module text."""
+    share of daylight with direct sun, one value or twelve (January first)}. budget_hours: see the module text.
+    terrain_hides: a minute counts only if the terrain leaves the sun in view from the window (sun_hidden)."""
     R = rotor_m / 2.0
     ex = _expected_inputs(expected, len(turbines)) if expected else None
     lat0, lon0 = grid.lat0, grid.lon0
@@ -118,14 +154,31 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
             rows.append({"name": rc["name"], "hours_per_year": 0.0, "max_minutes_per_day": 0.0, "days_with_flicker": 0,
                          "over_hours_limit": False, "over_day_limit": False, "over_limit": False, "turbines": [],
                          "nearest_turbine_m": round(float(np.hypot(tx - rc["x"], ty - rc["y"]).min()), 0) if len(tx) else None,
-                         "lat": rc.get("lat"), "lon": rc.get("lon"), "x": rc["x"], "y": rc["y"]})
+                         "lat": rc.get("lat"), "lon": rc.get("lon"), "x": rc["x"], "y": rc["y"],
+                         **({"hours_per_year_without_terrain": 0.0, "over_limit_without_terrain": False} if terrain_hides else {})})
             continue
         shaded = np.zeros(len(t), bool)
         causes = []
         mine = []                                                # expected case: (turbine, steps, [step, sector] hit)
+        hits = []
         for j in in_range:
             cos_lim = np.sqrt(1.0 - (R / dist[j]) ** 2)
-            hit = sun @ (v[j] / dist[j]) >= cos_lim
+            hits.append((j, sun @ (v[j] / dist[j]) >= cos_lim))
+        terrain_more = {}
+        if terrain_hides:
+            bare = np.zeros(len(t), bool)
+            for _, hit in hits:
+                bare |= hit
+            idx = np.flatnonzero(bare)
+            in_view = np.ones(len(t), bool)
+            in_view[idx[sun_hidden(grid, rc["x"], rc["y"], ez, sun[idx])]] = False
+            hits = [(j, hit & in_view) for j, hit in hits]
+            bare_day = np.bincount(day_index, weights=bare.astype(float), minlength=len(day_ids)) * step_min
+            bare_h = float(bare.sum() * step_min / 60.0)
+            terrain_more = {"hours_per_year_without_terrain": round(bare_h, 1),
+                            "over_limit_without_terrain": bool(bare_h > limit_hours_year
+                                                               or (len(bare_day) and bare_day.max() > limit_min_day))}
+        for j, hit in hits:
             if hit.any():
                 shaded |= hit
                 by_turbine[j] |= hit
@@ -161,7 +214,7 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                      "over_limit": bool(full_hours > limit_hours_year or (len(per_day) and per_day.max() > limit_min_day)),
                      "turbines": [c[0] for c in causes[:4]],
                      "nearest_turbine_m": round(float(np.hypot(tx - rc["x"], ty - rc["y"]).min()), 0),
-                     "lat": rc.get("lat"), "lon": rc.get("lon"), "x": rc["x"], "y": rc["y"]})
+                     "lat": rc.get("lat"), "lon": rc.get("lon"), "x": rc["x"], "y": rc["y"], **terrain_more})
     rows.sort(key=lambda r: -r["hours_per_year"])
     total_steps = float(len(year_times(year, step_min, days)))
     shutdown = float(by_turbine.sum() / (len(turbines) * total_steps)) if len(turbines) else 0.0
@@ -200,7 +253,12 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                     "method": "each turbine that shades a home over the budget is stopped for the share of its shading "
                               "time that brings the worst such home down to the budget; the energy lost is taken at the "
                               "turbine's mean output while running"}
+    if terrain_hides:
+        extra["terrain"] = {"over_limit_without_terrain": sum(bool(r["over_limit_without_terrain"]) for r in rows),
+                            "highest_hours_without_terrain": max((r["hours_per_year_without_terrain"] for r in rows), default=None),
+                            "homes_with_minutes_hidden": sum(r["hours_per_year_without_terrain"] > r["hours_per_year"] for r in rows)}
     return {"receptors": rows, "year": year, "step_min": step_min, "limit_hours_year": limit_hours_year, **extra,
+            "terrain_hides": bool(terrain_hides),
             "limit_min_day": limit_min_day, "n_receptors": len(rows),
             "with_any_flicker": sum(r["hours_per_year"] > 0 for r in rows),
             "over_hours_limit": sum(r["over_hours_limit"] for r in rows),
@@ -211,6 +269,8 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
             "shutdown_upper_bound_pct": round(100.0 * shutdown, 3),
             "per_turbine_hours": {turbines[j].get("id", str(j + 1)): round(float(by_turbine[j].sum() * step_min / 60.0), 1)
                                   for j in range(len(turbines))},
-            "method": f"astronomical worst case; sun at least {min_sun_elevation:g} deg above the horizon; within "
+            "method": f"astronomical worst case; sun at least {min_sun_elevation:g} deg above the horizon; "
+                      + ("a minute counts only when the terrain leaves the sun in view from the window; " if terrain_hides
+                         else "hills ignored; ") + "within "
                       f"{max_distance_rotors:g} rotor diameters; eye height {eye_height:g} m; days counted from "
                       f"midnight at UTC{off:+g} h" + ("" if utc_offset_h is not None else ", the zone of the site's longitude")}

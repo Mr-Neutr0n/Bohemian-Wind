@@ -93,7 +93,9 @@ FEEDS = {
     "map": _feed_map,
     "layout": lambda s: _without_unset(s["layout"], {"objective": ("energy", None, ""), "costs": ({}, None)}),
     "environment": lambda s: _without_unset(s["environment"], {"sunshine_share": (None, "", []), "flicker_budget_hours": (None, ""),
-                                                               "noise_modes": ([], None)}),
+                                                               "noise_modes": ([], None),
+                                                               # off, the terrain settings leave earlier projects as they were
+                                                               "terrain_corrections": (False, None), "terrain_flicker": (False, None)}),
     "pack": lambda s: {"name": s["name"]},
 }
 _FILE_MARKS: dict = {}
@@ -210,6 +212,9 @@ def defaults() -> dict:
                         # the IOA Good Practice Guide's terrain corrections for noise: +3 dB across valleys, -2 dB where
                         # the ground hides the blade tips (environment.noise)
                         "terrain_corrections": False,
+                        # shadow flicker: a minute counts only if the terrain leaves the sun in view from the window
+                        # (environment.flicker.sun_hidden)
+                        "terrain_flicker": False,
                         "flicker_minutes_limit": 30.0, "year": date.today().year + 1,
                         # expected flicker: the share of daylight with direct sun, one value or twelve (January first), 0 to 1;
                         # empty = the sun is taken to shine all day
@@ -1522,16 +1527,25 @@ class Project:
         gpg = bool(E.get("terrain_corrections"))
         nz = noise.at_receptors(grid, turbines, receptors, hub, lw, limit=limit, terrain_corrections_on=gpg, rotor_m=rotor)
         if gpg:
-            log(f"  Terrain corrections of the IOA Good Practice Guide: {sum(1 for q in nz['receptors'] if q.get('concave_paths'))} homes "
-                f"with a path across concave ground, {sum(1 for q in nz['receptors'] if q.get('hidden_tips'))} with a blade tip hidden by the ground.")
+            nz["terrain"] = {"homes_concave": sum(1 for q in nz["receptors"] if q.get("concave_paths")),
+                             "homes_tip_hidden": sum(1 for q in nz["receptors"] if q.get("hidden_tips")),
+                             "homes_raised": sum(1 for q in nz["receptors"] if q.get("terrain_correction_db", 0) > 0),
+                             "homes_lowered": sum(1 for q in nz["receptors"] if q.get("terrain_correction_db", 0) < 0)}
+            log(f"  Terrain corrections of the IOA Good Practice Guide: {nz['terrain']['homes_concave']} homes "
+                f"with a path across concave ground, {nz['terrain']['homes_tip_hidden']} with a blade tip hidden by the ground.")
         log(f"  Highest level {nz['highest_dba']:.1f} dB(A); {nz['over_limit']} homes over {limit:g} dB(A); the nearest "
             f"home is {nz['nearest_home_m']:.0f} m from a turbine.")
         log(f"Shadow flicker for {year}, every minute of daylight ...")
         expected, budget_h = self.flicker_expected(turbines, t), _num(E.get("flicker_budget_hours"), "Flicker budget, hours a year", 0, 500, True)
+        tf = bool(E.get("terrain_flicker"))
         fl = flicker.at_receptors(grid, turbines, receptors, hub, rotor, year, step_min=1, limit_hours_year=h_lim,
-                                  limit_min_day=m_lim, expected=expected, budget_hours=budget_h)
+                                  limit_min_day=m_lim, expected=expected, budget_hours=budget_h, terrain_hides=tf)
         log(f"  {fl['with_any_flicker']} homes with any flicker; {fl['over_limit']} over a limit "
             f"(worst case: {fl['highest_hours']:.0f} hours a year).")
+        if tf:
+            ft = fl["terrain"]
+            log(f"  Terrain: the hills hide the sun for some of the minutes at {ft['homes_with_minutes_hidden']} homes; "
+                f"{fl['over_limit']} homes over a limit against {ft['over_limit_without_terrain']} without terrain.")
         if fl.get("expected"):
             log(f"  Expected case: {fl['expected']['highest_hours']:.0f} hours a year at the most affected home"
                 + ("" if fl["expected"]["sunshine_entered"] else " (no sunshine share entered: the sun is taken to shine all day)") + ".")
@@ -1554,9 +1568,11 @@ class Project:
             log(f"  Quiet modes: {qm['turbines_in_quiet_mode']} turbines run quieter, costing {qm['energy_loss_pct']:.2f} % of the "
                 f"energy; " + ("every home is then within the limit." if qm["within_limit"]
                                else f"{qm['homes_over_after']} homes stay over the limit even so."))
-        levels = noise.on_grid(grid, turbines, hub, lw)
-        sub_n = f"{self.s['name']}: sound power {lw:g} dB(A) per turbine; screening after ISO 9613-2"
-        sub_f = f"{self.s['name']}: astronomical worst case for {year}; limits {h_lim:g} h a year, {m_lim:g} min a day"
+        levels = noise.on_grid(grid, turbines, hub, lw, terrain_corrections_on=gpg, rotor_m=rotor)
+        sub_n = (f"{self.s['name']}: sound power {lw:g} dB(A) per turbine; screening after ISO 9613-2"
+                 + ("; IOA terrain corrections" if gpg else ""))
+        sub_f = (f"{self.s['name']}: astronomical worst case for {year}" + (", hills taken into account" if tf else "")
+                 + f"; limits {h_lim:g} h a year, {m_lim:g} min a day")
         out = {"noise": nz, "flicker": fl, "hub_m": hub, "rotor_m": rotor}
         for theme, tag in (("dark", ""), ("light", "_print")):
             out[f"noise_map{tag}"] = self.rel(maps.noise_map(grid, levels, turbines, nz["receptors"], self.path("environment", f"noise_map{tag}.png"),
@@ -1576,11 +1592,13 @@ class Project:
         with open(self.path("environment", "flicker_at_homes.csv"), "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["home", "latitude", "longitude", "hours_per_year_worst_case", "max_minutes_per_day", "days_with_flicker",
-                        "over_limit", "turbines", "nearest_turbine_m", "hours_per_year_expected", "over_budget"])
+                        "over_limit", "turbines", "nearest_turbine_m", "hours_per_year_expected", "over_budget"]
+                       + (["hours_per_year_without_terrain", "over_limit_without_terrain"] if tf else []))
             for r in fl["receptors"]:
                 w.writerow([r["name"], r["lat"], r["lon"], r["hours_per_year"], r["max_minutes_per_day"], r["days_with_flicker"],
                             "yes" if r["over_limit"] else "no", " ".join(r["turbines"]), r["nearest_turbine_m"],
-                            r.get("expected_hours_per_year", ""), {True: "yes", False: "no"}.get(r.get("over_budget"), "")])
+                            r.get("expected_hours_per_year", ""), {True: "yes", False: "no"}.get(r.get("over_budget"), "")]
+                           + ([r["hours_per_year_without_terrain"], "yes" if r["over_limit_without_terrain"] else "no"] if tf else []))
         out["noise_csv"], out["flicker_csv"] = "environment/noise_at_homes.csv", "environment/flicker_at_homes.csv"
         tx, ty = np.array([q["x"] for q in turbines], dtype=float), np.array([q["y"] for q in turbines], dtype=float)
         reach = self.reach_m(lw + (noise.CONCAVE_DB if gpg else 0.0), limit, len(turbines), rotor)

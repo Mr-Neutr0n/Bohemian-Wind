@@ -157,20 +157,55 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, lw: 
                       + "a home is over the limit when its calculated level exceeds it, before rounding for the tables"}
 
 
-def on_grid(grid: Grid, turbines: list, hub_m: float, lw: float, alpha: float = ALPHA_500HZ,
-            receiver_height: float = RECEIVER_HEIGHT) -> np.ndarray:
-    """Noise level at every cell, for a map. The mean path height is taken between the two end points (no terrain
-    profile), which is close enough for a picture; receptor figures use the profile."""
-    X, Y = grid.mesh()
-    zr = grid.elev + receiver_height
-    energy = np.zeros(grid.shape)
-    for t in turbines:
+MAP_POINTS = 200            # with the terrain corrections, the map's paths are walked on about MAP_POINTS² points
+
+
+def _simple_levels(grid: Grid, turbines: list, hub_m: float, lw, X, Y, zr, alpha, receiver_height) -> np.ndarray:
+    """Levels at points X, Y (receivers zr above sea level) with the mean path height taken between the two end
+    points, as on flat ground."""
+    lw = np.broadcast_to(np.asarray(lw, dtype=float), (len(turbines),))
+    energy = np.zeros(np.shape(X))
+    for t, lw_t in zip(turbines, lw):
         zs = float(grid.sample(t["x"], t["y"])) + hub_m
         dp = np.maximum(np.hypot(X - t["x"], Y - t["y"]), 1.0)
         d = np.sqrt(dp ** 2 + (zs - zr) ** 2)
         hm = np.maximum((hub_m + receiver_height) / 2.0, 0.0)
-        energy += 10.0 ** (level(lw, d, dp, hub_m, receiver_height, hm, alpha) / 10.0)
+        energy += 10.0 ** (level(lw_t, d, dp, hub_m, receiver_height, hm, alpha) / 10.0)
     return 10.0 * np.log10(np.maximum(energy, 1e-12))
+
+
+def on_grid(grid: Grid, turbines: list, hub_m: float, lw, alpha: float = ALPHA_500HZ,
+            receiver_height: float = RECEIVER_HEIGHT, terrain_corrections_on: bool = False,
+            rotor_m: float | None = None) -> np.ndarray:
+    """Noise level at every cell, for a map. Without the terrain corrections, the mean path height is taken between
+    the two end points (no terrain profile), which is close enough for a picture.
+
+    With them (terrain_corrections_on, rotor_m needed), the map follows the same calculation as the homes: every
+    path is walked over the terrain for its mean height, and the IOA corrections for concave ground and hidden blade
+    tips are added. That is done on about MAP_POINTS x MAP_POINTS points of the grid; what it changes against the
+    simple calculation is filled in between them, so the map keeps its full detail near the turbines."""
+    X, Y = grid.mesh()
+    zr = grid.elev + receiver_height
+    full = _simple_levels(grid, turbines, hub_m, lw, X, Y, zr, alpha, receiver_height)
+    if not terrain_corrections_on or not len(turbines):
+        return full
+    if not rotor_m:
+        raise ValueError("The terrain corrections need the rotor diameter, for the height of the blade tip.")
+    ny, nx = grid.shape
+    stride = max(1, int(np.ceil(max(nx, ny) / MAP_POINTS)))
+    cols = np.unique(np.r_[np.arange(0, nx, stride), nx - 1])
+    rows = np.unique(np.r_[np.arange(0, ny, stride), ny - 1])
+    cx, cy = grid.x[cols], grid.y[rows]
+    CX, CY = np.meshgrid(cx, cy)
+    pts = [{"x": float(a), "y": float(b)} for a, b in zip(CX.ravel(), CY.ravel())]
+    prop = propagation(grid, turbines, pts, hub_m, alpha, receiver_height, True, rotor_m)
+    lw_t = np.broadcast_to(np.asarray(lw, dtype=float), (len(turbines),))
+    walked = add_levels(prop + lw_t[None, :], axis=1).reshape(CX.shape)
+    simple = full[np.ix_(rows, cols)]
+    delta = walked - simple
+    across = np.array([np.interp(grid.x, cx, row) for row in delta])        # [coarse row, every column]
+    filled = np.array([np.interp(grid.y, cy, col) for col in across.T]).T     # [every row, every column]
+    return full + filled
 
 
 def propagation(grid: Grid, turbines: list, receptors: list, hub_m: float, alpha: float = ALPHA_500HZ,
