@@ -6,9 +6,12 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.10-dev] - 2026-12-17
+
 ### Added
 - **Terrain in shadow flicker** (step 5, off by default): a minute counts only when the hills leave the sun in view from the window. The line from the eye towards the sun is followed over the terrain to the edge of the grid; a hill between the home and the turbine, or behind the turbine at low sun, hides it. The expected case and the budget follow the same minutes. Each home keeps its hours and verdict without the hills (flicker_at_homes.csv, the pack's table), and the reports, the pack and the log say how many homes the hills take below a limit.
 - **The noise map follows the terrain corrections.** With the IOA corrections on, the map walks every path over the terrain and adds the same +3 dB and −2 dB as the homes, on about 200 × 200 points, filled in between; the map and the figures at the homes now agree. Without them the map is as before.
+- Three new validation cases with known answers: the IOA corrections in a valley (+3 dB) and behind a ridge that hides the blade tip (−2 dB), and the elevation below which a ridge hides the sun (geometry).
 
 ### Fixed
 - Switching the noise terrain corrections off again, or opening a project made before they existed, no longer marks step 5 out of date.
@@ -245,7 +248,8 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...HEAD
+[0.3.10-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...v0.3.10-dev
 [0.3.9-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...v0.3.9-dev
 [0.3.8-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.7-dev...v0.3.8-dev
 [0.3.7-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.6-dev...v0.3.7-dev

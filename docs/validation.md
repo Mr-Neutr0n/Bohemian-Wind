@@ -10,9 +10,10 @@ Two different things are meant by "validated", and this page keeps them apart.
 
 `bohemian-wind validate` runs invented cases whose answers are known without the program: from geometry, from the
 published method's formula written out afresh, or from arithmetic by hand. They cover shadow flicker (worst case,
-expected case, budget), noise after ISO 9613-2, quiet modes, the cost of energy, and the energy and wakes of four
-small layouts (one turbine, two in line with the wind, two across it, three rows of three). Positions are invented and the
-ground is flat; no measurement, site or client is in them.
+expected case, budget, a ridge that hides the sun), noise after ISO 9613-2 with the IOA terrain corrections (a valley, a
+ridge that hides the blade tip), quiet modes, the cost of energy, and the energy and wakes of four small layouts (one
+turbine, two in line with the wind, two across it, three rows of three). Positions and hills are invented; no
+measurement, site or client is in them.
 
 The results of every version are kept in [`docs/validation/`](validation/): one JSON file per version and
 [`latest.md`](validation/latest.md) as a table. The test suite fails when a case fails or when the file of the

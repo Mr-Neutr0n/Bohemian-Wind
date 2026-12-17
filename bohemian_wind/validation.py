@@ -95,6 +95,31 @@ def cases() -> list:
     add("Noise, quiet modes", "energy given up to bring a home 2 dB over the limit within it (modes: 3 dB for 4 %, 6 dB for 12 %)", "%",
         4.0, q["energy_loss_pct"], 0.0, "by hand: the 3 dB mode is enough and costs 4 %")
 
+    # terrain: the IOA corrections for noise, and hills that hide the sun for flicker
+    from . import terrain  # noqa: PLC0415
+    home = [{"name": "home", "x": 1500.0, "y": 0.0}]
+    for what, ground, expected, basis in (
+            ("a valley 150 m deep between turbine and home", lambda x: -150.0 * np.exp(-((x - 750.0) / 400.0) ** 2), 3.0,
+             "the Guide's +3 dB for a path across concave ground (mean path height above 1.5 x |hub - receiver| / 2)"),
+            ("a ridge 250 m high between them, above the line from the blade tip", lambda x: 250.0 * np.exp(-((x - 750.0) / 120.0) ** 2),
+             -2.0, "the Guide's 2 dB of terrain screening, allowed only when the blade tip cannot be seen")):
+        gt = terrain.from_function(lambda x, y, f=ground: 1500.0 + f(x) + 0 * y, 0.0, 37.0, half_km=3.0, res=20.0, source="invented")
+        bare = noise.at_receptors(gt, t1, home, hub, lw)["receptors"][0]["level_dba_precise"]
+        corr = noise.at_receptors(gt, t1, home, hub, lw, terrain_corrections_on=True, rotor_m=rotor)["receptors"][0]["level_dba_precise"]
+        add("Noise, IOA terrain correction", f"change at a home 1,500 m away with {what}", "dB", expected, corr - bare, 0.01, basis)
+    ridge = terrain.from_function(lambda x, y: 1500.0 + np.where((x >= 1000.0) & (x <= 1060.0), 200.0, 0.0) + 0 * y, 0.0, 37.0,
+                                  half_km=3.0, res=10.0, source="invented")
+    lo, hi = 0.5, 30.0
+    for _ in range(40):                       # the sun's elevation, due east, at which the ridge stops hiding it
+        mid = (lo + hi) / 2.0
+        e = math.radians(mid)
+        if flicker.sun_hidden(ridge, 0.0, 0.0, 1500.0 + flicker.EYE_HEIGHT, np.array([[math.cos(e), 0.0, math.sin(e)]]))[0]:
+            lo = mid
+        else:
+            hi = mid
+    add("Shadow flicker, terrain", "elevation below which a ridge 200 m high, 1,000 m east, hides the sun due east from a window", "deg",
+        math.degrees(math.atan((200.0 - flicker.EYE_HEIGHT) / 1000.0)), lo, 0.15, "geometry: atan(198 / 1000)")
+
     # 8-10 cost of energy
     sq = ([0.0, 1000.0, 1000.0, 0.0], [0.0, 0.0, 1000.0, 1000.0])
     add("Cost of energy", "shortest tree linking the corners of a 1,000 m square", "m", 3000.0, cost.tree_length(*sq), 0.0,
