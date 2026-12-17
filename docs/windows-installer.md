@@ -85,6 +85,8 @@ python packaging\windows\check.py installer dist
 
 ## The Microsoft Store package
 
+Published: [Bohemian Wind on the Microsoft Store](https://apps.microsoft.com/detail/9N4VQV5V951C) (publisher Danson Mugambi; Store version 1.3.8.0 = 0.3.8-dev, from 16 December 2026).
+
 The same folder is also packed for the Microsoft Store (`build.py msix`, MakeAppx of the Windows SDK):
 `BohemianWind-<version>.msix`. Windows installs a Store app into its own read-only folder and starts the same command
 as the Start-menu entry of the setup program. The Python files are compiled once more for it, to be used as they are,

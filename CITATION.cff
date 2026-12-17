@@ -11,8 +11,8 @@ abstract: >-
   assessment.
 authors:
   - name: "Bohemian Renewables (Africa)"
-version: "0.3.8-dev"
-date-released: "2026-12-08"
+version: "0.3.9-dev"
+date-released: "2026-12-17"
 license: MIT
 repository-code: "https://github.com/MugambiD/bohemian-wind"
 url: "https://github.com/MugambiD/bohemian-wind"

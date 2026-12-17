@@ -17,7 +17,8 @@ Open-source software for the wind developer's workflow, built for projects in Ea
 </p>
 
 <p align="center">
-  <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.3.8-dev"><img alt="Download for Windows (0.3.8-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.3.8--dev-008781?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
+  <a href="https://apps.microsoft.com/detail/9N4VQV5V951C"><img alt="Get it from the Microsoft Store" src="https://img.shields.io/badge/Get_it_from_the-Microsoft_Store-0067b8?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
+  <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.3.9-dev"><img alt="Download for Windows (0.3.9-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.3.9--dev-008781?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
 </p>
 <p align="center">Free. No account. Runs on your own computer; your measurements never leave it.<br>
 <a href="docs/media/bohemian-wind-demo.mp4">Watch the 2-minute demo</a> |
@@ -65,12 +66,14 @@ It is not for the energy yield assessment a lender relies on. That comes later, 
 
 ## Download
 
-**Windows 10 or 11 (64-bit).** Download `BohemianWind-<version>-Setup.exe` from [Releases](https://github.com/MugambiD/bohemian-wind/releases) and run it.
+**Windows 10 or 11 (64-bit), from the Microsoft Store.** [Get Bohemian Wind from the Microsoft Store](https://apps.microsoft.com/detail/9N4VQV5V951C). Free; Windows installs it, keeps it up to date and removes it, with no warning about an unknown publisher. The Store publishes a new version a few days after it is released here.
+
+**Windows 10 or 11 (64-bit), the setup program.** Download `BohemianWind-<version>-Setup.exe` from [Releases](https://github.com/MugambiD/bohemian-wind/releases) and run it.
 
 - It installs for you alone, without administrator rights, with its own Python, every package and OpenFOAM inside: nothing else to install, and no internet needed.
 - Start **Bohemian Wind** from the Start menu. It opens in a window of its own and stops when you close that window.
 - Every setup program is built by this repository's build server, and offered only after the server has run every test with what is inside it, installed it, used it and removed it again. Builds of every change to `main` are also kept under *Actions*, *windows installer* (GitHub asks you to sign in to download them).
-- It is not signed yet, so Windows asks once whether to run it (*More info*, then *Run anyway*). To check the download, compare `(Get-FileHash .\BohemianWind-<version>-Setup.exe).Hash` in PowerShell with the `.sha256` file published beside it.
+- It is not signed, so Windows asks once whether to run it (*More info*, then *Run anyway*); the Microsoft Store version does not ask. To check the download, compare `(Get-FileHash .\BohemianWind-<version>-Setup.exe).Hash` in PowerShell with the `.sha256` file published beside it.
 - What is inside and how it is built: [docs/windows-installer.md](docs/windows-installer.md).
 
 **From the source.**
@@ -108,7 +111,7 @@ It runs step 1 if new files arrived, records what is new in `intake/status.json`
 
 ## Where each part stands
 
-Honest status of this version (0.3.8-dev). "Working" means it runs end to end and is covered by tests with known answers; it does not mean validated against measurements.
+Honest status of this version (0.3.9-dev). "Working" means it runs end to end and is covered by tests with known answers; it does not mean validated against measurements.
 
 | Capability | State |
 |---|---|
