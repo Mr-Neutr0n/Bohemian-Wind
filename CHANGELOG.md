@@ -6,8 +6,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.9-dev] - 2026-12-17
+
 ### Added
-- **A Microsoft Store package** (`build.py msix`): the same program packed as an MSIX, tested on the build server by installing it, starting it from its Start-menu entry and running the demo inside it, then removing it. [Privacy page](docs/privacy.md) for the Store listing.
+- **In the Microsoft Store:** [Bohemian Wind on the Microsoft Store](https://apps.microsoft.com/detail/9N4VQV5V951C), free, installed and updated by Windows with no SmartScreen warning. The Store package (`build.py msix`) is the same program packed as an MSIX, tested on the build server by installing it, starting it from its Start-menu entry and running the demo inside it, then removing it. [Privacy page](docs/privacy.md) for the Store listing.
 - **Terrain corrections for noise** (step 5, off by default): the UK Institute of Acoustics' Good Practice Guide corrections, +3 dB for a path across concave ground (mean path height at least 1.5 × |hub − receiver height| / 2) and −2 dB where the ground hides the blade tip from the home. The noise table gains the correction at each home and its counts of concave paths and hidden tips; quiet modes use the same paths.
 - **Site baseline in one file.** Step 4 takes a whole site baseline: a zip of shapefiles, a GeoPackage or a KMZ named `YYYYMMDD_CODE_Baseline1_RevNN`, with the project area, the study area round it, and every feature of the site in Point, Line, Polygon and Receptor layers. Each feature has one of 49 categories (homes, schools, boreholes, graves, roads, power lines, rivers, wetlands, protected areas, airstrips and more) with a default buffer in metres or from the turbine's tip height or rotor diameter; the file can give a buffer of its own for any feature, and the project can change the buffer of a category. Each category is a line in the record of siting rules, the turbines stay a rotor radius inside the project area, and buildings from open data count only beyond the study area.
 - The file is checked when it is chosen, under ten rules (R1 to R10): file name, layers, complete shapefiles, coordinate system, fields, categories, valid geometry, one receptor per ID. Errors stop it being used; warnings do not. The check list is written to `constraints/baseline_check.md` and shown on the screen.
@@ -236,7 +238,8 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...HEAD
+[0.3.9-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...v0.3.9-dev
 [0.3.8-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.7-dev...v0.3.8-dev
 [0.3.7-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.6-dev...v0.3.7-dev
 [0.3.6-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.5-dev...v0.3.6-dev
