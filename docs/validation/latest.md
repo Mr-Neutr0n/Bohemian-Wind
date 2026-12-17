@@ -1,4 +1,4 @@
-# Validation cases: results of version 0.3.9-dev
+# Validation cases: results of version 0.3.10-dev
 
 Written by `bohemian-wind validate --write docs/validation`. What the cases are and what they do not show: [validation.md](../validation.md).
 
@@ -12,6 +12,9 @@ Written by `bohemian-wind validate --write docs/validation`. What the cases are 
 | Noise, ISO 9613-2 | level 500 m from one turbine of 105 dB(A), flat ground | 40.6859 dB(A) | 40.7 dB(A) | 0.06 | pass |
 | Noise, ISO 9613-2 | two equal turbines at one place against one | 3.0103 dB | 3 dB | 0.11 | pass |
 | Noise, quiet modes | energy given up to bring a home 2 dB over the limit within it (modes: 3 dB for 4 %, 6 dB for 12 %) | 4 % | 4 % | 0 | pass |
+| Noise, IOA terrain correction | change at a home 1,500 m away with a valley 150 m deep between turbine and home | 3 dB | 3 dB | 0.01 | pass |
+| Noise, IOA terrain correction | change at a home 1,500 m away with a ridge 250 m high between them, above the line from the blade tip | -2 dB | -2 dB | 0.01 | pass |
+| Shadow flicker, terrain | elevation below which a ridge 200 m high, 1,000 m east, hides the sun due east from a window | 11.1997 deg | 11.1997 deg | 0.15 | pass |
 | Cost of energy | shortest tree linking the corners of a 1,000 m square | 3000 m | 3000 m | 0 | pass |
 | Cost of energy | capital recovery factor, 8 % over 25 years | 0.0937 | 0.0937 | 1e-09 | pass |
 | Cost of energy | four 4.5 MW turbines on that square, 60,000 MWh a year | 53.2187 per MWh | 53.2187 per MWh | 1e-06 | pass |
@@ -36,6 +39,9 @@ Written by `bohemian-wind validate --write docs/validation`. What the cases are 
 - **level 500 m from one turbine of 105 dB(A), flat ground**: the method's formula written out by hand: spreading, air absorption, ground, reflection near the source.
 - **two equal turbines at one place against one**: arithmetic: 10 log10(2).
 - **energy given up to bring a home 2 dB over the limit within it (modes: 3 dB for 4 %, 6 dB for 12 %)**: by hand: the 3 dB mode is enough and costs 4 %.
+- **change at a home 1,500 m away with a valley 150 m deep between turbine and home**: the Guide's +3 dB for a path across concave ground (mean path height above 1.5 x |hub - receiver| / 2).
+- **change at a home 1,500 m away with a ridge 250 m high between them, above the line from the blade tip**: the Guide's 2 dB of terrain screening, allowed only when the blade tip cannot be seen.
+- **elevation below which a ridge 200 m high, 1,000 m east, hides the sun due east from a window**: geometry: atan(198 / 1000).
 - **shortest tree linking the corners of a 1,000 m square**: geometry: three sides.
 - **capital recovery factor, 8 % over 25 years**: the annuity formula written out by hand.
 - **four 4.5 MW turbines on that square, 60,000 MWh a year**: arithmetic by hand from the same inputs.
