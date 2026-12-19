@@ -41,7 +41,7 @@ def run(a: dict, out: Path, log) -> dict:
         "headline": f"{clim['mean_ws']:.2f} m/s at {clim['height_m']:g} m from {src['name'].split(',')[0]}. Not measured: an "
                     f"indication, which may stand {src['speed_uncertainty_pct']:g} % or more from what a mast would give.",
         "tiles": [{"k": "Mean wind speed", "v": f"{clim['mean_ws']:.2f} m/s", "s": f"at {clim['height_m']:g} m, not measured"},
-                  {"k": "Allowance on the wind", "v": f"± {src['speed_uncertainty_pct']:g} %", "s": "how far such a source can stand from a mast"},
+                  {"k": "Low and high case", "v": f"± {src['speed_uncertainty_pct']:g} %", "s": "a sensitivity case, provisional: not a statistical uncertainty; no exceedance level follows"},
                   {"k": "Weibull shape", "v": f"{clim['weibull_k']:.2f}", "s": src["weibull_k"]},
                   {"k": "Shear exponent", "v": "–" if sh["alpha"] is None else f"{sh['alpha']:.3f}", "s": sh["basis"]}],
         "tables": [{"title": "Wind by direction", "head": ["Sector centre, deg", "Frequency, %", "Mean, m/s", "Weibull A, m/s", "Weibull k"],
@@ -67,5 +67,5 @@ register(Tool(
      Param("rose_file", "NASA POWER daily file for the wind rose", "file", advanced=True,
            help="Daily WS50M and WD50M (JSON) from power.larc.nasa.gov. Without it every direction is given the same wind."),
      Param("table", "Wind table (CSV)", "file", help="For the source 'table': centre_deg, frequency, A, k (or mean_ws), and a line 'height_m,100'.")],
-    run, gives="The mean wind speed with its allowance, the wind by direction, and a climate file a project can use.",
+    run, gives="The mean wind speed with a low and a high case, the wind by direction, and a climate file a project can use.",
     label="Experimental", example=_example))

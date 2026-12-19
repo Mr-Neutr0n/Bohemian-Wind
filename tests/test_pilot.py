@@ -83,7 +83,7 @@ def test_the_service_answers_over_http_and_serves_its_own_map_library(monkeypatc
             except urllib.error.HTTPError as err:
                 return err.code, json.loads(err.read())
         code, r = post({"ring": RING, "name": "Over HTTP"})
-        assert code == 200 and r["name"] == "Over HTTP" and len(r["tiles"]) == 6
+        assert code == 200 and r["name"] == "Over HTTP" and len(r["tiles"]) == 7
         code, r = post({"ring": RING[:2]})
         assert code == 400 and "three corners" in r["error"]
         for _ in range(pilot.PER_VISITOR_HOUR - 1):                    # refused requests used up no turn

@@ -66,10 +66,12 @@ def run(a: dict, out: Path, log) -> dict:
     same = ka == kb
     data = {k: v for k, v in r.items() if not k.startswith("_")}
     return {"headline": ("The same method with the same settings: no difference anywhere, as it must be." if same else
-                         f"The two maps agree within {cmp.AGREE_PCT:g} % on {r['agree_share_pct']:g} % of the area and part by more than "
-                         f"{cmp.LOOK_PCT:g} % on {r['look_share_pct']:g} %."),
-            "tiles": [{"k": "Agree", "v": f"{r['agree_share_pct']:g} %", "s": f"of the area, within {cmp.AGREE_PCT:g} %"},
-                      {"k": "Worth a closer look", "v": f"{r['look_share_pct']:g} %", "s": f"of the area, more than {cmp.LOOK_PCT:g} % apart"},
+                         f"The two maps are within {cmp.AGREE_PCT:g} % of each other on {r['agree_share_pct']:g} % of the area, between "
+                         f"{cmp.AGREE_PCT:g} and {cmp.LOOK_PCT:g} % apart on {r['review_share_pct']:g} % and more than {cmp.LOOK_PCT:g} % apart on "
+                         f"{r['look_share_pct']:g} %. Agreement between two models is not accuracy against measurements."),
+            "tiles": [{"k": "Close agreement", "v": f"{r['agree_share_pct']:g} %", "s": f"of the area, within {cmp.AGREE_PCT:g} %"},
+                      {"k": "Review", "v": f"{r['review_share_pct']:g} %", "s": f"of the area, {cmp.AGREE_PCT:g} to {cmp.LOOK_PCT:g} % apart"},
+                      {"k": "Investigate", "v": f"{r['look_share_pct']:g} %", "s": f"of the area, more than {cmp.LOOK_PCT:g} % apart"},
                       {"k": "Largest difference", "v": f"{r['max_abs_pct']:.1f} %", "s": f"{r['max_abs_ms']:.2f} m/s"},
                       {"k": "Mean wind, first / second", "v": f"{r['mean_a']:.2f} / {r['mean_b']:.2f} m/s", "s": f"at {height:g} m"},
                       {"k": "Not covered by both", "v": f"{r['blank_share_pct']:g} %", "s": "left blank"}],
@@ -77,8 +79,9 @@ def run(a: dict, out: Path, log) -> dict:
                         "head": ["Point", "First, m/s", "Second, m/s", "Difference, m/s", "Difference, %"],
                         "rows": [[q["name"], f(q["a"]), f(q["b"]) or "not covered", f(q["diff_ms"]), f(q["diff_pct"], 1)] for q in r["points"]],
                         "note": "Both maps are tied to the reference point, so they agree there by construction."}],
-            "cautions": ([] if same else ["A difference shows where the methods part. It does not show which is right: only a "
-                                          "measurement that neither map was tied to can."]),
+            "cautions": ([] if same else ["A difference shows where the methods part. It does not show which is right, and two maps that "
+                                          "agree may both be wrong: only a measurement that neither map was tied to can tell.",
+                                          f"The {cmp.AGREE_PCT:g} % and {cmp.LOOK_PCT:g} % bands are provisional screening choices, not values from a standard."]),
             "notes": list(dict.fromkeys(fa.notes + fb.notes))[:6],
             "images": [{"file": "difference_map.png", "alt": "Map of the difference between the two wind maps"}],
             "files": [{"file": "difference_map.png", "what": "The difference map"}, {"file": "points.csv", "what": "Both maps at the points"}],

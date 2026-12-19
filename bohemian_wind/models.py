@@ -18,6 +18,10 @@ Passing a calculation check proves the arithmetic, not that the method fits a si
 from the same measurements is an independent reproduction: it counts as calculation-verified, not as validation.
 Validation is by application, terrain and conditions, so a validated or recommended model names them (conditions).
 
+Three things are kept apart: a calculation check (the arithmetic is right), a measurement validation (the method fits
+the conditions named) and an independent review (a named outside party read the method and the evidence). A label says
+nothing about review: each model carries its own review line, and "none on record" is the truth until one has happened.
+
 A model that is added never replaces a default: the defaults are named here and change only by a decision.
 [COMPLIANCE] Every model gives developer-prepared screening estimates, whatever its label.
 """
@@ -55,6 +59,7 @@ class Model:
     evidence: str = ""                 # what the label rests on
     evidence_ref: str = ""             # where that evidence can be read (a page of the docs, a test file)
     conditions: str = ""               # for a validated or recommended model: the application, terrain and conditions
+    review: str = ""                   # an independent review: who, when and where it can be read; empty: none on record
     default: bool = False              # the family's guided default
     bundled: bool = True               # comes with the program; False: an optional install of the user's
     version: Callable[[], str] | None = field(default=None, repr=False)
@@ -74,6 +79,7 @@ class Model:
         d["available"], d["not_available_because"] = bool(ok), why
         d["family_name"] = FAMILIES.get(self.family, self.family)
         d["label_meaning"] = LABEL_MEANING.get(self.label, "")
+        d["independent_review"] = self.review.strip() or "none on record"
         return d
 
 

@@ -10,8 +10,10 @@ from pathlib import Path
 
 import numpy as np
 
-AGREE_PCT = 2.0          # within this, the two are taken to agree
-LOOK_PCT = 5.0           # beyond this, the place is worth a closer look (a second mast, a finer model)
+AGREE_PCT = 2.0          # within this: close agreement
+LOOK_PCT = 5.0           # between the two: review; beyond this: investigate (a second mast, a finer model)
+# Both are provisional screening bands (assumptions.py). Two maps that agree may both be wrong: agreement between
+# models is not accuracy against measurements.
 
 
 class CompareError(RuntimeError):
@@ -62,6 +64,7 @@ def compare(a, b, points: list | None = None, name_a: str = "A", name_b: str = "
             "max_abs_ms": float(np.nanmax(np.abs(diff))),
             "agree_share_pct": round(100.0 * float((np.abs(v) <= AGREE_PCT).mean()), 1),
             "look_share_pct": round(100.0 * float((np.abs(v) > LOOK_PCT).mean()), 1),
+            "review_share_pct": round(100.0 * float(((np.abs(v) > AGREE_PCT) & (np.abs(v) <= LOOK_PCT)).mean()), 1),
             "points": rows, "_pct": pct, "_b_on_a": wb}
 
 
