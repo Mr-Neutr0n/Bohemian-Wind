@@ -1,0 +1,85 @@
+"""Lengths, generation against demand, and mast positions: each against a case worked by hand.
+Run: python -m pytest tests/test_tools_design.py -q"""
+import csv
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from bohemian_wind import terrain, toolbox  # noqa: E402
+from bohemian_wind.energy import budget  # noqa: E402
+from bohemian_wind.toolbox import campaign, demand, infrastructure  # noqa: E402
+
+
+def test_lengths_square_by_hand_and_a_route_round_a_wall(tmp_path):
+    rec = toolbox.run("lengths", {}, out=tmp_path / "flat", example=True)
+    d = rec["result"]["data"]
+    assert d["between_straight_m"] == pytest.approx(3000.0, abs=3) and d["between_routed_m"] == pytest.approx(d["between_straight_m"])
+    assert d["export_straight_m"] == pytest.approx(np.hypot(2000, 500), abs=3) and len(d["edges"]) == 3
+    assert any("straight" in c for c in rec["result"]["cautions"])           # flat: said, not passed off as routed
+    # a wall 300 m high running north-south with one gap at y = +1500 m: the way from west to east goes through the gap
+    def ground(x, y):
+        wall = 300.0 * np.exp(-(x / 120.0) ** 2)
+        return np.where(np.abs(y - 1500.0) < 200.0, 0.0, wall)
+    g = terrain.from_function(ground, -5.0, 35.0, half_km=3.0, res=50.0, source="invented")
+    r = infrastructure.Router(g, max_slope_pct=20.0)
+    length, path = r.path((-1000.0, -1000.0), (1000.0, -1000.0))
+    by_hand = 2 * np.hypot(1000.0, 2500.0)                                   # to the gap and back down
+    assert length == pytest.approx(by_hand, rel=0.08) and length > 2.5 * 2000.0
+    assert max(p[1] for p in path) > 1250.0                                  # it did go up to the gap
+    flat = terrain.from_function(lambda x, y: np.zeros_like(x, dtype=float), -5.0, 35.0, half_km=3.0, res=50.0, source="flat")
+    straight, _ = infrastructure.Router(flat, 20.0).path((-1000.0, -700.0), (1300.0, 900.0))
+    assert straight == pytest.approx(np.hypot(2300.0, 1600.0), rel=0.002)    # open ground: the taut string, not a staircase
+    closed = terrain.from_function(lambda x, y: 300.0 * np.exp(-(x / 120.0) ** 2), -5.0, 35.0, half_km=3.0, res=50.0, source="invented")
+    assert infrastructure.Router(closed, 20.0).path((-1000.0, 0.0), (1000.0, 0.0))[0] is None
+    assert len(infrastructure.tree_edges([0, 10, 10, 0], [0, 0, 10, 10], root=0)) == 3
+
+
+def test_generation_against_demand_balances_every_hour_and_aligns_the_clocks(tmp_path):
+    gen = np.zeros(8760)
+    gen[12::24] = 30.0                                                       # 30 MW for one hour at noon, every day
+    g = tmp_path / "g.csv"
+    g.write_text("hour_of_year,net_mw\n" + "".join(f"{i + 1},{v}\n" for i, v in enumerate(gen)), encoding="utf-8")
+    day = [0.0] * 24
+    day[12] = 10.0                                                           # the works draws 10 MW in the same hour
+    d = tmp_path / "d.csv"
+    d.write_text("demand_mw\n" + "".join(f"{v}\n" for v in day), encoding="utf-8")
+    r = toolbox.run("generation_vs_demand", {"generation": str(g), "demand": str(d), "export_limit_mw": 15}, out=tmp_path / "a")["result"]["data"]
+    # by hand, a day: 30 generated = 10 used + 15 exported + 5 curtailed; nothing imported
+    assert r["used_gwh"] == pytest.approx(3.65) and r["exported_gwh"] == pytest.approx(5.475) and r["curtailed_gwh"] == pytest.approx(1.825)
+    assert r["imported_gwh"] == 0 and r["demand_met_pct"] == pytest.approx(100.0)
+    assert r["reconcile_generation_gwh"] < 1e-9 and r["reconcile_demand_gwh"] < 1e-9
+    rows = list(csv.DictReader((tmp_path / "a" / "hourly_balance.csv").open()))
+    assert len(rows) == 8760 and all(abs(float(x["generation_mw"]) - float(x["used_on_site_mw"]) - float(x["exported_mw"]) - float(x["curtailed_mw"])) < 1e-6 for x in rows[:200])
+    # the same demand written on a clock three hours behind the generation's: unaligned it misses the wind altogether
+    day2 = [0.0] * 24
+    day2[9] = 10.0
+    d.write_text("demand_mw\n" + "".join(f"{v}\n" for v in day2), encoding="utf-8")
+    off = toolbox.run("generation_vs_demand", {"generation": str(g), "demand": str(d), "export_limit_mw": 15}, out=tmp_path / "b")["result"]["data"]
+    assert off["used_gwh"] == 0 and off["imported_gwh"] == pytest.approx(3.65)
+    on = toolbox.run("generation_vs_demand", {"generation": str(g), "demand": str(d), "export_limit_mw": 15, "generation_utc_offset_h": 3,
+                                              "demand_utc_offset_h": 0}, out=tmp_path / "c")["result"]["data"]
+    assert on["shift_h"] == 3 and on["used_gwh"] == pytest.approx(3.65)
+    none = toolbox.run("generation_vs_demand", {"generation": str(g), "constant_demand_mw": 0, "export_limit_mw": 0}, out=tmp_path / "e")["result"]["data"]
+    assert none["curtailed_gwh"] == pytest.approx(10.95) and none["exported_gwh"] == 0
+    assert demand.year_of(np.arange(288.0), "x", "demand").size == 8760
+    with pytest.raises(toolbox.ToolError, match="8,760"):
+        demand.year_of(np.zeros(100), "x.csv", "demand")
+    with pytest.raises(toolbox.ToolError, match="demand file, or a constant"):
+        toolbox.run("generation_vs_demand", {"generation": str(g)}, out=tmp_path / "f")
+
+
+def test_two_mast_candidates_compared_by_the_energy_steps_own_rule(tmp_path):
+    rec = toolbox.run("mast_position", {}, out=tmp_path / "m", example=True)
+    rows = rec["result"]["data"]["candidates"]
+    assert [r["name"] for r in rows] == ["On the ridge", "By the road"] and rows[0]["within_2km"] == 6 and rows[1]["within_2km"] == 0
+    assert all(r["vertical_pct"] == budget.vertical_pct(120, 100, True) == 2.0 for r in rows)
+    # one turbine 3 km east of a candidate and 100 m above it, by hand: sqrt(2^2 + 3^2 + 2^2) = 4.12 %
+    g = terrain.from_function(lambda x, y: np.where(x > 1500, 100.0, 0.0) + 0 * y, -5.0, 35.0, half_km=8.0, res=100.0, source="invented")
+    one = campaign.score([{"name": "A", "lat": 0, "lon": 0, "x": 0.0, "y": 0.0}], [{"name": "T", "x": 3000.0, "y": 0.0}], g, 100.0, 100.0, False)[0]
+    assert one["horizontal_pct"] == pytest.approx(np.sqrt(4 + 9 + 4), abs=0.01) and one["below_turbines_m"] == 100.0
+    assert one["vertical_pct"] == budget.V_BASE_PCT and one["combined_pct"] == pytest.approx(np.hypot(np.sqrt(17), 1.0), abs=0.01)
+    assert (tmp_path / "m" / "field_checklist.txt").read_text(encoding="utf-8").count("[ ]") == len(campaign.CHECKLIST)
