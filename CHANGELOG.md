@@ -7,6 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- The site check can run as a small web page (`bohemian-wind pilot`): draw a boundary in a browser and take the boundary file on into the desktop program. Files to host it yourself are in `deploy/azure/`.
 - An interactive site map in the program: terrain, wind map, boundary, zones, homes and turbines on one map that works offline. Drag a turbine and the layout runs again from where you put it; draw a site boundary on the map; swipe the wind map over the terrain. A street map from the internet is there if you switch it on.
 - Every kept layout of a project in one table, with the parcels its turbines stand on and the land rights recorded for each.
 - Baseline 1 against Baseline 2: the features added, removed and changed, each with the land and capacity it takes or gives back.
