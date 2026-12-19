@@ -72,7 +72,7 @@ for _key, _name, _method, _lim in (
     _models.register(_models.Model(
         _key, "wake", _name, _method, "Each turbine's sector Weibull wind, turbulence intensity, the generic turbine, the layout.",
         _lim, "Seconds for tens of turbines.", "PyWake: MIT (DTU Wind Energy)", "topfarm.pages.windenergy.dtu.dk/PyWake",
-        label="Benchmarked", evidence="Single-wake and row cases with known answers, and the three models against each other "
+        label="Calculation-verified", evidence_ref="docs/validation.md", evidence="Single-wake and row cases with known answers, and the three models against each other "
         "(docs/validation.md).", default=_key == "niayifar", version=_pywake_version, available=_pywake_state))
 
 

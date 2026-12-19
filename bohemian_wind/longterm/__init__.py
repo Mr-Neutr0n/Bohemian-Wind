@@ -527,5 +527,6 @@ _models.register(_models.Model(
     "The mast's monthly means; a monthly reference series (NASA POWER MERRA-2 by download, or a file such as ERA5).",
     "The reference must follow the mast: below a monthly r squared of 0.8 the factor is shown and not applied.",
     "Seconds; a download of a few hundred kB.", "Program code MIT; MERRA-2 through NASA POWER (public domain)", "power.larc.nasa.gov",
-    label="Benchmarked", evidence="Eight public masts against the campaign's own report (docs/validation/zambia-esmap.md).",
+    label="Calculation-verified", evidence_ref="docs/validation.md",
+    evidence="An independent reproduction, not a validation: eight public masts against the campaign's own report (docs/validation/zambia-esmap.md).",
     default=True, version=lambda: "1"))

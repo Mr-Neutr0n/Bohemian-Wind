@@ -25,6 +25,15 @@ def test_the_catalogue_names_every_model_with_licence_label_and_one_default_a_fa
         models.register(models.Model("other", "flow", "n", "m", "i", "a", "c", "MIT", "s", default=True))
     with pytest.raises(models.ModelError, match="label"):
         models.register(models.Model("other", "flow", "n", "m", "i", "a", "c", "MIT", "s", label="Certified"))
+    # the four levels: nothing counts as validated or recommended without its conditions, or as verified without its evidence
+    assert models.LABELS == ("Experimental", "Calculation-verified", "Measurement-validated", "Recommended")
+    assert not [r["key"] for r in rows if r["label"] in models.NEEDS_CONDITIONS]          # none has a measurement test on public record
+    assert all(r["evidence"] and r["evidence_ref"] for r in rows if r["label"] != "Experimental")
+    assert models.get("flow", "linear").label == "Experimental" and models.get("noise", "iso9613").label == "Calculation-verified"
+    with pytest.raises(models.ModelError, match="which application"):
+        models.register(models.Model("v", "flow", "n", "m", "i", "a", "c", "MIT", "s", label="Measurement-validated", evidence="e", evidence_ref="r"))
+    with pytest.raises(models.ModelError, match="naming its evidence"):
+        models.register(models.Model("c", "flow", "n", "m", "i", "a", "c", "MIT", "s", label="Calculation-verified"))
     assert "linear" in models.text() and models.main(["wake"]) == 0
 
 

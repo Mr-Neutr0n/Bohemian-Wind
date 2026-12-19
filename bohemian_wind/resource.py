@@ -270,8 +270,8 @@ _models.register(_models.Model(
     "mast", "resource", "Met mast records (step 1)",
     "Checked ten-minute records at the top measurement height: sector frequencies and Weibull fits.",
     "Logger files of a met mast.", "The wind at the mast; carried elsewhere by a flow model.",
-    "Seconds to minutes.", "MIT", "This program", label="Benchmarked",
-    evidence="Public Mpika (ESMAP) records reproduce the published monthly mean.", default=True, bundled=True))
+    "Seconds to minutes.", "MIT", "This program", label="Calculation-verified", evidence_ref="docs/validation.md",
+    evidence="An independent reproduction: public ESMAP mast records give the monthly mean the campaign's own report gives.", default=True, bundled=True))
 _models.register(_models.Model(
     "table", "resource", "Wind table (no mast)",
     "One row per direction sector: frequency and Weibull A and k, or the mean speed.",

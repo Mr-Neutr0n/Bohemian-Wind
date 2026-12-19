@@ -92,4 +92,4 @@ register(Tool(
      Param("lon", "Longitude of the mast", "number", low=-180, high=180, advanced=True),
      Param("elevation_m", "Ground elevation", "number", unit="m", low=-430, high=6000, advanced=True)],
     run, gives="Mean wind speed (both means), valid data, shear, turbulence, the faults found, a report and a spreadsheet.",
-    label="Benchmarked", example=_example))
+    label="Calculation-verified", example=_example))

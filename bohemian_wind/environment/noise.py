@@ -243,5 +243,5 @@ _models.register(_models.Model(
     "Turbine and home positions, hub height, the sound power level of the turbine, terrain heights.",
     "Downwind propagation; one frequency; terrain screening ignored unless the IOA Good Practice Guide corrections are chosen.",
     "Seconds, also for tens of thousands of homes.", "MIT (part of Bohemian Wind)", "bohemian_wind/environment/noise.py",
-    label="Benchmarked", evidence="Cases with hand-calculated answers, the terrain corrections included (docs/validation.md).",
+    label="Calculation-verified", evidence_ref="docs/validation.md", evidence="Cases with hand-calculated answers, the terrain corrections included (docs/validation.md).",
     default=True, version=lambda: "1"))

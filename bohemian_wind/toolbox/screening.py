@@ -140,7 +140,7 @@ register(Tool(
      Param("limit_dba", "Noise limit at a home", "number", default=45.0, unit="dB(A)", low=20, high=80), TERRAIN,
      Param("terrain_corrections", "Terrain corrections (valleys and hidden blade tips)", "bool", default=False, advanced=True,
            help="The corrections of the UK Institute of Acoustics' Good Practice Guide. They need terrain heights."), _MAP],
-    run_noise, gives="Each home's level against the limit, a table and a map.", label="Benchmarked", example=_example))
+    run_noise, gives="Each home's level against the limit, a table and a map.", label="Calculation-verified", example=_example))
 
 register(Tool(
     "flicker", "Shadow flicker at homes", "Design",
@@ -150,5 +150,5 @@ register(Tool(
      Param("limit_min_day", "Limit, minutes a day", "number", default=30.0, low=0, high=600),
      Param("year", "Year", "integer", low=1950, high=2099, advanced=True, help="Default: next year."), TERRAIN,
      Param("terrain_hides", "Hills can hide the sun", "bool", default=False, advanced=True, help="Needs terrain heights."), _MAP],
-    run_flicker, gives="Each home's hours a year and minutes a day against the limits, a table and a map.", label="Benchmarked",
+    run_flicker, gives="Each home's hours a year and minutes a day against the limits, a table and a map.", label="Calculation-verified",
     example=_example))
