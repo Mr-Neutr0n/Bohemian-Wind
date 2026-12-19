@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import assumptions as assume
 from . import evidence as ev
 from .environment import constraints
 from .environment.constraints import Feature
@@ -23,10 +24,15 @@ from .terrain import Grid, metres_per_degree
 OSM_NAME = "OpenStreetMap"
 OSM_CREDIT = "Map data (c) OpenStreetMap contributors, ODbL"
 MARGIN_KM = 2.0                   # looked at beyond the boundary: a home just outside still hears the turbines
-ROADS = "motorway|trunk|primary|secondary|tertiary"
-SPARSE_PER_KM2 = 0.02             # fewer mapped things than this per km2 over the whole area asked: the map is thin here
-DEFAULTS = {"home_setback_m": 500.0, "road_setback_m": 250.0, "line_setback_m": 250.0, "protected_buffer_m": 0.0,
-            "slope_max_pct": 15.0, "density_mw_km2": 5.0}
+ROADS = "motorway|trunk|primary|secondary|tertiary"       # what the map is asked for; road_classes narrows what is applied
+DEFAULTS = {k: v[1] for k, v in assume.SHIPPED.items() if v[3] == "site_check"}
+DEFAULTS.update(slope_exclude=False, road_classes=ROADS.replace("|", ","), rotor_diameter_m=None, turbine_mw=None, prevailing_deg=None)
+# buildings the map itself calls something other than a home; anything else, "yes" included, is treated as a home
+NOT_HOMES = {"industrial", "warehouse", "barn", "shed", "garage", "garages", "farm_auxiliary", "commercial", "retail", "cowshed",
+             "stable", "sty", "greenhouse", "hangar", "storage_tank", "silo", "service", "roof", "carport", "transformer_tower",
+             "kiosk", "toilets", "ruins"}
+SENSITIVE = {"school", "kindergarten", "college", "university", "hospital", "clinic", "doctors", "place_of_worship", "community_centre",
+             "nursing_home", "social_facility"}
 LAYERS = (("homes", "Homes and other buildings"), ("roads", "Main roads"), ("power_lines", "Power lines"),
           ("substations", "Substations"), ("protected", "Protected areas"))
 
@@ -38,10 +44,10 @@ class SiteCheckError(ValueError):
 def overpass_query(south: float, west: float, north: float, east: float) -> str:
     box = f"{south:.6f},{west:.6f},{north:.6f},{east:.6f}"
     return (f'[out:json][timeout:120];(way["building"]({box});relation["building"]({box});node["building"]({box}););'
-            f'out tags center qt;(way["highway"~"^({ROADS})$"]({box});way["power"~"^(line|minor_line)$"]({box});'
+            f'out meta center qt;(way["highway"~"^({ROADS})$"]({box});way["power"~"^(line|minor_line)$"]({box});'
             f'node["power"="substation"]({box});way["power"="substation"]({box});'
             f'way["boundary"~"^(protected_area|national_park)$"]({box});relation["boundary"~"^(protected_area|national_park)$"]({box});'
-            f'way["leisure"="nature_reserve"]({box});relation["leisure"="nature_reserve"]({box}););out tags geom qt;')
+            f'way["leisure"="nature_reserve"]({box});relation["leisure"="nature_reserve"]({box}););out meta geom qt;')
 
 
 def fetch(south: float, west: float, north: float, east: float, timeout: float = 90.0, log=print) -> dict:
@@ -82,7 +88,9 @@ def parse(obj: dict) -> dict:
         if "building" in t and t.get("building") != "no":
             c = e.get("center") or e
             if "lat" in c:
-                out["homes"].append(Feature("point", [(float(c["lat"]), float(c["lon"]))], name, {"building": t["building"]}))
+                kind = str(t["building"]).lower()
+                use = "home" if (t.get("amenity") in SENSITIVE or kind in SENSITIVE or kind not in NOT_HOMES) else "other"
+                out["homes"].append(Feature("point", [(float(c["lat"]), float(c["lon"]))], name, {"building": t["building"], "use": use}))
         elif "highway" in t:
             line = _ring(e.get("geometry"))
             if len(line) >= 2:
@@ -103,6 +111,41 @@ def parse(obj: dict) -> dict:
                 if len(ring) >= 3:
                     out["protected"].append(Feature("polygon", [ring], name, {"protect_class": str(t.get("protect_class") or "")}))
     return out
+
+
+def answer_meta(obj: dict) -> dict:
+    """What a map answer says about itself: how many things, and when they were last edited (where the answer carries
+    dates). These describe the source; they do not say how complete it is."""
+    els = obj.get("elements") or []
+    years = sorted(int(str(e["timestamp"])[:4]) for e in els if str(e.get("timestamp") or "")[:4].isdigit())
+    newest = max((str(e["timestamp"])[:10] for e in els if e.get("timestamp")), default="")
+    return {"elements": len(els), "dated": len(years), "newest_edit": newest,
+            "median_edit_year": years[len(years) // 2] if years else None, "oldest_edit_year": years[0] if years else None,
+            "server": str(obj.get("_server") or "")}
+
+
+def fit_turbines(grid: Grid, free: np.ndarray, rotor_m: float, down_d: float, cross_d: float, prevailing_deg: float | None) -> dict:
+    """How many turbines of one rotor diameter fit on the free land at a regular spacing: rows across the prevailing wind,
+    every other row shifted by half a position. Without a prevailing direction the downwind spacing is kept both ways.
+    A count for a first look: a layout run places turbines by energy and wakes instead."""
+    a = float(down_d) * float(rotor_m)
+    b = (float(cross_d) if prevailing_deg is not None else float(down_d)) * float(rotor_m)
+    th = math.radians(float(prevailing_deg or 0.0))
+    u, c = (math.sin(th), math.cos(th)), (math.cos(th), -math.sin(th))            # along and across the wind (x east, y north)
+    half = float(grid.x[-1]) * 1.5
+    ni, nj = int(half // a) + 1, int(half // b) + 2
+    I, J = np.meshgrid(np.arange(-ni, ni + 1), np.arange(-nj, nj + 1), indexing="ij")
+    best = 0
+    for oa, ob in [(i / 4, j / 4) for i in range(4) for j in range(4)]:        # where the pattern starts: the best of sixteen
+        along = (I + oa) * a
+        across = (J + ob + 0.5 * (I % 2)) * b
+        x, y = along * u[0] + across * c[0], along * u[1] + across * c[1]
+        ix = np.rint((x - grid.x[0]) / grid.res).astype(int)
+        iy = np.rint((y - grid.y[0]) / grid.res).astype(int)
+        ok = (ix >= 0) & (ix < free.shape[1]) & (iy >= 0) & (iy < free.shape[0])
+        best = max(best, int(free[iy[ok], ix[ok]].sum()))
+    return {"turbines": best, "rotor_m": float(rotor_m), "along_m": round(a, 0), "across_m": round(b, 0),
+            "prevailing_deg": None if prevailing_deg is None else float(prevailing_deg)}
 
 
 def _grid(polys: list, res_m: float | None, elev=None) -> tuple:
@@ -155,14 +198,20 @@ def _wind(gwa_dir, grid: Grid, inside: np.ndarray, height_m: float) -> dict | No
 
 
 def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings: dict | None = None, gwa_dir=None,
-          wind_height_m: float = 100.0, confirmed: dict | None = None, terrain_known: bool = True, source: str = OSM_NAME) -> dict:
+          wind_height_m: float = 100.0, confirmed: dict | None = None, terrain_known: bool = True, source: str = OSM_NAME,
+          map_meta: dict | None = None) -> dict:
     """boundary: polygons, each [(lat, lon), ...]. layers: parse()'s result, or None when the map was not asked.
-    confirmed: {layer key: {"state": "absent" or "present", "by", "date", "note"}}: what a person checked."""
+    confirmed: {layer key: {"state": "absent" or "present", "by", "date", "note"}}: what a person checked.
+    map_meta: answer_meta()'s result, when the map answer is at hand."""
     s = {**DEFAULTS, **{k: v for k, v in (settings or {}).items() if v is not None}}
+    other_setback = s["home_setback_m"] if s.get("other_building_setback_m") is None else float(s["other_building_setback_m"])
     confirmed = confirmed or {}
     unknown_keys = set(confirmed) - {k for k, _ in LAYERS}
     if unknown_keys:
         raise SiteCheckError(f"A confirmation names {sorted(unknown_keys)[0]!r}; the topics are: {', '.join(k for k, _ in LAYERS)}.")
+    classes = {c.strip().lower() for c in str(s["road_classes"]).replace("|", ",").split(",") if c.strip()}
+    if not classes:
+        raise SiteCheckError("No road class is named: give at least one (for example primary, secondary), or set the road distance to 0.")
     cell = grid.res ** 2 / 1e6
     inside = np.zeros(grid.shape, bool)
     for ring in boundary:
@@ -189,28 +238,40 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
         return keep
 
     L = {k: in_area(layers.get(k) or []) for k, _ in LAYERS}
+    roads_all = L["roads"]
+    L["roads"] = [f for f in roads_all if not f.props.get("highway") or str(f.props["highway"]).lower() in classes]
     total_mapped = sum(len(v) for v in L.values())
-    sparse = bool(asked and total_mapped / asked_km2 < SPARSE_PER_KM2)
-    masks, counts_inside = {}, {}
-    homes_xy = xy(L["homes"])
-    masks["homes"] = constraints.near_points(grid, homes_xy, s["home_setback_m"]) if len(homes_xy) else np.zeros(grid.shape, bool)
-    counts_inside["homes"] = int(sum(1 for a, b in homes_xy if grid.inside(a, b) and inside[grid.index(a, b)])) if len(homes_xy) else 0
+    homes = [f for f in L["homes"] if f.props.get("use", "home") == "home"]
+    others = [f for f in L["homes"] if f.props.get("use") == "other"]
+    masks = {}
+
+    def near(feats, dist):
+        pts = xy(feats)
+        return constraints.near_points(grid, pts, dist) if len(pts) and dist > 0 else np.zeros(grid.shape, bool)
+
+    masks["homes"] = near(homes, s["home_setback_m"])
+    masks["other_buildings"] = near(others, other_setback)
+    all_xy = xy(L["homes"])
+    homes_inside = int(sum(1 for a, b in all_xy if grid.inside(a, b) and inside[grid.index(a, b)])) if len(all_xy) else 0
     for key, setback in (("roads", s["road_setback_m"]), ("power_lines", s["line_setback_m"])):
         m = np.zeros(grid.shape, bool)
         for f in L[key]:
-            m |= constraints.near_line(grid, f, setback)
+            if setback > 0:
+                m |= constraints.near_line(grid, f, setback)
         masks[key] = m
     m = np.zeros(grid.shape, bool)
     for f in L["protected"]:
         m |= constraints.polygon_mask(grid, f)
     masks["protected"] = constraints.grow(m, grid.res, s["protected_buffer_m"]) if s["protected_buffer_m"] > 0 and m.any() else m
     steep = (grid.slope_pct > s["slope_max_pct"]) if terrain_known else np.zeros(grid.shape, bool)
-    rules = [("slope", f"Slope above {s['slope_max_pct']:g} %", steep),
-             ("homes", f"Within {s['home_setback_m']:g} m of a mapped building", masks["homes"]),
-             ("roads", f"Within {s['road_setback_m']:g} m of a main road", masks["roads"]),
-             ("power_lines", f"Within {s['line_setback_m']:g} m of a power line", masks["power_lines"]),
-             ("protected", "Inside a protected area" + (f" or within {s['protected_buffer_m']:g} m of one" if s["protected_buffer_m"] else ""),
-              masks["protected"])]
+    slope_words = f"{s['slope_max_pct']:g} % ({assume.slope_degrees(s['slope_max_pct']):.1f}°)"
+    rules = ([("slope", f"Slope above {slope_words}, ruled out at the user's choice", steep)] if s["slope_exclude"] else []) + [
+        ("homes", f"Within {s['home_setback_m']:g} m of a mapped home or sensitive building", masks["homes"]),
+        ("other_buildings", f"Within {other_setback:g} m of a mapped building that is not a home", masks["other_buildings"]),
+        ("roads", f"Within {s['road_setback_m']:g} m of a main road ({', '.join(sorted(classes))})", masks["roads"]),
+        ("power_lines", f"Within {s['line_setback_m']:g} m of a power line", masks["power_lines"]),
+        ("protected", "Inside a protected area" + (f" or within {s['protected_buffer_m']:g} m of one" if s["protected_buffer_m"] else ""),
+         masks["protected"])]
     ruled = np.zeros(grid.shape, bool)
     steps = []
     for key, label, mask in rules:
@@ -221,40 +282,75 @@ def check(boundary: list, grid: Grid, layers: dict | None, asked: bool, settings
                       "added_km2": round(float(new.sum() * cell), 3)})        # added: land not already ruled out by a rule above
     excluded_km2 = float(ruled.sum() * cell)                                  # every cell once, however many rules cover it
     left_km2 = site_km2 - excluded_km2
+    free = inside & ~ruled
+    challenging = {"limit_pct": s["slope_max_pct"], "limit_deg": round(assume.slope_degrees(s["slope_max_pct"]), 1),
+                   "known": bool(terrain_known), "excluded": bool(s["slope_exclude"]),
+                   "site_km2": round(float((inside & steep).sum() * cell), 3) if terrain_known else None,
+                   "of_land_left_km2": round(float((free & steep).sum() * cell), 3) if terrain_known else None}
+    # the map as a source: described, not judged
+    quality = {"assessed": False, "verdict": "not assessed",
+               "indicators": {"things_mapped": total_mapped, "per_km2": round(total_mapped / asked_km2, 3) if asked else None,
+                              "area_asked_km2": round(asked_km2, 1), **({k: v for k, v in (map_meta or {}).items() if k != "elements"})},
+               "note": "How complete the map is here has not been assessed. That takes a comparison with recent imagery or with an "
+                       "independent building and road dataset, which this check does not make. A count says how much the source holds, "
+                       "not how much it misses."} if asked else {"assessed": False, "verdict": "not asked", "indicators": {}, "note": ""}
     # evidence, one line a topic
     lines = []
     for key, topic in LAYERS:
-        item = ev.mapped(topic, len(L[key]) if asked else None, source, asked, sparse, key,
-                         f"the boundary and {MARGIN_KM:g} km round it")
+        item = ev.mapped(topic, len(L[key]) if asked else None, source, asked, key, f"the boundary and {MARGIN_KM:g} km round it")
+        if key == "homes" and asked and L[key]:
+            item["note"] += f" {len(homes):,} are treated as homes or sensitive buildings and {len(others):,} as other buildings, by the map's own tag."
+        if key == "roads" and asked and len(roads_all) != len(L[key]):
+            item["note"] += f" {len(roads_all) - len(L[key]):,} mapped roads of other classes are not applied."
         lines.append(ev.with_person(item, confirmed.get(key)))
     lines.append(ev.line("Slope", ev.PRESENT if terrain_known else ev.UNKNOWN, "SRTM terrain heights (30 m)" if terrain_known else "",
                          "the whole boundary" if terrain_known else "not asked", ev.MODERATE if terrain_known else ev.UNASSESSED,
-                         f"{100 * float((inside & steep).sum()) / float(inside.sum()):.0f} % of the land is steeper than {s['slope_max_pct']:g} %."
+                         (f"{100 * float((inside & steep).sum()) / float(inside.sum()):.0f} % of the land is steeper than {slope_words}: "
+                          + ("ruled out, as asked." if s["slope_exclude"] else "marked as challenging ground, not ruled out."))
                          if terrain_known else "No terrain heights were used: the slope is not known.", None, "slope"))
     wind = None
     if gwa_dir:
         wind = _wind(gwa_dir, grid, inside, wind_height_m)
+    allowance = assume.SHIPPED["atlas_speed_allowance_pct"][1]
     lines.append(ev.line("Wind", ev.PRESENT if wind else ev.UNKNOWN, "Global Wind Atlas (a model, not a measurement)" if wind else "",
                          "the whole boundary" if wind else "not asked", ev.LOW if wind else ev.UNASSESSED,
-                         (f"{wind['mean_ms']:.1f} m/s at {wind['height_m']:g} m as the atlas models it; a mast may stand 15 % or more from it."
+                         (f"{wind['mean_ms']:.1f} m/s at {wind['height_m']:g} m as the atlas models it; a mast may stand {allowance:g} % or more from it."
                           if wind else "No atlas files were given: the wind is not known."), None, "wind"))
     subs = xy(L["substations"])
     centre = np.array([float(X[inside].mean()), float(Y[inside].mean())])
     nearest_sub = float(np.hypot(*(subs - centre).T).min() / 1000.0) if len(subs) else None
     weak = [x["key"] for x in ev.weakest(lines)]
     cap = left_km2 * s["density_mw_km2"]
+    spacing = None
+    if s.get("rotor_diameter_m") and s.get("turbine_mw"):
+        spacing = fit_turbines(grid, free, s["rotor_diameter_m"], s["spacing_downwind_d"], s["spacing_crosswind_d"], s.get("prevailing_deg"))
+        spacing.update(turbine_mw=float(s["turbine_mw"]), mw=round(spacing["turbines"] * float(s["turbine_mw"]), 1),
+                       density_mw_km2=round(spacing["turbines"] * float(s["turbine_mw"]) / left_km2, 2) if left_km2 > 0 else None)
+    common_notes = ["only the rules listed are applied, with the distances shown",
+                    "land the map does not show as taken is counted as free: a map that shows nothing is not evidence that nothing is there"]
+    if challenging["known"] and not s["slope_exclude"] and challenging["of_land_left_km2"]:
+        common_notes.append(f"{challenging['of_land_left_km2']:.1f} km² of the land left is steeper than {slope_words}: counted, and marked as challenging ground")
+    if weak:
+        common_notes.append(f"not yet known and so not applied: {', '.join(weak)}")
+    if spacing:
+        way = (f"{s['spacing_downwind_d']:g} rotor diameters along a prevailing wind from {s['prevailing_deg']:g}° and {s['spacing_crosswind_d']:g} across it"
+               if s.get("prevailing_deg") is not None else f"{s['spacing_downwind_d']:g} rotor diameters in every direction (no prevailing wind direction given)")
+        notes = [f"{spacing['turbines']} turbines of {s['turbine_mw']:g} MW and {s['rotor_diameter_m']:g} m rotor fit at {way}: a count on a regular "
+                 "pattern, an assumption until a layout is run"] + common_notes
+    else:
+        notes = [f"{s['density_mw_km2']:g} MW for each km2 of land left (an assumption for a first look: give a rotor diameter and a rated power "
+                 "and the capacity is counted from turbine spacing instead)"] + common_notes
     return {
         "site_km2": round(site_km2, 3), "excluded_km2": round(excluded_km2, 3), "left_km2": round(left_km2, 3),
-        "left_share_pct": round(100.0 * left_km2 / site_km2, 1), "steps": steps,
-        "capacity": {"mw": round(cap, 0), "density_mw_km2": s["density_mw_km2"],
-                     "assumptions": [f"{s['density_mw_km2']:g} MW for each km2 of land left (an assumption: turbine size and spacing change it)",
-                                     "only the rules listed are applied, with the setbacks shown",
-                                     "land the map does not show as taken is counted as free"]
-                     + ([f"not yet known and so not applied: {', '.join(weak)}"] if weak else [])},
-        "counts": {k: len(v) for k, v in L.items()}, "homes_inside": counts_inside["homes"],
+        "left_share_pct": round(100.0 * left_km2 / site_km2, 1), "steps": steps, "challenging": challenging,
+        "capacity": {"mw": spacing["mw"] if spacing else round(cap, 0), "basis": "turbine spacing" if spacing else "capacity density",
+                     "by_density_mw": round(cap, 0), "density_mw_km2": s["density_mw_km2"], "by_spacing": spacing, "assumptions": notes},
+        "counts": {**{k: len(v) for k, v in L.items()}, "homes_sensitive": len(homes), "other_buildings": len(others),
+                   "roads_not_applied": len(roads_all) - len(L["roads"])},
+        "homes_inside": homes_inside,
         "nearest_substation_km": None if nearest_sub is None else round(nearest_sub, 1),
-        "wind": wind, "evidence": lines, "evidence_counts": ev.counts(lines), "sparse": sparse, "asked": bool(asked),
-        "settings": s, "credit": OSM_CREDIT if asked else "", "_inside": inside, "_ruled": ruled, "_layers": L,
+        "wind": wind, "evidence": lines, "evidence_counts": ev.counts(lines), "map_quality": quality, "asked": bool(asked),
+        "settings": s, "credit": OSM_CREDIT if asked else "", "_inside": inside, "_ruled": ruled, "_layers": L, "_steep": steep,
     }
 
 
@@ -285,6 +381,10 @@ def draw(path, grid: Grid, res: dict, boundary: list, title: str = "Site check")
     show = np.where(res["_inside"], np.where(res["_ruled"], 1.0, 2.0), np.nan)
     ax.imshow(show, origin="lower", extent=ext, cmap=ListedColormap(["#e7c9a0", "#a8d5a2"]), vmin=1, vmax=2, interpolation="nearest")
     L = res["_layers"]
+    steep = res.get("_steep")
+    if steep is not None and steep.any() and not res["challenging"]["excluded"]:
+        ax.contourf(np.linspace(ext[0], ext[1], steep.shape[1]), np.linspace(ext[2], ext[3], steep.shape[0]),
+                    (steep & res["_inside"] & ~res["_ruled"]).astype(float), levels=[0.5, 1.5], colors="none", hatches=["...."])
     for f in L["protected"]:
         px, py = grid.to_xy(np.array([p[0] for p in f.coords[0]]), np.array([p[1] for p in f.coords[0]]))
         ax.fill(px / 1000, py / 1000, facecolor="none", edgecolor="#2b7a4b", hatch="///", lw=1)
@@ -302,9 +402,10 @@ def draw(path, grid: Grid, res: dict, boundary: list, title: str = "Site check")
     handles = [plt.Rectangle((0, 0), 1, 1, color="#a8d5a2"), plt.Rectangle((0, 0), 1, 1, color="#e7c9a0"),
                plt.Line2D([], [], color="#111", lw=1.8), plt.Line2D([], [], color="#555", lw=1.2),
                plt.Line2D([], [], color="#b0413e", lw=1.2, ls="--"), plt.Line2D([], [], color="#1f5fbf", marker="s", ls=""),
-               plt.Line2D([], [], color="#b0413e", marker="^", ls=""), plt.Rectangle((0, 0), 1, 1, fc="none", ec="#2b7a4b", hatch="///")]
+               plt.Line2D([], [], color="#b0413e", marker="^", ls=""), plt.Rectangle((0, 0), 1, 1, fc="none", ec="#2b7a4b", hatch="///"),
+               plt.Rectangle((0, 0), 1, 1, fc="#a8d5a2", ec="#444", hatch="....")]
     ax.legend(handles, ["Land left by the rules", "Ruled out", "Boundary", "Main road", "Power line", "Mapped building", "Substation",
-                        "Protected area"], loc="upper left", fontsize=7.5, framealpha=0.9)
+                        "Protected area", "Challenging ground (steep), counted"], loc="upper left", fontsize=7.5, framealpha=0.9)
     ax.set_xlim(ext[0], ext[1])
     ax.set_ylim(ext[2], ext[3])
     ax.set_aspect("equal")

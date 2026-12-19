@@ -7,6 +7,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- The site check says what every setting is: a provisional assumption, a rule you entered, or your own value, on the screen, in the decision record and in the saved run. Homes and other buildings, roads and power lines each have their own distance; steep ground is marked rather than ruled out unless you ask; slopes show in percent and degrees; give a rotor diameter and a rated power and the capacity is counted from turbine spacing. Screening profiles keep your values for a country, a stage or a turbine class.
+- A map that shows nothing is never taken as an empty site: the site check no longer judges how complete the map is from a count, and shows when the map was last edited instead.
 - A new frame for the program. The home screen asks what you would like to do and offers six tasks; a task that needs no project opens at once. Four workspaces (Explore, Measure, Design, Decide) sit in a top bar, with undo for the last changed setting and an export list that holds back anything out of date. The panels left and right fold away and can be dragged wider.
 - A layout and a noise screening can be seen as a map, a chart or a table: a turbine or a home chosen in one is chosen in all three and described in the panel on the right, with the model's label, whether the run is complete, and its source.
 - When a file cannot be read, terrain is missing, the sound power is not entered or a run does not finish, the screen says what is missing and how to go on, and keeps the last completed result and what you typed. A terrain tile you already have can be loaded from your computer.

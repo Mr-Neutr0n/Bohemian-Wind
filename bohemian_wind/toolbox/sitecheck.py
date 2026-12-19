@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from .. import assumptions as assume
 from .. import evidence as ev
 from .. import sitecheck
 from ..project import APP_NOTICE
@@ -58,7 +59,13 @@ def run(a: dict, out: Path, log) -> dict:
     except sitecheck.SiteCheckError as e:
         raise ToolError(str(e)) from e
     grid = common.grid_for(lat0, lon0, half_km, res, a["terrain"], log=log)
-    layers, asked, source = None, False, sitecheck.OSM_NAME
+    layers, asked, source, meta = None, False, sitecheck.OSM_NAME, None
+    try:
+        numbers, rows, prof = assume.resolve({k: a.get(k) for k in assume.SHIPPED}, a.get("profile") or None)
+    except assume.AssumptionError as e:
+        raise ToolError(str(e)) from e
+    if bool(a.get("rotor_diameter_m")) != bool(a.get("turbine_mw")):
+        raise ToolError("To count turbines by spacing, give both the rotor diameter and the rated power of one turbine.")
     try:
         if a["map"] == "file":
             if not a.get("map_file"):
@@ -68,6 +75,7 @@ def run(a: dict, out: Path, log) -> dict:
             except (OSError, ValueError) as e:
                 raise ToolError(f"{Path(a['map_file']).name} could not be read as a map answer: {e}") from e
             layers, asked, source = sitecheck.parse(obj), True, f"{sitecheck.OSM_NAME} (saved answer {Path(a['map_file']).name})"
+            meta = sitecheck.answer_meta(obj)
         elif a["map"] == "download":
             X, Y = grid.mesh()
             south, west = grid.to_latlon(float(grid.x[0]), float(grid.y[0]))
@@ -76,59 +84,93 @@ def run(a: dict, out: Path, log) -> dict:
             try:
                 obj = sitecheck.fetch(float(south), float(west), float(north), float(east), log=log)
                 (out / "map_answer.json").write_text(json.dumps(obj), encoding="utf-8")
-                layers, asked = sitecheck.parse(obj), True
+                layers, asked, meta = sitecheck.parse(obj), True, sitecheck.answer_meta(obj)
             except sitecheck.SiteCheckError as e:
                 log(f"  {e} The check goes on without the map: those topics are 'unknown'.")
-        settings = {k: a.get(k) for k in sitecheck.DEFAULTS}
+        settings = {**numbers, "slope_exclude": bool(a.get("slope_exclude")), "road_classes": a.get("road_classes") or None,
+                    "rotor_diameter_m": a.get("rotor_diameter_m"), "turbine_mw": a.get("turbine_mw"), "prevailing_deg": a.get("prevailing_deg")}
         res_ = sitecheck.check(polys, grid, layers, asked, settings, gwa_dir=a.get("atlas_dir") or None,
                                wind_height_m=float(a["wind_height_m"]), confirmed=_confirmed(a), terrain_known=a["terrain"] != "flat",
-                               source=source)
+                               source=source, map_meta=meta)
     except (sitecheck.SiteCheckError, ev.EvidenceError) as e:
         raise ToolError(str(e)) from e
     name = str(a.get("name") or Path(a["boundary"]).stem)
-    inside, ruled, L = res_.pop("_inside"), res_.pop("_ruled"), res_.pop("_layers")
+    inside, ruled, L, steep = res_.pop("_inside"), res_.pop("_ruled"), res_.pop("_layers"), res_.pop("_steep")
     (out / "site_check.geojson").write_text(json.dumps(sitecheck.geojson(polys, L)), encoding="utf-8")
     (out / "boundary.geojson").write_text(json.dumps(sitecheck.geojson(polys, {})), encoding="utf-8")
     images = []
     if a.get("draw", True):
         try:
-            sitecheck.draw(out / "site_check_map.png", grid, {**res_, "_inside": inside, "_ruled": ruled, "_layers": L}, polys, f"Site check: {name}")
+            sitecheck.draw(out / "site_check_map.png", grid, {**res_, "_inside": inside, "_ruled": ruled, "_layers": L, "_steep": steep}, polys, f"Site check: {name}")
             images = [{"file": "site_check_map.png", "alt": "Map of the boundary with the land ruled out and what the map shows"}]
         except Exception:  # noqa: BLE001  (a map is a help, not the result)
             pass
+    sp = res_["capacity"]["by_spacing"]
+    if not sp:                                     # spacing is not used: say so rather than list values that did nothing
+        rows = [r for r in rows if not r["key"].startswith("spacing_")]
+    else:
+        rows = [r for r in rows if r["key"] != "density_mw_km2" and (sp["prevailing_deg"] is not None or r["key"] != "spacing_crosswind_d")]
+    if a.get("other_building_setback_m") is None:
+        rows = [({**r, "value": numbers["home_setback_m"], "source": "same as for homes until a value is set"}
+                 if r["key"] == "other_building_setback_m" else r) for r in rows]
+    extra = [{"key": "slope_exclude", "label": "Ground steeper than the slope threshold", "value": None, "unit": "", "kind": assume.USER if a.get("slope_exclude") else assume.ENGINEERING,
+              "source": "set for this run" if a.get("slope_exclude") else "the program's starting choice (provisional)", "shipped": None,
+              "provisional": not a.get("slope_exclude"), "basis": "", "to_replace": "",
+              "text": "ruled out" if a.get("slope_exclude") else "marked as challenging, not ruled out", "shipped_text": "marked as challenging, not ruled out"},
+             {"key": "road_classes", "label": "Roads the road distance applies to", "value": None, "unit": "", "kind": assume.USER if a.get("road_classes") else assume.ENGINEERING,
+              "source": "set for this run" if a.get("road_classes") else "the program's starting choice (provisional)", "shipped": None,
+              "provisional": not a.get("road_classes"), "basis": "", "to_replace": "",
+              "text": str(res_["settings"]["road_classes"]).replace("|", ", ").replace(",", ", ").replace("  ", " "), "shipped_text": sitecheck.ROADS.replace("|", ", ")}]
+    atable = assume.table(rows)
+    atable["rows"] += [[x["label"], x["text"], x["kind"] + (" (provisional)" if x["provisional"] else ""), x["source"], x["shipped_text"]] for x in extra]
+    res_["assumptions"] = [{k: v for k, v in r.items()} for r in rows + extra]
+    res_["profile"] = prof
+    ch, q = res_["challenging"], res_["map_quality"]
     cap, w, c = res_["capacity"], res_["wind"], res_["evidence_counts"]
     lines = res_["evidence"]
     weak = ev.weakest(lines)
     facts = [("Area inside the boundary", f"{res_['site_km2']:.1f} km²", "the boundary file"),
              ("Land left by the rules", f"{res_['left_km2']:.1f} km² ({res_['left_share_pct']:.0f} %)", "the rules below; each piece of land counted once"),
              ("Room for about", f"{cap['mw']:.0f} MW", "; ".join(cap["assumptions"])),
+             ("Challenging ground", (f"{ch['site_km2']:.1f} km² steeper than {ch['limit_pct']:g} % ({ch['limit_deg']:g}°), "
+                                     + ("ruled out" if ch["excluded"] else f"of which {ch['of_land_left_km2']:.1f} km² is in the land left")) if ch["known"] else "not known",
+              "SRTM terrain heights" if ch["known"] else "no terrain heights used"),
              ("Wind, as the atlas models it", f"{w['mean_ms']:.1f} m/s at {w['height_m']:g} m ({w['low_ms']:.1f} to {w['high_ms']:.1f})" if w else "not known",
               "Global Wind Atlas, not measured" if w else "no atlas files given"),
              ("Nearest mapped substation", f"{res_['nearest_substation_km']:.1f} km from the centre" if res_["nearest_substation_km"] is not None else "none mapped",
-              source if asked else "the map was not asked")]
+              source if asked else "the map was not asked"),
+             ("How complete the map is here", q["verdict"], q["note"] or "the map was not asked")]
     opens = [f"{x['topic']}: {x['state']}. {x['note']}" for x in weak]
     (out / "decision_record.html").write_text(ev.record_html(
         name, "Is this site worth the next step: a visit, a land search and a measurement campaign?", facts, lines, opens, APP_NOTICE,
-        made=datetime.now(), trace=[("Inputs, settings and versions", "run.json in this folder"), ("What the map showed", "site_check.geojson")]),
+        made=datetime.now(), trace=[("Inputs, settings and versions", "run.json in this folder"), ("What the map showed", "site_check.geojson"),
+                                    ("Screening profile", prof["name"])],
+        assumptions=atable),
         encoding="utf-8")
     common.write_csv(out / "evidence.csv", ["topic", "state", "count", "confidence", "source", "coverage", "note"],
                      [[x["topic"], x["state"], "" if x["count"] is None else x["count"], x["confidence"], x["source"], x["coverage"], x["note"]] for x in lines])
     cautions = []
-    if res_["sparse"]:
-        cautions.append("The map holds almost nothing in this area. That usually means nobody mapped it, not that it is empty: "
-                        "look at recent imagery before trusting any 'none mapped'.")
+    if asked:
+        ind = q["indicators"]
+        dated = (f" Last edit in the answer: {ind['newest_edit']}; half of what it holds was last edited in {ind['median_edit_year']} or earlier."
+                 if ind.get("newest_edit") else " The answer carries no edit dates.")
+        cautions.append(f"How complete the map is here has not been assessed. It holds {ind['things_mapped']:,} things over {ind['area_asked_km2']:g} km²."
+                        + dated + " A map that shows nothing is never evidence that nothing is there: compare with recent imagery before trusting any 'none mapped'.")
     if c[ev.CONFLICTING]:
         cautions.append("A source and a person disagree on " + ", ".join(x["topic"].lower() for x in lines if x["state"] == ev.CONFLICTING)
                         + ": settle it before relying on either.")
     if not asked:
         cautions.append("The map was not asked, so homes, roads, power lines and protected areas are unknown and nothing is ruled out for them.")
     return {
-        "headline": f"{res_['left_km2']:.1f} of {res_['site_km2']:.1f} km² is left by the rules applied: room for about {cap['mw']:.0f} MW at "
-                    f"{cap['density_mw_km2']:g} MW per km² (an assumption). " + (f"{len(weak)} topic{'s' if len(weak) != 1 else ''} not settled."
-                                                                                 if weak else "Every topic has a source."),
+        "headline": f"{res_['left_km2']:.1f} of {res_['site_km2']:.1f} km² is left by the rules applied: room for about {cap['mw']:.0f} MW "
+                    + (f"({sp['turbines']} turbines of {sp['turbine_mw']:g} MW at the spacing set: an assumption). " if sp
+                       else f"at {cap['density_mw_km2']:g} MW per km² (an assumption for a first look). ")
+                    + (f"{len(weak)} topic{'s' if len(weak) != 1 else ''} not settled." if weak else "Every topic has a source."),
         "tiles": [{"k": "Inside the boundary", "v": f"{res_['site_km2']:.1f} km²", "s": ""},
                   {"k": "Left by the rules", "v": f"{res_['left_km2']:.1f} km²", "s": f"{res_['left_share_pct']:.0f} % of the site"},
-                  {"k": "Room for about", "v": f"{cap['mw']:.0f} MW", "s": f"at {cap['density_mw_km2']:g} MW per km²: an assumption"},
+                  {"k": "Room for about", "v": f"{cap['mw']:.0f} MW", "s": (f"{sp['turbines']} turbines by spacing: an assumption" if sp else f"at {cap['density_mw_km2']:g} MW per km²: a provisional assumption")},
+                  {"k": "Challenging ground", "v": (f"{ch['site_km2']:.1f} km²" if ch["known"] else "not known"),
+                   "s": (f"steeper than {ch['limit_pct']:g} % ({ch['limit_deg']:g}°); " + ("ruled out" if ch["excluded"] else "marked, not ruled out")) if ch["known"] else "no terrain heights used"},
                   {"k": "Wind (atlas)", "v": f"{w['mean_ms']:.1f} m/s" if w else "not known", "s": f"at {w['height_m']:g} m, not measured" if w else "no atlas files given"},
                   {"k": "Mapped buildings inside", "v": f"{res_['homes_inside']:,}" if asked else "not known", "s": f"{res_['counts']['homes']:,} within {sitecheck.MARGIN_KM:g} km" if asked else ""},
                   {"k": "Nearest substation", "v": f"{res_['nearest_substation_km']:.1f} km" if res_["nearest_substation_km"] is not None else ("none mapped" if asked else "not known"), "s": ""}],
@@ -137,7 +179,8 @@ def run(a: dict, out: Path, log) -> dict:
                     "note": "'None mapped' means the source holds none: it does not confirm that none is there."},
                    {"title": "Land ruled out", "head": ["Rule", "On its own, km²", "Not already ruled out above, km²"],
                     "rows": [[s["rule"], s["alone_km2"], s["added_km2"]] for s in res_["steps"]],
-                    "note": f"Ruled out in all: {res_['excluded_km2']:.2f} km². Land under two rules is counted once."}],
+                    "note": f"Ruled out in all: {res_['excluded_km2']:.2f} km². Land under two rules is counted once."},
+                   atable],
         "findings": [f"{x['topic']}: {x['note']}" for x in lines if x["state"] in (ev.PRESENT, ev.ABSENT) and x["note"]][:8],
         "cautions": cautions, "notes": cap["assumptions"] + ([res_["credit"]] if res_["credit"] else []),
         "files": [{"file": "decision_record.html", "what": "One page for the decision: figures, evidence, what is open"},
@@ -160,12 +203,31 @@ register(Tool(
                              help="srtm: heights downloaded once and kept on this computer. flat: no heights; the slope stays 'unknown'."),
      Param("atlas_dir", "Folder with the Global Wind Atlas files", "folder", help="Optional. Without it the wind is 'unknown'."),
      Param("wind_height_m", "Height of the wind", "number", default=100.0, unit="m", low=10, high=300, advanced=True),
-     Param("home_setback_m", "Distance kept from buildings", "number", default=500.0, unit="m", low=0, high=5000, advanced=True),
-     Param("road_setback_m", "Distance kept from main roads", "number", default=250.0, unit="m", low=0, high=5000, advanced=True),
-     Param("line_setback_m", "Distance kept from power lines", "number", default=250.0, unit="m", low=0, high=5000, advanced=True),
-     Param("protected_buffer_m", "Distance kept from protected areas", "number", default=0.0, unit="m", low=0, high=10000, advanced=True),
-     Param("slope_max_pct", "Steepest slope to build on", "number", default=15.0, unit="%", low=1, high=100, advanced=True),
-     Param("density_mw_km2", "Capacity for each km² of land left", "number", default=5.0, unit="MW/km²", low=0.5, high=20, advanced=True),
+     Param("profile", "Screening profile", "text", advanced=True,
+           help="A named set of screening values kept on this computer (tool: Screening profiles). Empty: the program's provisional starting values."),
+     Param("home_setback_m", "Distance kept from homes and sensitive buildings", "number", unit="m", low=0, high=5000, advanced=True,
+           help="Starting value 500 m: a provisional screening distance, not a rule of any country."),
+     Param("other_building_setback_m", "Distance kept from buildings that are not homes", "number", unit="m", low=0, high=5000, advanced=True,
+           help="Sheds, barns, warehouses and the like, by the map's own tag. Empty: the same as for homes."),
+     Param("road_setback_m", "Distance kept from main roads", "number", unit="m", low=0, high=5000, advanced=True, help="Starting value 250 m, provisional."),
+     Param("road_classes", "Roads the distance applies to", "text", advanced=True,
+           help="OpenStreetMap classes, for example 'motorway, trunk, primary'. Empty: motorway to tertiary."),
+     Param("line_setback_m", "Distance kept from power lines", "number", unit="m", low=0, high=5000, advanced=True,
+           help="Starting value 250 m, provisional; set apart from the road distance."),
+     Param("protected_buffer_m", "Distance kept from protected areas", "number", unit="m", low=0, high=10000, advanced=True, help="Starting value 0 m."),
+     Param("slope_max_pct", "Slope above which ground is marked challenging", "number", unit="%", low=1, high=100, advanced=True,
+           help="In percent (rise over run), not degrees: the starting value 15 % is 8.5°."),
+     Param("slope_exclude", "Rule out the challenging ground", "bool", default=False, advanced=True,
+           help="Off: steep ground is marked and still counted. On: it is ruled out."),
+     Param("density_mw_km2", "Capacity for each km² of land left", "number", unit="MW/km²", low=0.5, high=20, advanced=True,
+           help="Starting value 5 MW/km², provisional. Not used when a rotor diameter and a rated power are given."),
+     Param("rotor_diameter_m", "Rotor diameter of the turbine in mind", "number", unit="m", low=20, high=300, advanced=True,
+           help="With the rated power: turbines are counted at a spacing on the land left, in place of the capacity density."),
+     Param("turbine_mw", "Rated power of one turbine", "number", unit="MW", low=0.1, high=30, advanced=True),
+     Param("prevailing_deg", "Prevailing wind direction", "number", unit="°", low=0, high=360, advanced=True,
+           help="The direction the wind mostly comes from. Empty: the downwind spacing is kept in every direction."),
+     Param("spacing_downwind_d", "Spacing along the wind", "number", unit="rotor diameters", low=2, high=20, advanced=True, help="Starting value 7, provisional."),
+     Param("spacing_crosswind_d", "Spacing across the wind", "number", unit="rotor diameters", low=2, high=20, advanced=True, help="Starting value 4, provisional."),
      Param("confirmed", "What a person has checked", "text", advanced=True,
            help="For example 'protected: absent, homes: present'. Topics: homes, roads, power_lines, substations, protected."),
      Param("confirmed_by", "Checked by", "text", advanced=True), Param("confirmed_date", "Checked on", "text", advanced=True),
@@ -173,3 +235,43 @@ register(Tool(
      Param("draw", "Draw a map", "bool", default=True, advanced=True)],
     run, gives="Land left and a capacity with its assumptions, an evidence line for every topic, a one-page decision record and a GIS file.",
     label="Experimental", example=_example))
+
+
+def _profiles(a: dict, out: Path, log) -> dict:
+    """List the screening profiles, or keep one."""
+    try:
+        if a.get("name"):
+            vals = {k: a.get(k) for k in assume.SHIPPED if a.get(k) is not None}
+            kind = a.get("kind") or assume.USER
+            assume.save_profile(a["name"], vals, a.get("country") or "", a.get("stage") or "", a.get("technology") or "",
+                                {k: kind for k in vals}, {k: a.get("source") for k in vals} if a.get("source") else None, a.get("note") or "")
+        ps = assume.profiles()
+    except assume.AssumptionError as e:
+        raise ToolError(str(e)) from e
+    rows = []
+    for p_ in ps:
+        for k, v in p_["values"].items():
+            lab, shipped, unit = assume.SHIPPED[k][0], assume.SHIPPED[k][1], assume.SHIPPED[k][2]
+            rows.append([p_["name"], p_.get("country") or "", lab, assume.shown(v, unit),
+                         (assume.ENGINEERING + " (provisional)") if p_["built_in"] else p_["kinds"].get(k, assume.USER),
+                         "" if p_["built_in"] else p_["sources"].get(k, "")])
+    return {"headline": f"{len(ps)} screening profile{'s' if len(ps) != 1 else ''}: the program's own and {len(ps) - 1} of yours."
+                        + (f" '{a['name']}' is kept." if a.get("name") else ""),
+            "tiles": [{"k": "Profiles", "v": str(len(ps)), "s": "kept on this computer"}],
+            "tables": [{"title": "Profiles and their values", "head": ["Profile", "Country", "Setting", "Value", "Kind", "Where it is written"], "rows": rows,
+                        "note": "The program ships no regulatory value for any country. A value called a regulatory requirement must name where it is written."}],
+            "findings": [], "cautions": [], "notes": [f"Kept in {assume.home()}"], "files": [], "images": [],
+            "data": {"profiles": ps, "kinds": list(assume.KINDS)}, "models_used": []}
+
+
+register(Tool(
+    "screening_profiles", "Screening profiles", "Explore",
+    "Named sets of screening values for a country, a project stage or a turbine class, each value said for what it is: an assumption, a rule, or your own.",
+    [Param("name", "Name of a profile to keep", "text", help="Empty: the profiles are listed and nothing is changed."),
+     Param("country", "Country", "text"), Param("stage", "Project stage", "text"), Param("technology", "Turbine class or technology", "text"),
+     Param("kind", "What the values are", "choice", default=assume.USER, choices=(assume.USER, assume.REGULATORY, assume.ENGINEERING, assume.VALIDATED),
+           help="A regulatory requirement or a measurement-validated value needs a source."),
+     Param("source", "Where the values are written", "text", help="For a rule: the regulation and clause. For a derived value: where the derivation can be read."),
+     Param("note", "Note", "text")]
+    + [Param(k, v[0], "number", unit=v[2], advanced=True) for k, v in assume.SHIPPED.items() if v[3] == "site_check"],
+    _profiles, gives="The list of profiles with every value, its kind and its source.", label="Experimental"))

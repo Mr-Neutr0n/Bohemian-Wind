@@ -28,7 +28,8 @@ import numpy as np
 from . import models as _models
 
 ATLAS_SPEED_UNCERTAINTY_PCT = 15.0   # of wind speed: how far an atlas value has stood from a mast's on the sites this
-#                                      program was tried on, rounded up; a screening allowance, not a standard's figure
+#                                      program was tried on, rounded up. A provisional sensitivity case: the low and high
+#                                      wind are this share below and above. Not a statistical uncertainty and not a P90.
 TABLE_SPEED_UNCERTAINTY_PCT = 15.0   # a table carries no statement of where its wind came from: the same allowance
 DEFAULT_K = 2.0                      # Weibull shape assumed when the atlas's shape layer is not in the folder
 ROSE_YEARS = 5
@@ -255,7 +256,8 @@ def energy_range(p50_gwh: float, energy_per_speed: float, speed_pct: float) -> d
     return {"low_gwh": float(low), "central_gwh": float(p50_gwh), "high_gwh": float(high), "speed_pct": float(speed_pct),
             "energy_per_speed": s,
             "basis": f"the wind taken {speed_pct:g} % lower and higher than the source gives, carried to energy by this "
-                     f"layout's sensitivity ({s:.2f} % of energy for 1 % of wind speed)"}
+                     f"layout's sensitivity ({s:.2f} % of energy for 1 % of wind speed). A sensitivity case, provisional: "
+                     "not a statistical uncertainty, and no exceedance level follows from it"}
 
 
 _models.register(_models.Model(

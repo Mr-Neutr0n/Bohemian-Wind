@@ -60,7 +60,7 @@ def test_well_mapped_site_land_counted_once_and_capacity_states_its_assumptions(
     cap = r["capacity"]
     assert cap["mw"] == pytest.approx(r["left_km2"] * 5.0, abs=0.51) and any("assumption" in a for a in cap["assumptions"])
     assert any("not yet known" in a and "slope" in a and "wind" in a for a in cap["assumptions"])
-    assert state(r, "homes")["state"] == ev.PRESENT and state(r, "homes")["confidence"] == ev.MODERATE and not r["sparse"]
+    assert state(r, "homes")["state"] == ev.PRESENT and state(r, "homes")["confidence"] == ev.MODERATE and "sparse" not in r
     assert state(r, "slope")["state"] == ev.UNKNOWN and state(r, "wind")["state"] == ev.UNKNOWN
     assert r["nearest_substation_km"] == pytest.approx(np.hypot(3.6, 1.5), abs=0.15) and r["homes_inside"] == 20
     twice = sitecheck.check(SQUARE, g, layers, asked=True, settings={"density_mw_km2": 10.0}, terrain_known=False)
@@ -71,7 +71,9 @@ def test_sparse_map_not_asked_and_conflicting_cases():
     g = grid(60.0)
     empty = sitecheck.parse({"elements": []})
     r = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=True)
-    assert r["sparse"] and state(r, "homes")["state"] == ev.NONE_MAPPED and "not mapped, not empty" in state(r, "homes")["note"]
+    # an empty map is never read as an empty site, and no count is turned into a verdict on the map
+    assert state(r, "homes")["state"] == ev.NONE_MAPPED and "not evidence that none is there" in state(r, "homes")["note"]
+    assert r["map_quality"]["assessed"] is False and r["map_quality"]["verdict"] == "not assessed" and r["map_quality"]["indicators"]["things_mapped"] == 0
     assert r["excluded_km2"] == 0 and state(r, "slope")["state"] == ev.PRESENT
     r = sitecheck.check(SQUARE, g, None, asked=False)
     assert all(state(r, k)["state"] == ev.UNKNOWN for k, _ in sitecheck.LAYERS) and r["counts"]["homes"] == 0
@@ -150,3 +152,128 @@ def test_a_reported_figure_traces_to_its_input_and_run(tmp_path):
     assert net2["stale"] and "<s>" in (p.folder / rep2["file"]).read_text(encoding="utf-8")
     out = toolbox.run("project_report", {"project": str(p.folder)}, out=tmp_path / "rep")
     assert (tmp_path / "rep" / "consolidated_report.html").is_file() and any(r[5] for r in out["result"]["tables"][0]["rows"])
+
+
+# ---- screening assumptions: each said for what it is; nothing shipped is a rule of any country
+
+from bohemian_wind import assumptions as assume  # noqa: E402
+
+
+def hill(res=40.0):
+    """Flat in the west, a 20 % ramp in the east half."""
+    return terrain.from_function(lambda x, y: np.where(x > 0, 0.20 * x, 0.0), LAT, LON, half_km=4.2, res=res, source="ramp")
+
+
+def test_steep_ground_is_marked_and_ruled_out_only_when_asked():
+    g = hill()
+    empty = sitecheck.parse({"elements": []})
+    r = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=True)
+    ch = r["challenging"]
+    assert ch["limit_pct"] == 15.0 and ch["limit_deg"] == pytest.approx(8.5, abs=0.05) and not ch["excluded"]
+    assert ch["site_km2"] == pytest.approx(8.0, rel=0.05)                 # the east half of 16 km2, by hand
+    assert r["excluded_km2"] == 0 and r["left_km2"] == pytest.approx(16.0, rel=0.02)      # marked, still counted
+    assert ch["of_land_left_km2"] == pytest.approx(ch["site_km2"], abs=0.01)
+    assert "marked as challenging ground, not ruled out" in state(r, "slope")["note"] and "8.5°" in state(r, "slope")["note"]
+    out = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=True, settings={"slope_exclude": True})
+    assert out["excluded_km2"] == pytest.approx(8.0, rel=0.05) and out["steps"][0]["key"] == "slope"
+    assert assume.slope_degrees(100) == pytest.approx(45.0) and assume.slope_degrees(15) == pytest.approx(8.53, abs=0.01)
+
+
+def test_homes_other_buildings_roads_and_lines_each_have_their_own_distance():
+    g = grid()
+    d = D
+    el = [{"type": "node", "id": 1, "tags": {"building": "house"}, "lat": LAT - d, "lon": LON - d},
+          {"type": "node", "id": 2, "tags": {"building": "barn"}, "lat": LAT + d, "lon": LON + d},
+          {"type": "node", "id": 3, "tags": {"building": "yes", "amenity": "school"}, "lat": LAT + d, "lon": LON - d},
+          {"type": "way", "id": 4, "tags": {"highway": "tertiary"}, "geometry": [{"lat": LAT, "lon": LON - 1.9 * d}, {"lat": LAT, "lon": LON + 1.9 * d}]},
+          {"type": "way", "id": 5, "tags": {"power": "line"}, "geometry": [{"lat": LAT - 1.5 * d, "lon": LON - 1.9 * d}, {"lat": LAT - 1.5 * d, "lon": LON + 1.9 * d}]}]
+    layers = sitecheck.parse({"elements": el})
+    assert [f.props["use"] for f in layers["homes"]] == ["home", "other", "home"]
+    step = lambda r, k: next(s for s in r["steps"] if s["key"] == k)  # noqa: E731
+    r = sitecheck.check(SQUARE, g, layers, asked=True, terrain_known=False)
+    assert r["counts"]["homes_sensitive"] == 2 and r["counts"]["other_buildings"] == 1
+    circle = np.pi * 0.5 ** 2
+    assert step(r, "homes")["alone_km2"] == pytest.approx(2 * circle, rel=0.04)
+    assert step(r, "other_buildings")["alone_km2"] == pytest.approx(circle, rel=0.04)        # same as homes until a value is set
+    r2 = sitecheck.check(SQUARE, g, layers, asked=True, terrain_known=False,
+                         settings={"other_building_setback_m": 200.0, "road_setback_m": 100.0, "line_setback_m": 400.0})
+    assert step(r2, "other_buildings")["alone_km2"] == pytest.approx(np.pi * 0.2 ** 2, rel=0.08)
+    assert step(r2, "homes")["alone_km2"] == step(r, "homes")["alone_km2"]
+    assert step(r2, "roads")["alone_km2"] == pytest.approx(3.8 * 0.2, rel=0.08) and step(r2, "power_lines")["alone_km2"] == pytest.approx(3.8 * 0.8, rel=0.08)
+    # the road distance applies to the classes named: a tertiary road is left out when only primary roads are asked for
+    r3 = sitecheck.check(SQUARE, g, layers, asked=True, terrain_known=False, settings={"road_classes": "primary"})
+    assert step(r3, "roads")["alone_km2"] == 0 and r3["counts"]["roads_not_applied"] == 1 and "not applied" in state(r3, "roads")["note"]
+
+
+def test_capacity_from_turbine_spacing_against_a_hand_count():
+    g = grid(20.0)
+    empty = sitecheck.parse({"elements": []})
+    base = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False)
+    assert base["capacity"]["basis"] == "capacity density" and base["capacity"]["by_spacing"] is None
+    # 4 km square, 100 m rotor, 10 by 5 diameters with the wind from the north: rows 1 km apart, 500 m along a row
+    r = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False,
+                        settings={"rotor_diameter_m": 100.0, "turbine_mw": 3.0, "prevailing_deg": 0.0, "spacing_downwind_d": 10.0, "spacing_crosswind_d": 5.0})
+    sp = r["capacity"]["by_spacing"]
+    assert sp["along_m"] == 1000 and sp["across_m"] == 500
+    assert 4 * 8 <= sp["turbines"] <= 5 * 9                     # by hand: 4 or 5 rows of 8 or 9, depending on where the pattern starts
+    assert r["capacity"]["basis"] == "turbine spacing" and r["capacity"]["mw"] == pytest.approx(sp["turbines"] * 3.0)
+    assert r["capacity"]["by_density_mw"] == base["capacity"]["mw"] and "an assumption until a layout is run" in r["capacity"]["assumptions"][0]
+    # turned a quarter: the same count, since the land is a square
+    q = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False,
+                        settings={"rotor_diameter_m": 100.0, "turbine_mw": 3.0, "prevailing_deg": 90.0, "spacing_downwind_d": 10.0, "spacing_crosswind_d": 5.0})
+    assert abs(q["capacity"]["by_spacing"]["turbines"] - sp["turbines"]) <= 2
+    # no direction given: the downwind spacing both ways, so fewer turbines
+    n = sitecheck.check(SQUARE, g, empty, asked=True, terrain_known=False,
+                        settings={"rotor_diameter_m": 100.0, "turbine_mw": 3.0, "spacing_downwind_d": 10.0, "spacing_crosswind_d": 5.0})
+    assert n["capacity"]["by_spacing"]["across_m"] == 1000 and 16 <= n["capacity"]["by_spacing"]["turbines"] <= 25
+
+
+def test_every_default_is_said_for_what_it_is_and_profiles_need_a_source_for_a_rule(tmp_path):
+    f = tmp_path / "profiles.json"
+    settings, rows, prof = assume.resolve({}, None, path=f)
+    assert prof["key"] == "general" and settings["home_setback_m"] == 500.0 and settings["other_building_setback_m"] is None
+    assert all(r["kind"] == assume.ENGINEERING and r["provisional"] for r in rows)             # nothing shipped is a rule or a measurement
+    assert not any(v[1] is not None and k == "sparse" for k, v in assume.SHIPPED.items()) and "sparse_per_km2" not in assume.SHIPPED
+    settings, rows, _ = assume.resolve({"home_setback_m": 800.0, "road_setback_m": 250.0}, None, path=f)
+    by = {r["key"]: r for r in rows}
+    assert by["home_setback_m"]["kind"] == assume.USER and by["home_setback_m"]["shipped"] == 500.0 and settings["home_setback_m"] == 800.0
+    assert by["road_setback_m"]["kind"] == assume.ENGINEERING                                  # typed, but the same as the starting value
+    with pytest.raises(assume.AssumptionError):                                                # a rule must say where it is written
+        assume.save_profile("Invented country, permit stage", {"home_setback_m": 700}, kinds={"home_setback_m": assume.REGULATORY}, path=f)
+    with pytest.raises(assume.AssumptionError):
+        assume.save_profile("general", {"home_setback_m": 700}, path=f)
+    assume.save_profile("Invented country, permit stage", {"home_setback_m": 700, "line_setback_m": 300}, country="Invented",
+                        kinds={"home_setback_m": assume.REGULATORY}, sources={"home_setback_m": "Invented regulation 12, clause 4"}, path=f)
+    settings, rows, prof = assume.resolve({"line_setback_m": 350.0}, "invented-country-permit-stage", path=f)
+    by = {r["key"]: r for r in rows}
+    assert prof["country"] == "Invented" and settings["home_setback_m"] == 700.0
+    assert by["home_setback_m"]["kind"] == assume.REGULATORY and "clause 4" in by["home_setback_m"]["source"]
+    assert by["line_setback_m"]["kind"] == assume.USER and by["line_setback_m"]["value"] == 350.0 and by["road_setback_m"]["kind"] == assume.ENGINEERING
+    with pytest.raises(assume.AssumptionError):
+        assume.resolve({}, "no such profile", path=f)
+
+
+def test_site_check_tool_records_its_assumptions_and_the_map_dates(tmp_path):
+    args = tool._example(tmp_path / "in")
+    obj = json.loads(Path(args["map_file"]).read_text())
+    for i, e in enumerate(obj["elements"]):
+        e["timestamp"] = f"{2015 + i % 8}-03-01T00:00:00Z"
+    Path(args["map_file"]).write_text(json.dumps(obj))
+    rec = toolbox.run("site_check", {**args, "home_setback_m": 600, "draw": False}, out=tmp_path / "out")
+    res, d = rec["result"], rec["result"]["data"]
+    by = {r["key"]: r for r in d["assumptions"]}
+    assert by["home_setback_m"]["kind"] == assume.USER and by["road_setback_m"]["kind"] == assume.ENGINEERING and by["density_mw_km2"]["provisional"]
+    assert "spacing_downwind_d" not in by and d["profile"]["key"] == "general"
+    assert d["map_quality"]["indicators"]["newest_edit"] == "2022-03-01" and d["map_quality"]["indicators"]["median_edit_year"] in (2018, 2019)
+    assert any("has not been assessed" in c and "2022-03-01" in c for c in res["cautions"])
+    table = next(t for t in res["tables"] if t["title"] == "Assumptions used")
+    assert any(row[0].startswith("Distance kept from homes") and row[1] == "600 m" and row[2] == assume.USER and row[4] == "500 m" for row in table["rows"])
+    assert any("15 % (8.5°)" in row[1] and "provisional" in row[2] for row in table["rows"])
+    html = (tmp_path / "out" / "decision_record.html").read_text(encoding="utf-8")
+    assert "Assumptions used" in html and "engineering assumption (provisional)" in html and "not assessed" in html
+    saved = json.loads((tmp_path / "out" / "run.json").read_text(encoding="utf-8"))        # the record keeps what was assumed
+    assert any(r["key"] == "home_setback_m" and r["value"] == 600 for r in saved["result"]["data"]["assumptions"])
+    with pytest.raises(toolbox.ToolError):                                                  # a rotor without a rated power is refused
+        toolbox.run("site_check", {**args, "rotor_diameter_m": 150, "draw": False}, out=tmp_path / "out2")
+    listed = toolbox.run("screening_profiles", {}, out=tmp_path / "prof")["result"]
+    assert "regulatory" in listed["tables"][0]["note"] and listed["data"]["profiles"][0]["key"] == "general"

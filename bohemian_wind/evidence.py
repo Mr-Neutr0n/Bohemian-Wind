@@ -45,19 +45,17 @@ def line(topic: str, state: str, source: str = "", coverage: str = "", confidenc
             "confidence": confidence, "note": note, "count": count}
 
 
-def mapped(topic: str, count: int | None, source: str, asked: bool = True, sparse: bool = False, key: str = "",
-           coverage: str = "") -> dict:
-    """The state a map source gives: asked and found some, asked and found none, or not asked."""
+def mapped(topic: str, count: int | None, source: str, asked: bool = True, key: str = "", coverage: str = "") -> dict:
+    """The state a map source gives: asked and found some, asked and found none, or not asked. How complete the source
+    is here is not judged from a count: a source that holds nothing is never evidence that nothing is there."""
     if not asked or count is None:
         return line(topic, UNKNOWN, source, "not asked", UNASSESSED, "The source was not asked or did not answer.", None, key)
     if count > 0:
-        return line(topic, PRESENT, source, coverage or "the area asked for", LOW if sparse else MODERATE,
-                    "Mapped by volunteers or a model: what is shown is there, what is not shown may still be."
-                    + (" The source holds little here, so more may be missing." if sparse else ""), count, key)
+        return line(topic, PRESENT, source, coverage or "the area asked for", MODERATE,
+                    "Mapped by volunteers or a model: what is shown is there, what is not shown may still be.", count, key)
     return line(topic, NONE_MAPPED, source, coverage or "the area asked for", LOW,
-                "None in the source. " + ("The source holds almost nothing here, which usually means not mapped, not empty."
-                                          if sparse else "Check on recent imagery or on the ground before treating it as none."),
-                0, key)
+                "None in the source. That is not evidence that none is there: how complete the source is here has not been "
+                "assessed. Check on recent imagery or on the ground.", 0, key)
 
 
 def with_person(item: dict, said: dict | None) -> dict:
@@ -103,7 +101,8 @@ def text(lines: list) -> str:
 
 
 def record_html(title: str, question: str, facts: list, lines: list, open_points: list, notice: str,
-                decision: dict | None = None, made: datetime | None = None, trace: list | None = None) -> str:
+                decision: dict | None = None, made: datetime | None = None, trace: list | None = None,
+                assumptions: dict | None = None) -> str:
     """One page: the question, the figures with where each comes from, the evidence lines, what is open, and a place
     for the decision. facts: [(label, value, where it comes from)]; trace: [(what, file or run)]."""
     made = made or datetime.now()
@@ -116,6 +115,11 @@ def record_html(title: str, question: str, facts: list, lines: list, open_points
         f"<td>{e(x['source'])}{'; covers ' + e(x['coverage']) if x.get('coverage') else ''}</td><td>{e(x['note'])}</td></tr>" for x in lines)
     fact_rows = "".join(f"<tr><td>{e(a)}</td><td><b>{e(b)}</b></td><td>{e(c)}</td></tr>" for a, b, c in facts)
     opens = "".join(f"<li>{e(o)}</li>" for o in open_points) or "<li>Nothing recorded as open.</li>"
+    assume_html = ""
+    if assumptions:
+        assume_html = ("<h2>Assumptions used</h2><table><tr>" + "".join(f"<th>{e(h)}</th>" for h in assumptions["head"]) + "</tr>"
+                       + "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in r) + "</tr>" for r in assumptions["rows"])
+                       + f"</table><p class='small'>{e(assumptions.get('note'))}</p>")
     traces = "".join(f"<li>{e(a)}: {e(b)}</li>" for a, b in (trace or []))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{e(title)}: decision record</title>
 <style>body{{font:13px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#1b1f24;max-width:900px;margin:24px auto;padding:0 20px}}
@@ -130,6 +134,7 @@ td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-ali
 <h2>What is known about the site</h2>
 <table><tr><th>Topic</th><th>State</th><th>Confidence</th><th>Source and cover</th><th>Note</th></tr>{rows}</table>
 <p class="small">"None mapped" means the source holds none: it is not a confirmation that none is there. There is no overall score: read the lines.</p>
+{assume_html}
 <h2>Open before a decision rests on this</h2><ul>{opens}</ul>
 <h2>Decision</h2><div class="box">{e(d.get('decision')) or '&nbsp;'}</div>
 <p class="small">Decided by: {e(d.get('by')) or '________________'} &nbsp; Date: {e(d.get('date')) or '____________'} &nbsp; Next review: {e(d.get('review')) or '____________'}</p>

@@ -70,16 +70,16 @@ def lines(project) -> list:
             n = (len([f for f in homes if f.kind == "point"]) if homes is not None else 0) + int(n_fetched or 0)
             src = "; ".join(x for x in ((f"the project's file {hname}" if homes is not None else ""),
                                         ("buildings fetched from open data" if n_fetched else "")) if x)
-            item = ev.mapped(FILE_TOPICS[0][1], n, src, True, False, "homes", "the area the sources cover")
+            item = ev.mapped(FILE_TOPICS[0][1], n, src, True, "homes", "the area the sources cover")
         else:
             item = ev.mapped(FILE_TOPICS[0][1], None, "", False, key="homes")
         out.append(ev.with_person(item, said.get("homes")))
         ex, ename = _features(project, "exclusions_file")
         out.append(ev.with_person(ev.mapped(FILE_TOPICS[1][1], None if ex is None else len(ex), f"the project's file {ename}" if ename else "",
-                                            ex is not None, False, "exclusions", "the area the file covers"), said.get("exclusions")))
+                                            ex is not None, "exclusions", "the area the file covers"), said.get("exclusions")))
         b, bname = _features(project, "boundary_file")
         nb = None if b is None else len([f for f in b if f.kind == "polygon"])
-        out.append(ev.with_person(ev.mapped(FILE_TOPICS[2][1], nb, f"the project's file {bname}" if bname else "", b is not None, False,
+        out.append(ev.with_person(ev.mapped(FILE_TOPICS[2][1], nb, f"the project's file {bname}" if bname else "", b is not None,
                                             "boundary", "the site"), said.get("boundary")))
     # what only a person or a register can say
     ex, ename = _features(project, "exclusions_file")
@@ -87,7 +87,7 @@ def lines(project) -> list:
         if key in WORDS and ex is not None:
             w = WORDS[key]
             n = len([f for f in ex if w.search(f.name or "") or w.search(" ".join(str(v) for v in f.props.values()))])
-            item = ev.mapped(topic, n, f"the project's file {ename}", True, False, key, "the area the file covers")
+            item = ev.mapped(topic, n, f"the project's file {ename}", True, key, "the area the file covers")
             if n == 0:
                 item["note"] = "The exclusions file names none. That is what the file holds, not a check on the ground or in a register."
             else:
