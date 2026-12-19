@@ -1,0 +1,175 @@
+"""Site check from a boundary: what public sources show inside and round it, and what they do not."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from .. import evidence as ev
+from .. import sitecheck
+from ..project import APP_NOTICE
+from . import Param, Tool, ToolError, common, register
+
+
+def example_answer(lat0: float = -5.0, lon0: float = 35.0) -> dict:
+    """An invented map answer: a village, a road, a power line with a substation and a reserve."""
+    d = 1 / 111.0                                   # about a kilometre of latitude
+    el = [{"type": "way", "id": 100 + i, "tags": {"building": "yes"}, "center": {"lat": lat0 - 1.6 * d + 0.07 * d * (i % 5), "lon": lon0 - 1.2 * d + 0.08 * d * (i // 5)}}
+          for i in range(20)]
+    el.append({"type": "way", "id": 1, "tags": {"highway": "secondary", "name": "Invented road"},
+               "geometry": [{"lat": lat0 - 3.5 * d, "lon": lon0 + 0.6 * d}, {"lat": lat0 + 3.5 * d, "lon": lon0 + 1.0 * d}]})
+    el.append({"type": "way", "id": 2, "tags": {"power": "line", "voltage": "132000"},
+               "geometry": [{"lat": lat0 + 1.2 * d, "lon": lon0 - 4 * d}, {"lat": lat0 + 1.5 * d, "lon": lon0 + 4 * d}]})
+    el.append({"type": "node", "id": 3, "tags": {"power": "substation", "voltage": "132000"}, "lat": lat0 + 1.5 * d, "lon": lon0 + 3.6 * d})
+    el.append({"type": "way", "id": 4, "tags": {"leisure": "nature_reserve", "name": "Invented reserve"},
+               "geometry": [{"lat": lat0 + 0.9 * d + a, "lon": lon0 - 2.4 * d + b} for a, b in ((0, 0), (1.5 * d, 0), (1.5 * d, 1.4 * d), (0, 1.4 * d), (0, 0))]})
+    return {"elements": el}
+
+
+def _example(folder: Path) -> dict:
+    folder.mkdir(parents=True, exist_ok=True)
+    lat0, lon0, d = -5.0, 35.0, 1 / 111.0
+    ring = [(lon0 - 2 * d, lat0 - 2 * d), (lon0 + 2 * d, lat0 - 2 * d), (lon0 + 2 * d, lat0 + 2 * d), (lon0 - 2 * d, lat0 + 2 * d), (lon0 - 2 * d, lat0 - 2 * d)]
+    b = folder / "boundary.geojson"
+    b.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Invented site"},
+                 "geometry": {"type": "Polygon", "coordinates": [[list(p) for p in ring]]}}]}), encoding="utf-8")
+    m = folder / "map_answer.json"
+    m.write_text(json.dumps(example_answer(lat0, lon0)), encoding="utf-8")
+    return {"boundary": str(b), "map": "file", "map_file": str(m), "terrain": "flat", "name": "Invented site"}
+
+
+def _confirmed(a: dict) -> dict:
+    out = {}
+    for part in str(a.get("confirmed") or "").replace(";", ",").split(","):
+        if not part.strip():
+            continue
+        if ":" not in part and "=" not in part:
+            raise ToolError(f"A confirmation reads 'topic: absent' or 'topic: present'; {part.strip()!r} does not.")
+        k, v = part.replace("=", ":").split(":", 1)
+        out[k.strip().lower().replace(" ", "_")] = {"state": v.strip().lower(), "by": a.get("confirmed_by") or "",
+                                                    "date": a.get("confirmed_date") or "", "note": a.get("confirmed_note") or ""}
+    return out
+
+
+def run(a: dict, out: Path, log) -> dict:
+    polys = [[tuple(pt) for pt in rings[0]] for rings in common.boundary(a["boundary"])]      # outlines; holes are not read
+    try:
+        lat0, lon0, half_km, res = sitecheck._grid(polys, None)      # noqa: SLF001
+    except sitecheck.SiteCheckError as e:
+        raise ToolError(str(e)) from e
+    grid = common.grid_for(lat0, lon0, half_km, res, a["terrain"], log=log)
+    layers, asked, source = None, False, sitecheck.OSM_NAME
+    try:
+        if a["map"] == "file":
+            if not a.get("map_file"):
+                raise ToolError("Choose the saved map answer (an Overpass JSON file), or set the map to 'download' or 'none'.")
+            try:
+                obj = json.loads(Path(a["map_file"]).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                raise ToolError(f"{Path(a['map_file']).name} could not be read as a map answer: {e}") from e
+            layers, asked, source = sitecheck.parse(obj), True, f"{sitecheck.OSM_NAME} (saved answer {Path(a['map_file']).name})"
+        elif a["map"] == "download":
+            X, Y = grid.mesh()
+            south, west = grid.to_latlon(float(grid.x[0]), float(grid.y[0]))
+            north, east = grid.to_latlon(float(grid.x[-1]), float(grid.y[-1]))
+            log("Asking OpenStreetMap for buildings, main roads, power lines, substations and protected areas ...")
+            try:
+                obj = sitecheck.fetch(float(south), float(west), float(north), float(east), log=log)
+                (out / "map_answer.json").write_text(json.dumps(obj), encoding="utf-8")
+                layers, asked = sitecheck.parse(obj), True
+            except sitecheck.SiteCheckError as e:
+                log(f"  {e} The check goes on without the map: those topics are 'unknown'.")
+        settings = {k: a.get(k) for k in sitecheck.DEFAULTS}
+        res_ = sitecheck.check(polys, grid, layers, asked, settings, gwa_dir=a.get("atlas_dir") or None,
+                               wind_height_m=float(a["wind_height_m"]), confirmed=_confirmed(a), terrain_known=a["terrain"] != "flat",
+                               source=source)
+    except (sitecheck.SiteCheckError, ev.EvidenceError) as e:
+        raise ToolError(str(e)) from e
+    name = str(a.get("name") or Path(a["boundary"]).stem)
+    inside, ruled, L = res_.pop("_inside"), res_.pop("_ruled"), res_.pop("_layers")
+    (out / "site_check.geojson").write_text(json.dumps(sitecheck.geojson(polys, L)), encoding="utf-8")
+    (out / "boundary.geojson").write_text(json.dumps(sitecheck.geojson(polys, {})), encoding="utf-8")
+    images = []
+    if a.get("draw", True):
+        try:
+            sitecheck.draw(out / "site_check_map.png", grid, {**res_, "_inside": inside, "_ruled": ruled, "_layers": L}, polys, f"Site check: {name}")
+            images = [{"file": "site_check_map.png", "alt": "Map of the boundary with the land ruled out and what the map shows"}]
+        except Exception:  # noqa: BLE001  (a map is a help, not the result)
+            pass
+    cap, w, c = res_["capacity"], res_["wind"], res_["evidence_counts"]
+    lines = res_["evidence"]
+    weak = ev.weakest(lines)
+    facts = [("Area inside the boundary", f"{res_['site_km2']:.1f} km²", "the boundary file"),
+             ("Land left by the rules", f"{res_['left_km2']:.1f} km² ({res_['left_share_pct']:.0f} %)", "the rules below; each piece of land counted once"),
+             ("Room for about", f"{cap['mw']:.0f} MW", "; ".join(cap["assumptions"])),
+             ("Wind, as the atlas models it", f"{w['mean_ms']:.1f} m/s at {w['height_m']:g} m ({w['low_ms']:.1f} to {w['high_ms']:.1f})" if w else "not known",
+              "Global Wind Atlas, not measured" if w else "no atlas files given"),
+             ("Nearest mapped substation", f"{res_['nearest_substation_km']:.1f} km from the centre" if res_["nearest_substation_km"] is not None else "none mapped",
+              source if asked else "the map was not asked")]
+    opens = [f"{x['topic']}: {x['state']}. {x['note']}" for x in weak]
+    (out / "decision_record.html").write_text(ev.record_html(
+        name, "Is this site worth the next step: a visit, a land search and a measurement campaign?", facts, lines, opens, APP_NOTICE,
+        made=datetime.now(), trace=[("Inputs, settings and versions", "run.json in this folder"), ("What the map showed", "site_check.geojson")]),
+        encoding="utf-8")
+    common.write_csv(out / "evidence.csv", ["topic", "state", "count", "confidence", "source", "coverage", "note"],
+                     [[x["topic"], x["state"], "" if x["count"] is None else x["count"], x["confidence"], x["source"], x["coverage"], x["note"]] for x in lines])
+    cautions = []
+    if res_["sparse"]:
+        cautions.append("The map holds almost nothing in this area. That usually means nobody mapped it, not that it is empty: "
+                        "look at recent imagery before trusting any 'none mapped'.")
+    if c[ev.CONFLICTING]:
+        cautions.append("A source and a person disagree on " + ", ".join(x["topic"].lower() for x in lines if x["state"] == ev.CONFLICTING)
+                        + ": settle it before relying on either.")
+    if not asked:
+        cautions.append("The map was not asked, so homes, roads, power lines and protected areas are unknown and nothing is ruled out for them.")
+    return {
+        "headline": f"{res_['left_km2']:.1f} of {res_['site_km2']:.1f} km² is left by the rules applied: room for about {cap['mw']:.0f} MW at "
+                    f"{cap['density_mw_km2']:g} MW per km² (an assumption). " + (f"{len(weak)} topic{'s' if len(weak) != 1 else ''} not settled."
+                                                                                 if weak else "Every topic has a source."),
+        "tiles": [{"k": "Inside the boundary", "v": f"{res_['site_km2']:.1f} km²", "s": ""},
+                  {"k": "Left by the rules", "v": f"{res_['left_km2']:.1f} km²", "s": f"{res_['left_share_pct']:.0f} % of the site"},
+                  {"k": "Room for about", "v": f"{cap['mw']:.0f} MW", "s": f"at {cap['density_mw_km2']:g} MW per km²: an assumption"},
+                  {"k": "Wind (atlas)", "v": f"{w['mean_ms']:.1f} m/s" if w else "not known", "s": f"at {w['height_m']:g} m, not measured" if w else "no atlas files given"},
+                  {"k": "Mapped buildings inside", "v": f"{res_['homes_inside']:,}" if asked else "not known", "s": f"{res_['counts']['homes']:,} within {sitecheck.MARGIN_KM:g} km" if asked else ""},
+                  {"k": "Nearest substation", "v": f"{res_['nearest_substation_km']:.1f} km" if res_["nearest_substation_km"] is not None else ("none mapped" if asked else "not known"), "s": ""}],
+        "tables": [{"title": "What is known", "head": ["Topic", "State", "Found", "Confidence", "Source"],
+                    "rows": [[x["topic"], x["state"], "" if x["count"] is None else x["count"], x["confidence"], x["source"]] for x in lines],
+                    "note": "'None mapped' means the source holds none: it does not confirm that none is there."},
+                   {"title": "Land ruled out", "head": ["Rule", "On its own, km²", "Not already ruled out above, km²"],
+                    "rows": [[s["rule"], s["alone_km2"], s["added_km2"]] for s in res_["steps"]],
+                    "note": f"Ruled out in all: {res_['excluded_km2']:.2f} km². Land under two rules is counted once."}],
+        "findings": [f"{x['topic']}: {x['note']}" for x in lines if x["state"] in (ev.PRESENT, ev.ABSENT) and x["note"]][:8],
+        "cautions": cautions, "notes": cap["assumptions"] + ([res_["credit"]] if res_["credit"] else []),
+        "files": [{"file": "decision_record.html", "what": "One page for the decision: figures, evidence, what is open"},
+                  {"file": "site_check.geojson", "what": "The boundary and what the map showed, for a GIS program"},
+                  {"file": "boundary.geojson", "what": "The boundary alone: step 4 of a project takes it as the site boundary"},
+                  {"file": "evidence.csv", "what": "The evidence lines"}] + [{"file": i["file"], "what": "The map"} for i in images],
+        "images": images, "data": res_, "models_used": [],
+    }
+
+
+register(Tool(
+    "site_check", "Site check from a boundary", "Explore",
+    "What public sources show inside a boundary: wind indication, slope, buildings, roads, power lines, substations and protected areas, and what is not known.",
+    [Param("boundary", "Site boundary", "file", required=True, help="A closed outline: KML, KMZ or GeoJSON, for example drawn in Google Earth."),
+     Param("name", "Name of the site", "text"),
+     Param("map", "Map layers", "choice", default="download", choices=("download", "file", "none"),
+           help="download: OpenStreetMap is asked now. file: a saved answer. none: the map topics stay 'unknown'."),
+     Param("map_file", "Saved map answer", "file", help="For 'file': an Overpass JSON answer, such as map_answer.json from an earlier run."),
+     common_terrain := Param("terrain", "Terrain heights", "choice", default="srtm", choices=("srtm", "flat"),
+                             help="srtm: heights downloaded once and kept on this computer. flat: no heights; the slope stays 'unknown'."),
+     Param("atlas_dir", "Folder with the Global Wind Atlas files", "folder", help="Optional. Without it the wind is 'unknown'."),
+     Param("wind_height_m", "Height of the wind", "number", default=100.0, unit="m", low=10, high=300, advanced=True),
+     Param("home_setback_m", "Distance kept from buildings", "number", default=500.0, unit="m", low=0, high=5000, advanced=True),
+     Param("road_setback_m", "Distance kept from main roads", "number", default=250.0, unit="m", low=0, high=5000, advanced=True),
+     Param("line_setback_m", "Distance kept from power lines", "number", default=250.0, unit="m", low=0, high=5000, advanced=True),
+     Param("protected_buffer_m", "Distance kept from protected areas", "number", default=0.0, unit="m", low=0, high=10000, advanced=True),
+     Param("slope_max_pct", "Steepest slope to build on", "number", default=15.0, unit="%", low=1, high=100, advanced=True),
+     Param("density_mw_km2", "Capacity for each km² of land left", "number", default=5.0, unit="MW/km²", low=0.5, high=20, advanced=True),
+     Param("confirmed", "What a person has checked", "text", advanced=True,
+           help="For example 'protected: absent, homes: present'. Topics: homes, roads, power_lines, substations, protected."),
+     Param("confirmed_by", "Checked by", "text", advanced=True), Param("confirmed_date", "Checked on", "text", advanced=True),
+     Param("confirmed_note", "How it was checked", "text", advanced=True),
+     Param("draw", "Draw a map", "bool", default=True, advanced=True)],
+    run, gives="Land left and a capacity with its assumptions, an evidence line for every topic, a one-page decision record and a GIS file.",
+    label="Experimental", example=_example))
