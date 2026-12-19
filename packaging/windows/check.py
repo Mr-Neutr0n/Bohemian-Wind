@@ -5,6 +5,10 @@ r"""Checks of the Windows bundle and of the installer, run by the build server a
     python packaging\windows\check.py installer  <out>    install, run the demo and the installed start, uninstall
     python packaging\windows\check.py msix       <out>    the Store package: install it, start it from its Start-menu
                                                          entry, run the demo inside it, remove it (build server only)
+    python packaging\windows\check.py standard-user <out> the setup program run by an ordinary Windows user with no
+                                                         administrator rights: install where Setup proposes, run the
+                                                         demo, uninstall (build server only: it makes a local user
+                                                         for the check and removes it again)
 
 "tests" needs BW_DEMO_CSV for the synthetic-mast tests (see .github/workflows/tests.yml) and the internet for pytest.
 "installer" works on a copy of the user folder made for the check, so nothing of the person running it is touched,
@@ -344,14 +348,201 @@ def msix(out: Path) -> None:
     say("The Store package installs, starts from its Start-menu entry, runs the demo in its own context, and is removed.")
 
 
+# ---------- the setup program, run by an ordinary user ----------
+
+STANDARD_USER = "bwcheckuser"
+STANDARD_DIR = Path(r"C:\bw-standard-user")
+
+# What the ordinary user runs: install where Setup proposes, ask the installed copy for its version, run the demo,
+# uninstall. Whatever happens, result.json says how far it got.
+INNER_PS1 = r"""
+$ErrorActionPreference = 'Continue'
+$w = 'C:\bw-standard-user'
+$res = [ordered]@{ stage = 'start' }
+try {
+  $res.user = (whoami)
+  # A process started with a name and password inherits the starter's environment: put the user's own folders in it,
+  # as a session of the user's would have them (Setup unpacks into TEMP).
+  $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
+  $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
+  $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+  $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
+  $env:TMP = $env:TEMP
+  $env:USERNAME = [Environment]::UserName
+  $env:HOMEDRIVE = Split-Path -Qualifier $env:USERPROFILE
+  $env:HOMEPATH = Split-Path -NoQualifier $env:USERPROFILE
+  New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+  Set-Location $w
+  $res.profile = $env:USERPROFILE
+  $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $res.admin = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  $res.stage = 'setup'
+  $t0 = Get-Date
+  $p = Start-Process -FilePath "$w\setup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/CURRENTUSER',"/LOG=$w\setup.log" -Wait -PassThru
+  $res.setup_exit = $p.ExitCode
+  $res.setup_seconds = [int]((Get-Date) - $t0).TotalSeconds
+  $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\__APP_ID__'
+  $loc = (Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).InstallLocation
+  $res.install_location = "$loc"
+  $res.start_menu = Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Bohemian Wind.lnk')
+  if ($loc -and (Test-Path (Join-Path $loc 'python\python.exe'))) {
+    $py = Join-Path $loc 'python\python.exe'
+    $res.stage = 'version'
+    $res.version = "$(& $py -c 'import bohemian_wind; print(bohemian_wind.__version__)' 2>&1)"
+    $res.stage = 'demo'
+    $t0 = Get-Date
+    & $py -m bohemian_wind demo "$w\demo" *> "$w\demo.log"
+    $res.demo_exit = $LASTEXITCODE
+    $res.demo_seconds = [int]((Get-Date) - $t0).TotalSeconds
+    $res.demo_pack = [bool](Get-ChildItem "$w\demo\permitting\pack_*\index.html" -ErrorAction SilentlyContinue)
+    $res.stage = 'uninstall'
+    Start-Process -FilePath (Join-Path $loc 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+    for ($i = 0; $i -lt 90 -and (Test-Path $loc); $i++) { Start-Sleep -Seconds 2 }
+    $res.removed = -not (Test-Path $loc)
+    $res.still_registered = [bool](Get-ItemProperty -Path $key -ErrorAction SilentlyContinue)
+  }
+  $res.stage = 'done'
+} catch {
+  $res.error = "$_"
+} finally {
+  $res | ConvertTo-Json | Set-Content -Path "$w\result.json" -Encoding UTF8
+}
+"""
+
+# Run by the build server's own (administrator) user: make the ordinary user, let it use the check's folder, and start
+# the script above as that user. First the plain way (a process started with the user's name and password, its profile
+# loaded); where the build server does not allow that, a scheduled task of the user's, with the right to run one.
+OUTER_PS1 = r"""
+$user = '__USER__'
+$w = 'C:\bw-standard-user'
+$pw = $env:BW_CHECK_PW
+$sec = ConvertTo-SecureString $pw -AsPlainText -Force
+if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) { Remove-LocalUser -Name $user }
+New-LocalUser -Name $user -Password $sec -PasswordNeverExpires -AccountNeverExpires -Description 'Bohemian Wind setup check; removed after the check' | Out-Null
+Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user -ErrorAction SilentlyContinue
+icacls $w /grant "${user}:(OI)(CI)M" /T /Q | Out-Null
+$cmd = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File $w\inner.ps1"
+$how = ''
+try {
+  $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\$user", $sec)
+  Start-Process -FilePath 'powershell.exe' -ArgumentList $cmd -Credential $cred -LoadUserProfile -WorkingDirectory $w | Out-Null
+  $how = 'a process started as the user'
+} catch {
+  Write-Output "Started as the user: not possible here ($_). Trying a scheduled task."
+  $sid = (Get-LocalUser -Name $user).SID.Value
+  $cfg = Join-Path $w 'rights.inf'
+  secedit /export /cfg $cfg /areas USER_RIGHTS | Out-Null
+  $lines = Get-Content $cfg
+  if ($lines -match '^SeBatchLogonRight') { $lines = $lines -replace '^(SeBatchLogonRight\s*=\s*.*)$', ('$1,*' + $sid) }
+  else { $lines = $lines -replace '^\[Privilege Rights\]$', ("[Privilege Rights]`r`nSeBatchLogonRight = *" + $sid) }
+  Set-Content -Path $cfg -Value $lines -Encoding Unicode
+  secedit /configure /db (Join-Path $w 'rights.sdb') /cfg $cfg /areas USER_RIGHTS | Out-Null
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $cmd -WorkingDirectory $w
+  Register-ScheduledTask -TaskName 'bw-standard-user-check' -Action $action -User "$env:COMPUTERNAME\$user" -Password $pw -RunLevel Limited -Force | Out-Null
+  Start-ScheduledTask -TaskName 'bw-standard-user-check'
+  $how = 'a scheduled task of the user'
+}
+Write-Output "STARTED $how"
+"""
+
+CLEANUP_PS1 = r"""
+$ErrorActionPreference = 'Continue'
+Unregister-ScheduledTask -TaskName 'bw-standard-user-check' -Confirm:$false -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like 'C:\bw-standard-user\*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+$u = Get-LocalUser -Name '__USER__' -ErrorAction SilentlyContinue
+if ($u) {
+  $sid = $u.SID.Value
+  Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $sid } | Remove-CimInstance -ErrorAction SilentlyContinue
+  Remove-LocalUser -Name '__USER__' -ErrorAction SilentlyContinue
+}
+Write-Output ('user left: ' + [bool](Get-LocalUser -Name '__USER__' -ErrorAction SilentlyContinue))
+"""
+
+
+def standard_user_verdict(res: dict, version: str) -> list:
+    """What is wrong with an ordinary user's install, as result.json reports it (an empty list: nothing)."""
+    bad = []
+    if res.get("error"):
+        bad.append(f"the user's script stopped at '{res.get('stage')}': {res['error']}")
+    if res.get("admin") is not False:
+        bad.append("the check did not run as an ordinary user (administrator rights were present, or not reported)")
+    if res.get("setup_exit") != 0:
+        bad.append(f"the setup program ended with {res.get('setup_exit')} for an ordinary user (see setup.log)")
+    elif not res.get("install_location"):
+        bad.append("Setup ended with 0 but Windows does not list the installation for the user")
+    else:
+        if not res.get("start_menu"):
+            bad.append("no Start-menu entry was made for the user")
+        if res.get("version") != version:
+            bad.append(f"the installed copy answers as version {res.get('version')!r}, the setup program is {version}")
+        if res.get("demo_exit") != 0 or not res.get("demo_pack"):
+            bad.append(f"the demo did not run through all six steps for the user (exit {res.get('demo_exit')}; see demo.log)")
+        if not res.get("removed") or res.get("still_registered"):
+            bad.append("the removal left the program or its entry in Windows behind")
+    return bad
+
+
+def standard_user(out: Path) -> None:
+    """The setup program, installed, used and removed by a Windows user without administrator rights. For the build
+    server only: it makes a local user for the check (a random password that is never written down) and removes the
+    user and its profile again."""
+    import secrets  # noqa: PLC0415
+    exes = sorted(out.glob("BohemianWind-*-Setup.exe"))
+    if len(exes) != 1:
+        raise CheckError(f"expected one setup program in {out}, found {len(exes)}.")
+    if not (os.environ.get("CI") or os.environ.get("BW_ALLOW_STANDARD_USER_CHECK")):
+        raise CheckError("this check makes and removes a Windows user: it is for the build server. Set "
+                         "BW_ALLOW_STANDARD_USER_CHECK=1 to run it on a test machine of your own.")
+    exe = exes[0]
+    version = exe.name[len("BohemianWind-"):-len("-Setup.exe")]
+    work = STANDARD_DIR
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    shutil.copy2(exe, work / "setup.exe")
+    (work / "inner.ps1").write_text(INNER_PS1.replace("__APP_ID__", APP_ID), encoding="utf-8-sig")
+    say(f"1. An ordinary Windows user ({STANDARD_USER}, in the group Users only) installs {exe.name}")
+    admin_dir = Path(tempfile.mkdtemp(prefix="bw-std-")).resolve()       # the build server's own scripts: not the user's to change
+    os.environ["BW_CHECK_PW"] = secrets.token_urlsafe(18) + "aZ9!"
+    res, problems = {}, []
+    try:
+        (admin_dir / "outer.ps1").write_text(OUTER_PS1.replace("__USER__", STANDARD_USER), encoding="utf-8-sig")
+        said = powershell(f"& '{admin_dir / 'outer.ps1'}'", "the ordinary user could not be made or started")
+        say("   " + said.replace("\n", "\n   "))
+        got = wait_for((work / "result.json").is_file, 40 * 60, 5)
+        if not got:
+            tail = (work / "setup.log").read_text(encoding="utf-8", errors="replace")[-1500:] if (work / "setup.log").is_file() else "no setup.log"
+            raise CheckError(f"the ordinary user's run did not finish within 40 minutes.\n{tail}")
+        time.sleep(2)
+        res = json.loads((work / "result.json").read_text(encoding="utf-8-sig"))
+        say("2. What the user's run reports: " + json.dumps(res))
+        problems = standard_user_verdict(res, version)
+    finally:
+        os.environ.pop("BW_CHECK_PW", None)
+        try:
+            (admin_dir / "cleanup.ps1").write_text(CLEANUP_PS1.replace("__USER__", STANDARD_USER), encoding="utf-8-sig")
+            say("3. Remove the user: " + powershell(f"& '{admin_dir / 'cleanup.ps1'}'", "the user could not be removed"))
+        except CheckError as e:
+            say(f"   {e}")
+    if problems:
+        for name in ("setup.log", "demo.log"):
+            f = work / name
+            if f.is_file():
+                say(f"--- the end of {name} ---\n" + f.read_text(encoding="utf-8", errors="replace")[-2500:])
+        raise CheckError("an ordinary user could not install, use and remove the program: " + "; ".join(problems))
+    shutil.rmtree(work, ignore_errors=True)
+    shutil.rmtree(admin_dir, ignore_errors=True)
+    say(f"An ordinary user installed it in {res.get('setup_seconds')} s without administrator rights, ran the demo in "
+        f"{res.get('demo_seconds')} s, and removed it.")
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if len(argv) != 2 or argv[0] not in ("tests", "installer", "msix"):
+    if len(argv) != 2 or argv[0] not in ("tests", "installer", "msix", "standard-user"):
         print(__doc__)
         return 2
     if sys.platform != "win32":
         raise CheckError("these checks run on Windows.")
-    {"tests": tests, "installer": installer, "msix": msix}[argv[0]](Path(argv[1]).resolve())
+    {"tests": tests, "installer": installer, "msix": msix, "standard-user": standard_user}[argv[0]](Path(argv[1]).resolve())
     return 0
 
 

@@ -1,0 +1,55 @@
+name: standard-user install
+# A released setup program, installed, used and removed by an ordinary Windows user with no administrator rights, on
+# two generations of Windows (packaging/windows/check.py standard-user). Run by hand: Actions, this workflow, Run.
+# The build machines run Windows Server, not Windows 10 or 11 themselves: a check on a real PC is still worth doing.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to test, for example v0.3.10-dev (empty takes the newest)
+        default: ""
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Plain git rather than actions/checkout, as in installer.yml: a Windows runner cannot make a folder whose
+      # name ends in a dot.
+      - name: Check out
+        working-directory: 'D:\'
+        run: |
+          git init -q src
+          cd src
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: The setup program of the release
+        working-directory: 'D:\'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag }}"
+          if [ -z "$tag" ]; then tag=$(gh api "repos/${{ github.repository }}/releases?per_page=1" --jq '.[0].tag_name'); fi
+          echo "Release: $tag"
+          mkdir -p bw-dist
+          gh release download "$tag" -R "${{ github.repository }}" -p 'BohemianWind-*-Setup.exe' -p 'BohemianWind-*-Setup.exe.sha256' -D bw-dist
+          cd bw-dist && sha256sum -c ./*.sha256 || (echo "::warning::The checksum file is not in sha256sum's form; compare by hand." && sha256sum ./*.exe && cat ./*.sha256)
+      - name: Install, use and remove it as an ordinary user
+        working-directory: 'D:\src'
+        run: python packaging/windows/check.py standard-user 'D:\bw-dist'
+      - name: What the run left
+        if: always()
+        working-directory: 'C:\'
+        run: |
+          cat bw-standard-user/result.json || true
+          tail -n 60 bw-standard-user/setup.log || true
+          tail -n 30 bw-standard-user/demo.log || true
