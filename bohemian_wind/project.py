@@ -763,11 +763,47 @@ class Project:
         return Turbine(f"Generic {rated / 1000:g} MW / {rotor:g} m", rated, rotor, hub)
 
     def grid(self):
+        """The project's terrain. It is prepared by the wind map, and by whichever step first needs it when no wind
+        map has been drawn (noise and shadow flicker need heights, not a wind map)."""
         from .terrain import Grid  # noqa: PLC0415
         f = self.folder / "terrain" / "grid.npz"
         if not f.is_file():
-            raise ProjectError("Draw the wind map first (step 3): it prepares the terrain.")
+            return self.terrain_grid(lambda m: None)
         return Grid.load(f)
+
+    def terrain_grid(self, log=print):
+        """The terrain grid for the map area of the settings, a quarter wider than the map: the stored one when it
+        fits, else downloaded (SRTM) and stored."""
+        from . import terrain  # noqa: PLC0415
+        m = self.s["map"]
+        half = _num(m.get("half_km"), "Area half-width", 2, 30)
+        res_m = _num(m.get("res_m"), "Grid cell size", 30, 500)
+        site = self.site()
+        gfile = self.folder / "terrain" / "grid.npz"
+        need_half = half * 1.25
+        grid = None
+        if gfile.is_file():
+            g = terrain.Grid.load(gfile)
+            same_place = abs(g.lat0 - site["lat"]) < 1e-6 and abs(g.lon0 - site["lon"]) < 1e-6
+            wide = min(-g.x[0], g.x[-1], -g.y[0], g.y[-1]) >= need_half * 1000 - g.res
+            if same_place and wide and (abs(g.res - res_m) < 1e-6 or self.s.get("demo")):
+                grid = g
+                log(f"Terrain: using the stored grid ({g.source or 'no source recorded'}).")
+        if grid is None:
+            tiles = terrain.needed_tiles(site["lat"], site["lon"], need_half)
+            tdir = self.path("terrain", "tiles", "x").parent
+            missing = [t for t in tiles if not (tdir / f"{t}.hgt").is_file()]
+            if missing:
+                log(f"Downloading terrain tiles: {', '.join(missing)} ...")
+            try:
+                terrain.fetch_tiles(tiles, tdir, log=log)
+                grid = terrain.from_srtm(tdir, site["lat"], site["lon"], half_km=need_half, res=res_m)
+            except terrain.TerrainError as e:
+                raise ProjectError(str(e)) from e
+            grid.save(gfile)
+            log(f"Terrain grid: {grid.shape[1]} x {grid.shape[0]} cells of {grid.res:g} m, "
+                f"{float(np.nanmin(grid.elev)):.0f} to {float(np.nanmax(grid.elev)):.0f} m.")
+        return grid
 
     def features(self, kind: str) -> list:
         from .environment import constraints  # noqa: PLC0415
@@ -1211,31 +1247,7 @@ class Project:
                                f"computer should be asked to hold. Use cells of {fit} m or more, or map a smaller area.")
         _num(m.get("z0_m"), "Roughness length", 0.0002, 2.0)
         clim = self.climate()
-        site = self.site()
-        gfile = self.folder / "terrain" / "grid.npz"
-        need_half = half * 1.25
-        grid = None
-        if gfile.is_file():
-            g = terrain.Grid.load(gfile)
-            same_place = abs(g.lat0 - site["lat"]) < 1e-6 and abs(g.lon0 - site["lon"]) < 1e-6
-            wide = min(-g.x[0], g.x[-1], -g.y[0], g.y[-1]) >= need_half * 1000 - g.res
-            if same_place and wide and (abs(g.res - res_m) < 1e-6 or self.s.get("demo")):
-                grid = g
-                log(f"Terrain: using the stored grid ({g.source or 'no source recorded'}).")
-        if grid is None:
-            tiles = terrain.needed_tiles(site["lat"], site["lon"], need_half)
-            tdir = self.path("terrain", "tiles", "x").parent
-            missing = [t for t in tiles if not (tdir / f"{t}.hgt").is_file()]
-            if missing:
-                log(f"Downloading terrain tiles: {', '.join(missing)} ...")
-            try:
-                terrain.fetch_tiles(tiles, tdir, log=log)
-                grid = terrain.from_srtm(tdir, site["lat"], site["lon"], half_km=need_half, res=res_m)
-            except terrain.TerrainError as e:
-                raise ProjectError(str(e)) from e
-            grid.save(gfile)
-            log(f"Terrain grid: {grid.shape[1]} x {grid.shape[0]} cells of {grid.res:g} m, "
-                f"{float(np.nanmin(grid.elev)):.0f} to {float(np.nanmax(grid.elev)):.0f} m.")
+        grid = self.terrain_grid(log)
         wf = self.wind_field(height, log)
         scale = self.speed_scale(clim)
         f_note = scale["basis"]

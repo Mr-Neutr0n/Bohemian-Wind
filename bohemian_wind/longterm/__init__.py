@@ -517,3 +517,15 @@ def correct(clim: dict, ref: pd.Series, lt_years: tuple | None = None) -> dict:
     res["height_m"] = clim["height_m"]
     res["credit"] = POWER_CREDIT
     return res
+
+
+from .. import models as _models  # noqa: E402
+
+_models.register(_models.Model(
+    "monthly_index", "longterm", "Monthly index against a reanalysis",
+    "The mast's monthly means set against the reference's, month by month; the factor is the reference's long-term mean over its mean in the measured months.",
+    "The mast's monthly means; a monthly reference series (NASA POWER MERRA-2 by download, or a file such as ERA5).",
+    "The reference must follow the mast: below a monthly r squared of 0.8 the factor is shown and not applied.",
+    "Seconds; a download of a few hundred kB.", "Program code MIT; MERRA-2 through NASA POWER (public domain)", "power.larc.nasa.gov",
+    label="Benchmarked", evidence="Eight public masts against the campaign's own report (docs/validation/zambia-esmap.md).",
+    default=True, version=lambda: "1"))

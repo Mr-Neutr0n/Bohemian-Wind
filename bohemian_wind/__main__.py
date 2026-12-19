@@ -23,7 +23,8 @@ import sys
 
 from . import APP_NOTICE, __version__
 
-COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc")
+COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
+            "tool", "tools")
 
 
 def main(argv=None) -> int:
@@ -47,6 +48,12 @@ def main(argv=None) -> int:
     if argv[0] == "validate":
         from .validation import main as validation_main
         return validation_main(argv[1:])
+    if argv[0] == "models":
+        from .models import main as models_main
+        return models_main(argv[1:])
+    if argv[0] in ("tool", "tools"):
+        from .toolbox import main as tool_main
+        return tool_main(argv[1:])
     if argv[0] == "baseline":
         from .environment.baseline import main as baseline_main
         return baseline_main(argv[1:])

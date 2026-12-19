@@ -233,6 +233,7 @@
       h += `<li class="${view === key ? 'current ' : ''}${running ? 'running' : st.status}"><button type="button" data-go="${key}"${p ? '' : ' aria-disabled="true"'}><span class="node"></span><span class="label"><b>${m.n}. ${m.title}</b><small>${m.short}</small></span></button></li>`;
     });
     h += '</ol></div>';
+    h += `<button type="button" class="toolbox-door${view === 'toolbox' || view.startsWith('tool:') ? ' current' : ''}" data-go="toolbox"><b>Toolbox</b><small>Every tool on its own</small></button>`;
     if (p) h += `<div class="project"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(p.folder.length > 34 ? '…' + p.folder.slice(-33) : p.folder)}</small><div class="proj-acts"><button class="btn quiet" type="button" data-go="${(stepOf('layout') || {}).status === 'done' || (stepOf('layout') || {}).status === 'stale' ? 'layout' : 'map'}" title="The site map: the layout over the wind map, or the wind map">Site map</button><button class="btn quiet" type="button" data-act="close">Switch project</button></div></div>`;
     rail.innerHTML = h;
   }
@@ -273,12 +274,12 @@
   }
   const startButtons = demoToo => `<button class="btn" type="button" data-act="start-panel" data-panel="new" aria-expanded="${startPanel === 'new'}">Create project</button>
       <button class="btn" type="button" data-act="start-panel" data-panel="open" aria-expanded="${startPanel === 'open'}">Open project</button>
-      ${demoToo ? '<button class="btn quiet" type="button" data-act="demo">Try the demo project</button>' : ''}`;
+      ${demoToo ? '<button class="btn quiet" type="button" data-act="demo">Try the demo project</button><button class="btn quiet" type="button" data-go="toolbox">Toolbox</button>' : ''}`;
   function viewStart() {
     const R = S.recent || [];
     if (!R.length) return `<div class="hero"><img src="/static/img/hero.jpg" alt=""><div class="in"><h1>From mast data to a permitting pack</h1>
       <p>Free wind-project software that runs on your own laptop, offline: check a mast, carry its wind to the long term, map it over the site, place turbines, screen the homes and build a pack for the authorities.</p>
-      <div class="acts"><button class="btn primary" type="button" data-act="demo">Try the demo project</button>${startButtons(false)}</div>
+      <div class="acts"><button class="btn primary" type="button" data-act="demo">Try the demo project</button>${startButtons(false)}<button class="btn" type="button" data-go="toolbox">Open the toolbox</button></div>
       <p class="demo-line">The demo is an invented site, ready in a minute: find five faults planted in its mast data, see the wind map, then move three turbines and compare. No data or internet needed.</p></div></div>
       <div class="page">${startPanelHtml()}<p class="photo-credit">Field photograph supplied by Bohemian Renewables.</p></div>`;
     const last = R[0], others = R.slice(1);
@@ -811,14 +812,95 @@
   function renderMain(keepScroll) {
     const y = window.scrollY;
     uid = 0;
-    main.innerHTML = !S.project ? viewStart() : view === 'home' ? viewHome() : viewStep(view);
+    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : !S.project ? viewStart() : view === 'home' ? viewHome() : viewStep(view);
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
   }
   let sentView = '';
   function render(keepScroll) {
     renderRail(); renderFoot(); renderMain(keepScroll); document.title = (S.project ? S.project.name + ' – ' : '') + 'Bohemian Wind';
-    const here = S.project ? S.project.folder + '|' + view : '';     // remembered, so that the next opening lands here
+    const here = S.project && !isToolView() ? S.project.folder + '|' + view : '';     // remembered, so that the next opening lands here
     if (here && here !== sentView) { sentView = here; api('/api/view', { view }).catch(() => {}); }
+  }
+
+  // ---------- the toolbox: every tool on its own, with or without a project ----------
+  let TB = null;             // tools, models and latest runs from the application
+  let toolResult = null;     // the record of the run shown
+  let toolError = null;
+  let toolQuery = '';
+  const toolValues = {};     // what was typed into each tool's form, kept while moving about
+  const isToolView = () => view === 'toolbox' || view.startsWith('tool:');
+  async function loadToolbox() { try { TB = await api('/api/tools'); } catch (e) { toast(e.message, true); view = 'home'; } render(); }
+  const labelChip = l => l ? `<span class="chip ${l === 'Experimental' ? 'exp' : l === 'Benchmarked' ? 'bench' : 'rec'}" data-tip="${esc(l === 'Experimental' ? 'Experimental: it runs and its inputs and limits are documented; not yet compared with published cases.' : l === 'Benchmarked' ? 'Benchmarked: results on reproducible cases with known answers are published on the validation page.' : 'Recommended for a defined use, within the conditions it was tested for.')}" tabindex="0">${esc(l)}</span>` : '';
+  function viewToolbox() {
+    if (!TB) return '<div class="page"><p class="loading">Opening the toolbox ...</p></div>';
+    const q = toolQuery.trim().toLowerCase();
+    const hit = t => !q || (t.title + ' ' + t.summary + ' ' + t.key + ' ' + t.gives).toLowerCase().includes(q);
+    const groups = TB.workspaces.map(w => {
+      const ts = TB.tools.filter(t => t.workspace === w && hit(t));
+      return ts.length ? `<h2 class="start-h">${esc(w)}</h2><div class="toolgrid">${ts.map(t => `<button type="button" class="toolcard" data-go="tool:${esc(t.key)}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span>${labelChip(t.label)}</button>`).join('')}</div>` : '';
+    }).join('');
+    const fams = [...new Set(TB.models.map(m => m.family_name))];
+    const models = fams.map(f => `<h3 class="fam">${esc(f)}</h3>` + table(['Model', 'Tested how far', 'Licence', 'Version', 'On this computer'],
+      TB.models.filter(m => m.family_name === f).map(m => [`<span style="white-space:normal"><b>${esc(m.name)}</b>${m.default ? ' <small>(default)</small>' : ''}<br><small>${esc(m.method)} ${esc(m.assumptions)}</small></span>`,
+        labelChip(m.label), `<span style="white-space:normal">${esc(m.licence)}</span>`, esc(m.version || ''), m.available ? 'ready' : `<span style="white-space:normal">${esc(m.not_available_because || 'not installed')}</span>`]))).join('');
+    const recent = (TB.recent || []).length ? card('Latest runs', table(['When', 'Tool', 'Result', ''], TB.recent.map(r => [esc(when(r.at)), esc(r.title || r.tool), `<span style="white-space:normal">${esc(r.headline)}</span>`, `<button class="btn quiet" type="button" data-toolrun="${esc(r.folder)}" data-tool="${esc(r.tool)}">Open</button>`]))) : '';
+    return `<div class="page toolbox-page"><header><h1>Toolbox</h1><p>Every engineering tool on its own: give it its files, get the answer. No project and no earlier step needed. Each run is saved with its inputs and the versions used.</p></header>
+      <div class="field toolsearch"><label for="tool-q">Find a tool</label><input id="tool-q" type="search" value="${esc(toolQuery)}" placeholder="For example: noise, mast, boundary" autocomplete="off"></div>
+      ${groups || '<p class="note">No tool matches that.</p>'}
+      ${recent}
+      <details class="settings models-cat"><summary><b>The models behind the tools</b><small>${TB.models.length} models, each with its licence and how far it has been tested</small></summary><div class="card">${models}<p class="hint">The labels say how far a model has been tested. They never limit who may use it: every model is free to every user. A model that is added never replaces a default.</p></div></details></div>`;
+  }
+  function toolField(t, p, vals) {
+    const id = 'tp-' + p.key, v = vals[p.key] ?? (p.default ?? '');
+    const help = p.help ? `<small>${esc(p.help)}</small>` : '';
+    const lab = `<label for="${id}">${esc(p.label)}${p.unit ? ', ' + esc(p.unit) : ''}${p.required ? '' : ' <small>optional</small>'}</label>`;
+    if (p.kind === 'bool') return `<div class="field check"><label><input id="${id}" type="checkbox" data-tp="${esc(p.key)}"${v === true || v === 'true' ? ' checked' : ''}> ${esc(p.label)}</label>${help}</div>`;
+    if (p.kind === 'choice') return `<div class="field">${lab}<select id="${id}" data-tp="${esc(p.key)}">${p.choices.map(c => `<option value="${esc(c)}"${String(v) === String(c) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>${help}</div>`;
+    if (p.kind === 'file' || p.kind === 'folder') return `<div class="field">${lab}<div class="with-btn"><input id="${id}" type="text" spellcheck="false" autocomplete="off" data-tp="${esc(p.key)}" value="${esc(v)}"><button class="btn" type="button" data-pick="${p.kind}" data-for="${id}" data-title="${esc(p.label)}">Browse</button></div>${help}</div>`;
+    const numeric = p.kind === 'number' || p.kind === 'integer';
+    return `<div class="field">${lab}<input id="${id}" type="${numeric ? 'number' : 'text'}"${numeric ? ' step="any"' : ''}${p.low != null ? ` min="${p.low}"` : ''}${p.high != null ? ` max="${p.high}"` : ''} data-tp="${esc(p.key)}" value="${esc(v)}" autocomplete="off">${help}</div>`;
+  }
+  function toolFileUrl(rec, f) { return '/toolfiles/' + TOKEN + '/' + encodeURIComponent(rec.folder.split(/[\\/]/).pop()) + '/' + String(f).split('/').map(encodeURIComponent).join('/'); }
+  function toolResultHtml(rec) {
+    const r = rec.result || {};
+    let h = r.headline ? `<p class="headline" role="status">${esc(r.headline)}</p>` : '';
+    if ((r.tiles || []).length) h += `<div class="tiles">${r.tiles.map((t, i) => tile(esc(t.k), esc(t.v), esc(t.s || ''), i === 0)).join('')}</div>`;
+    if ((r.cautions || []).length) h += card(`${ICON.warn}Check before relying on this`, list(r.cautions), 'warnbox');
+    if ((r.findings || []).length) h += card('What the checks found', list(r.findings));
+    (r.images || []).forEach(im => { h += `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a></figure>`; });
+    (r.tables || []).forEach(tb => { h += card(esc(tb.title || ''), table(tb.head.map(esc), tb.rows.map(row => row.map(c => `<span style="white-space:normal">${esc(c ?? '')}</span>`)), tb.head.map((_, i) => i).slice(1)) + (tb.note ? `<p class="hint">${esc(tb.note)}</p>` : '')); });
+    if ((r.notes || []).length) h += card('What this rests on', list(r.notes));
+    if ((r.files || []).length) h += card('Files', `<div class="links">${r.files.map(f => `<a class="btn" href="${toolFileUrl(rec, f.file)}" target="_blank" rel="noopener">${esc(f.what)}</a>`).join('')}</div>
+      <p class="hint">Saved in ${esc(rec.folder)} with a record of this run (run.json): the inputs, a mark of every input file, and the versions used (Bohemian Wind ${esc((rec.versions || {}).bohemian_wind || '')}). <button class="btn quiet" type="button" data-act="reveal-tool" data-folder="${esc(rec.folder)}">Open the folder</button></p>`);
+    return h;
+  }
+  function viewTool(key) {
+    if (!TB) return '<div class="page"><p class="loading">Opening the toolbox ...</p></div>';
+    const t = TB.tools.find(x => x.key === key);
+    if (!t) return '<div class="page"><p class="note">That tool is not in this version.</p></div>';
+    const vals = toolValues[key] || (toolValues[key] = {});
+    const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
+    const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);
+    const form = `<section class="card toolform" data-toolform="${esc(key)}">${basic.map(p => toolField(t, p, vals)).join('')}
+      ${adv.length ? `<details class="more"${adv.some(p => vals[p.key] !== undefined && vals[p.key] !== '') ? ' open' : ''}><summary>More settings</summary>${adv.map(p => toolField(t, p, vals)).join('')}</details>` : ''}
+      <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="tool-run" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>${running ? 'Working ...' : 'Run'}</button>
+      ${t.has_example ? `<button class="btn" type="button" data-act="tool-example" data-tool="${esc(key)}"${busy ? ' disabled' : ''}>Try it with invented data</button>` : ''}</div></section>`;
+    const err = toolError && toolError.tool === key ? `<section class="card errbox" role="alert"><h2>${ICON.cross}It did not finish</h2><p class="note">${esc(toolError.message)}</p></section>` : '';
+    const work = running ? `<section class="card working" aria-live="polite"><h2>Working</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>` : '';
+    const res = toolResult && toolResult.tool === key && !running ? toolResultHtml(toolResult) : '';
+    return `<div class="page step-page tool-page"><header><div class="step"><a href="#" data-go="toolbox">Toolbox</a> · ${esc(t.workspace)}</div><h1>${esc(t.title)} ${labelChip(t.label)}</h1><p>${esc(t.summary)}</p>${t.gives ? `<p class="gives">You get: ${esc(t.gives)}</p>` : ''}</header>
+      ${form}${err}${work}<div class="results" id="results">${res}</div></div>`;
+  }
+  function readToolForm(key) {
+    const vals = toolValues[key] || (toolValues[key] = {});
+    document.querySelectorAll('[data-toolform] [data-tp]').forEach(el => { vals[el.dataset.tp] = el.type === 'checkbox' ? el.checked : el.value.trim(); });
+    return vals;
+  }
+  async function runTool(key, example) {
+    const values = example ? {} : readToolForm(key);
+    toolError = null;
+    try { job = await api('/api/tool', { key, values, example }); } catch (e) { toolError = { tool: key, message: e.message }; render(true); return; }
+    logLines = []; toolResult = null; render(true); poll();
   }
 
   // ---------- runs ----------
@@ -848,6 +930,11 @@
       return;
     }
     S = await api('/api/state');
+    if (j.tool) {
+      if (j.status === 'error') { toolError = { tool: j.tool, message: j.error, log: logLines.slice(-14) }; toast('The tool did not finish.', true); }
+      else { toolResult = j.result; toolError = null; toast(`${j.result.title} finished in ${num(j.seconds, 0)} s.`); try { TB = await api('/api/tools'); } catch (e) { /* the list of runs is refreshed next time */ } }
+      job = null; render(true); return;
+    }
     if (j.status === 'error') {
       const failed = j.steps[j.done.length] || j.steps[0];
       lastError = { step: failed, message: j.error, log: logLines.slice(-14) };
@@ -890,10 +977,19 @@
     if (go) {
       e.preventDefault();
       if (go.getAttribute('aria-disabled') === 'true') { toast('Open or create a project first.'); return; }
-      view = go.dataset.go; render();
+      view = go.dataset.go;
+      if (isToolView() && !TB) { render(); loadToolbox(); return; }
+      if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
+      render();
       main.focus({ preventScroll: true });
       return;
     }
+    const tr = e.target.closest('[data-toolrun]');
+    if (tr) { act(async () => { toolResult = await api('/api/toolrun', { folder: tr.dataset.toolrun }); toolError = null; view = 'tool:' + tr.dataset.tool; render(); }); return; }
+    const ta = e.target.closest('[data-act="tool-run"], [data-act="tool-example"]');
+    if (ta) { runTool(ta.dataset.tool, ta.dataset.act === 'tool-example'); return; }
+    const rv = e.target.closest('[data-act="reveal-tool"]');
+    if (rv) { act(async () => { const r = await api('/api/reveal', { tool_folder: rv.dataset.folder }); if (r && r.error) toast(r.error, true); }); return; }
     const run = e.target.closest('[data-run]');
     if (run) { runSteps((run.dataset.first ? run.dataset.first.split(',') : []).concat(run.dataset.run)); return; }
     const pick = e.target.closest('[data-pick]');
@@ -1042,6 +1138,11 @@
     saveSettings(el.dataset.s, values, !!el.dataset.rerender);
   });
 
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'tool-q') return;
+    toolQuery = e.target.value; const at = e.target.selectionStart;
+    renderMain(true); const box = $('#tool-q'); if (box) { box.focus(); box.setSelectionRange(at, at); }
+  });
   // tooltips: hover and keyboard focus show the same thing
   function showTip(el, x, y) {
     tip.innerHTML = el.dataset.tip;      // built by this file from escaped values

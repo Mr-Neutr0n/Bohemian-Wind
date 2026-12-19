@@ -26,10 +26,10 @@ from pathlib import Path
 import numpy as np
 
 from .. import climate as _climate
+from .. import models as _models
 from ..terrain import Grid
 from . import linear
 
-ENGINES = ("linear", "atlas", "cfd")
 RATIO_LIMITS = (0.4, 1.8)        # ratios outside this are not believable from either engine; they are clipped and counted
 VERSION = 2                  # of what a stored wind field holds: raise it and stored fields are worked out again
 MAST_SPREAD_LIMIT = 0.02     # atlas at its nearest grid point against interpolated to the mast: more apart is said
@@ -186,67 +186,162 @@ def atlas_ratio(grid: Grid, layers: dict, height_m: float, mast_xy=(0.0, 0.0)) -
     return a / a[r0, c0]
 
 
+@dataclass
+class FlowContext:
+    """What every flow adapter is handed: the grid, the sector centres and the height, and the settings of the map."""
+    grid: Grid
+    centres: np.ndarray
+    height_m: float
+    z0_m: float = 0.05
+    mast_xy: tuple = (0.0, 0.0)
+    keep_half_m: float | None = None
+    gwa_dir: object = None
+    cfd_dir: object = None
+    settings: dict = field(default_factory=dict)       # an outside model's own settings
+
+
+@dataclass
+class FlowResult:
+    """What a flow adapter returns. ratio[sector, row, col]: speed at the cell over speed at the reference point, on
+    `grid` (the adapter may have cropped it; then keep_half_m is None)."""
+    ratio: np.ndarray
+    grid: Grid
+    keep_half_m: float | None = None
+    notes: list = field(default_factory=list)
+    cautions: list = field(default_factory=list)
+
+
+def _flow_cfd(c: FlowContext) -> FlowResult:
+    from . import cfd  # noqa: PLC0415
+    grid, centres, notes, cautions = c.grid, c.centres, [], []
+    if c.cfd_dir is None or not (Path(c.cfd_dir) / "cfd.npz").is_file():
+        raise FlowError("No CFD run is stored for this map: run step 3 with the CFD engine first.")
+    speeds, heights, stored, meta = cfd.load(c.cfd_dir)
+    half = float(meta["core_half_m"])
+    if c.keep_half_m is not None and abs(half - c.keep_half_m) > 1.0:
+        raise FlowError("The stored CFD run covers another area than the map: run step 3 again.")
+    if len(stored) != len(centres) or np.max(np.abs((np.asarray(stored) - centres + 180.0) % 360.0 - 180.0)) > 0.5:
+        raise FlowError("The stored CFD run was made for other wind directions (sectors or vane correction): run step 3 again.")
+    grid = grid.crop(half)
+    if tuple(speeds.shape[2:]) != grid.shape:
+        raise FlowError("The stored CFD run was made on another terrain grid: run step 3 again.")
+    try:
+        ratio = cfd.ratios(speeds, heights, c.height_m, grid, c.mast_xy)
+    except cfd.CfdError as e:
+        raise FlowError(str(e)) from e
+    bad = [i for i in meta.get("sectors") or [] if i and not i.get("stable", i.get("converged"))]
+    notes.append(f"CFD (OpenFOAM, steady RANS k-epsilon, neutral surface layer): terrain only, roughness length "
+                 f"{meta['settings']['z0_m']:g} m everywhere, {meta['settings']['cell_m']:g} m cells over the map, "
+                 f"{len(stored)} wind directions. No forest canopy, stability or Coriolis turning.")
+    notes.append(cfd.CREDIT)
+    if bad:
+        cautions.append(f"In {len(bad)} of the {len(stored)} wind directions the CFD solution was still moving when it reached the "
+                        "iteration limit (often behind steep ground, where the real flow is unsteady): their pattern is less "
+                        "certain. A finer or longer run may settle it.")
+    return FlowResult(ratio, grid, None, notes, cautions)             # already on the map area
+
+
+def _flow_linear(c: FlowContext) -> FlowResult:
+    ratio = linear_ratios(c.grid, c.centres, c.height_m, c.z0_m, c.mast_xy)
+    return FlowResult(ratio, c.grid, c.keep_half_m,
+                      [f"Bohemian linear flow model v{linear.__version__}: terrain only, roughness length {c.z0_m:g} m "
+                       "everywhere. No roughness changes, obstacles, stability or flow separation."])
+
+
+def _flow_atlas(c: FlowContext) -> FlowResult:
+    grid, notes, cautions = c.grid, [], []
+    layers = find_gwa_layers(c.gwa_dir) if c.gwa_dir else {}
+    ratio2d = atlas_ratio(grid, layers, c.height_m, c.mast_xy)
+    ratio2d = np.where(np.isfinite(ratio2d), ratio2d, 1.0)
+    ratio = np.broadcast_to(ratio2d, (len(c.centres),) + grid.shape).copy()
+    notes.append("Global Wind Atlas pattern scaled to the mast: the same ratio for every wind direction. "
+                 "It is not a flow model; far from the mast and in complex terrain it is only as good as the atlas.")
+    notes.append(GWA_CREDIT)
+    near, interp = atlas_at(layers, c.height_m, *[float(v) for v in grid.to_latlon(*c.mast_xy)])
+    if np.isfinite(near) and np.isfinite(interp) and abs(near / interp - 1.0) > MAST_SPREAD_LIMIT:
+        d = 100.0 * abs(near / interp - 1.0)
+        cautions.append(
+            f"The atlas has {near:.2f} m/s at its grid point nearest the mast and {interp:.2f} m/s interpolated to "
+            f"the mast's position, {d:.0f} % apart: its points are about 250 m apart and the mast stands between "
+            f"them. The pattern is tied to the nearest point. Tied to the interpolated value, every wind speed away "
+            f"from the mast would be about {d:.0f} % {'higher' if near > interp else 'lower'}.")
+    return FlowResult(ratio, grid, c.keep_half_m, notes, cautions)
+
+
+def _openfoam_state() -> tuple:
+    from . import cfd  # noqa: PLC0415
+    return (True, "") if cfd.available() else (False, "OpenFOAM was not found on this computer")
+
+
+def _openfoam_version() -> str:
+    from . import cfd  # noqa: PLC0415
+    f = cfd.find_openfoam() or {}
+    return str(f.get("version") or "")
+
+
+def _rasterio_state() -> tuple:
+    import importlib.util  # noqa: PLC0415
+    return (True, "") if importlib.util.find_spec("rasterio") else (False, "the rasterio package is not installed")
+
+
+_models.register(_models.Model(
+    "linear", "flow", "Own linear flow model (terrain speed-up)",
+    "Linear theory of flow over low hills (Jackson and Hunt, 1975), solved per wind direction sector on the terrain grid.",
+    "Terrain grid, one roughness length, the reference point.",
+    "Terrain only, neutral air, gentle slopes: not valid where the ground is steeper than about 30 % (17 degrees).",
+    "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Benchmarked",
+    evidence="Known-answer cases against the theory (docs/validation.md). Not validated against a second mast in public.",
+    default=True, version=lambda: linear.__version__, adapter=_flow_linear))
+_models.register(_models.Model(
+    "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",
+    "The atlas value at each cell over the atlas value at the reference point; the same ratio for every direction.",
+    "Global Wind Atlas GeoTIFF files for the area (the user's download), the reference point.",
+    "Not a flow model: it repeats the atlas's own pattern, made with a linear model on cells of about 250 m.",
+    "Seconds.", "Program code MIT; atlas data CC BY 4.0 (DTU, World Bank Group, Vortex, ESMAP)", "globalwindatlas.info",
+    label="Experimental", evidence="Unit and coordinate checks; no comparison with measurements published.",
+    version=lambda: "Global Wind Atlas 4.0 files", available=_rasterio_state, adapter=_flow_atlas))
+_models.register(_models.Model(
+    "cfd", "flow", "CFD with OpenFOAM (steady RANS)",
+    "Steady Reynolds-averaged Navier-Stokes, k-epsilon, neutral surface layer, one run per wind direction sector.",
+    "Terrain grid, one roughness length, cell size; OpenFOAM installed (it comes with the Windows setup program).",
+    "Terrain only; no forest canopy, stability or Coriolis turning. A screening run, not a flow study.",
+    "Hours of computing; several GB of memory.",
+    "OpenFOAM is GPL-3.0 and runs as a separate, unmodified program; the set-up files are MIT", "openfoam.org / openfoam.com",
+    label="Experimental", evidence="Invented hills with known behaviour; no public comparison with a second mast.",
+    version=_openfoam_version, available=_openfoam_state, adapter=_flow_cfd))
+
+
+def engines() -> tuple:
+    """The flow models that can be chosen for a wind map."""
+    return tuple(_models.keys("flow"))
+
+
+ENGINES = ("linear", "atlas", "cfd")       # the three that come with the program; engines() also names those added
+
+
 def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", z0_m: float = 0.05,
                lt_factor: float = 1.0, alpha: float | None = None, gwa_dir=None, mast_xy=(0.0, 0.0),
-               keep_half_m: float | None = None, rotate_deg: float = 0.0, cfd_dir=None) -> WindField:
+               keep_half_m: float | None = None, rotate_deg: float = 0.0, cfd_dir=None, settings: dict | None = None) -> WindField:
     """Wind at every cell of the grid at height_m, from the mast's wind climate. lt_factor multiplies the climate's
     speeds (climate.speed_scale: the long-term mean, or the seasonally balanced measured mean).
 
-    keep_half_m: the result is cropped to this half-width. Run the engine on a grid about a quarter wider than
-    the area wanted: the linear model fades the terrain out near the edges of its domain."""
-    if engine not in ENGINES:
-        raise FlowError(f"Unknown engine '{engine}'. Choose one of: {', '.join(ENGINES)}.")
+    The engine is a flow model of the catalogue (bohemian_wind.models): its adapter turns the shared inputs into the
+    ratios. keep_half_m: the result is cropped to this half-width. Run the engine on a grid about a quarter wider
+    than the area wanted: the linear model fades the terrain out near the edges of its domain."""
+    try:
+        model = _models.get("flow", engine)
+    except _models.ModelError:
+        raise FlowError(f"Unknown engine '{engine}'. Choose one of: {', '.join(engines())}.") from None
     centres, f, A, k = _climate.at_height(clim, height_m, alpha=alpha, factor=lt_factor)
     if rotate_deg:
         centres = (centres + rotate_deg) % 360.0
-    notes, cautions = [], []
-    if engine == "cfd":
-        from . import cfd  # noqa: PLC0415
-        if cfd_dir is None or not (Path(cfd_dir) / "cfd.npz").is_file():
-            raise FlowError("No CFD run is stored for this map: run step 3 with the CFD engine first.")
-        speeds, heights, stored, meta = cfd.load(cfd_dir)
-        half = float(meta["core_half_m"])
-        if keep_half_m is not None and abs(half - keep_half_m) > 1.0:
-            raise FlowError("The stored CFD run covers another area than the map: run step 3 again.")
-        if len(stored) != len(centres) or np.max(np.abs((np.asarray(stored) - centres + 180.0) % 360.0 - 180.0)) > 0.5:
-            raise FlowError("The stored CFD run was made for other wind directions (sectors or vane correction): run step 3 again.")
-        grid = grid.crop(half)
-        if tuple(speeds.shape[2:]) != grid.shape:
-            raise FlowError("The stored CFD run was made on another terrain grid: run step 3 again.")
-        try:
-            ratio = cfd.ratios(speeds, heights, height_m, grid, mast_xy)
-        except cfd.CfdError as e:
-            raise FlowError(str(e)) from e
-        keep_half_m = None                                # already on the map area
-        bad = [i for i in meta.get("sectors") or [] if i and not i.get("stable", i.get("converged"))]
-        notes.append(f"CFD (OpenFOAM, steady RANS k-epsilon, neutral surface layer): terrain only, roughness length "
-                     f"{meta['settings']['z0_m']:g} m everywhere, {meta['settings']['cell_m']:g} m cells over the map, "
-                     f"{len(stored)} wind directions. No forest canopy, stability or Coriolis turning.")
-        notes.append(cfd.CREDIT)
-        if bad:
-            cautions.append(f"In {len(bad)} of the {len(stored)} wind directions the CFD solution was still moving when it reached the "
-                            "iteration limit (often behind steep ground, where the real flow is unsteady): their pattern is less "
-                            "certain. A finer or longer run may settle it.")
-    elif engine == "linear":
-        ratio = linear_ratios(grid, centres, height_m, z0_m, mast_xy)
-        notes.append(f"Bohemian linear flow model v{linear.__version__}: terrain only, roughness length {z0_m:g} m "
-                     "everywhere. No roughness changes, obstacles, stability or flow separation.")
-    else:
-        layers = find_gwa_layers(gwa_dir) if gwa_dir else {}
-        ratio2d = atlas_ratio(grid, layers, height_m, mast_xy)
-        ratio2d = np.where(np.isfinite(ratio2d), ratio2d, 1.0)
-        ratio = np.broadcast_to(ratio2d, (len(centres),) + grid.shape).copy()
-        notes.append("Global Wind Atlas pattern scaled to the mast: the same ratio for every wind direction. "
-                     "It is not a flow model; far from the mast and in complex terrain it is only as good as the atlas.")
-        notes.append(GWA_CREDIT)
-        near, interp = atlas_at(layers, height_m, *[float(v) for v in grid.to_latlon(*mast_xy)])
-        if np.isfinite(near) and np.isfinite(interp) and abs(near / interp - 1.0) > MAST_SPREAD_LIMIT:
-            d = 100.0 * abs(near / interp - 1.0)
-            cautions.append(
-                f"The atlas has {near:.2f} m/s at its grid point nearest the mast and {interp:.2f} m/s interpolated to "
-                f"the mast's position, {d:.0f} % apart: its points are about 250 m apart and the mast stands between "
-                f"them. The pattern is tied to the nearest point. Tied to the interpolated value, every wind speed away "
-                f"from the mast would be about {d:.0f} % {'higher' if near > interp else 'lower'}.")
+    res = model.adapter(FlowContext(grid=grid, centres=centres, height_m=float(height_m), z0_m=float(z0_m), mast_xy=mast_xy,
+                                    keep_half_m=keep_half_m, gwa_dir=gwa_dir, cfd_dir=cfd_dir, settings=dict(settings or {})))
+    ratio, grid, keep_half_m = res.ratio, res.grid, res.keep_half_m
+    notes, cautions = list(res.notes), list(res.cautions)
+    if model.label == "Experimental" and engine not in ENGINES:
+        cautions.append(f"{model.name} is listed as Experimental: it runs and its inputs are documented, but its results "
+                        "have not been compared with published cases in this program. Set it beside another method.")
     clipped = (ratio < RATIO_LIMITS[0]) | (ratio > RATIO_LIMITS[1])
     clipped_share = float(clipped.mean())
     ratio = np.clip(ratio, *RATIO_LIMITS)
@@ -257,7 +352,8 @@ def wind_field(grid: Grid, clim: dict, height_m: float, engine: str = "linear", 
     if steep > 0.02 and engine != "cfd":
         notes.append(f"{100 * steep:.0f} % of the area is steeper than {STEEP_LIMIT_PCT:.0f} % (17 degrees). "
                      + ("Linear flow models over-predict speed-ups on steep ground" if engine == "linear" else
-                        "Neither the atlas nor a linear flow model resolves the wind on ground this steep")
+                        "Neither the atlas nor a linear flow model resolves the wind on ground this steep" if engine == "atlas"
+                        else "Check that this model is meant for ground this steep")
                      + ": treat the windiest cells with care.")
     if clipped_share > 0.001:
         notes.append(f"{100 * clipped_share:.1f} % of the ratios fell outside {RATIO_LIMITS[0]:g}-{RATIO_LIMITS[1]:g} "
