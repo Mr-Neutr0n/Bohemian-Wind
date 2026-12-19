@@ -62,4 +62,6 @@ def test_the_page_carries_the_map_library_from_this_computer_and_asks_before_goi
     assert (static / "vendor" / "leaflet" / "leaflet.js").stat().st_size > 100_000 and "BSD 2-Clause" in (static / "vendor" / "leaflet" / "LICENSE").read_text()
     js = (static / "app.js").read_text(encoding="utf-8")
     assert "tile.openstreetmap.org" in js and "sm-online" in js and "This sends the area you look at" in js      # only on the user's tick
-    assert "tile.openstreetmap.org" in server.CSP and "Leaflet" in (static.parents[2] / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "tile.openstreetmap.org" in server.CSP
+    notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.md"      # beside the tests in the source tree; not in an installed bundle
+    assert not notices.is_file() or "Leaflet" in notices.read_text(encoding="utf-8")
