@@ -993,8 +993,14 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     files = [("reports/", "This report, the wind resource analysis and the project wind summary (Word)"),
              (wm.get("kmz") or "maps/wind_map.kmz", "Wind map for Google Earth, with key and energy rose"),
              (lay.get("kmz") or "layout/layout.kmz", "The same with the turbines and their figures"),
-             (lay.get("csv") or "layout/turbines.csv", "Turbine positions and energy by turbine"),
-             ("permitting/", "Permitting support pack, once step 6 has been run")]
+             (lay.get("csv") or "layout/turbines.csv", "Turbine positions and energy by turbine")]
+    hr = lay.get("hourly") or {}
+    if hr.get("typical_csv"):
+        files.append((hr["typical_csv"], f"The farm's output hour by hour over a typical year (8,760 hours), its energy "
+                                         f"set to the P50 (wind speeds x {hr['factor']:.3f}), for hybrid design tools"))
+    if hr.get("measured_csv"):
+        files.append((hr["measured_csv"], "The same for every hour the mast measured, logger time"))
+    files.append(("permitting/", "Permitting support pack, once step 6 has been run"))
     doc.table(["In the project folder", "What it holds"], [list(x) for x in files], widths=[5.5, 10.4], caption="Files that go with this report", numeric_from=None)
     credits = list(dict.fromkeys((wm.get("credits") or []) + ([src.lt["credit"]] if src.lt and src.lt.get("credit") else [])))
     doc.bullets(credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence); wake models through PyWake (DTU Wind Energy, MIT licence)."])

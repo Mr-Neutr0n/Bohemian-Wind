@@ -1388,9 +1388,10 @@ class Project:
                                 losses=L.get("losses"), top_m=clim.get("height_m"),
                                 profile_clean=not (clim.get("shear") or {}).get("warning"),
                                 long_term=self.long_term_uncertainty(clim), costs=costs,
-                                objective=str(L.get("objective") or "energy"), log=log)
+                                objective=str(L.get("objective") or "energy"), power_table=True, log=log)
         except EnergyError as e:
             raise ProjectError(str(e)) from e
+        table, other_factor = res.pop("_power_table", None), res.pop("_other_loss_factor", None)
         if res.get("cost"):
             c = res["cost"]
             log(f"Cost of energy {c['cost_of_energy_per_mwh']:.1f} {c['currency']} per MWh ({c['link_m'] / 1000:.1f} km of cables "
@@ -1483,6 +1484,7 @@ class Project:
         res["map"] = self.rel(maps.wind_map(grid, wf.mean_ws, self.path("layout", "layout_map.png"), theme="dark", **kw))
         res["map_print"] = self.rel(maps.wind_map(grid, wf.mean_ws, self.path("layout", "layout_map_print.png"), theme="light", **kw))
         res["csv"] = "layout/turbines.csv"
+        res["hourly"] = self._hourly(table, other_factor, res, clim, turbine, alpha, scale["scale"], log)
         res["kmz"] = self._kmz("layout/layout.kmz", wf, turbine.hub_m, turbines=res["positions"], log=log)
         self.path("layout", "layout.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
         u = res["uncertainty"]
@@ -1492,6 +1494,35 @@ class Project:
         res = self._store("layout", res)
         self._reports("layout", log)
         return res
+
+    def _hourly(self, table, other, res: dict, clim: dict, turbine, alpha: float, scale: float, log=print) -> dict:
+        """The farm's output hour by hour (energy.hourly), written beside the turbine table; never stops the step."""
+        from .energy import EnergyError, hourly  # noqa: PLC0415
+        for old in hourly.FILES:                   # a file from an earlier layout must not stand beside this one
+            (self.folder / "layout" / old).unlink(missing_ok=True)
+        if table is None:
+            return {"error": "No output table was made for this layout."}
+        data = self.result("data") or {}
+        try:
+            if not data.get("run_dir"):
+                raise EnergyError("Step 1 left no run folder: check the mast data again.")
+            out = hourly.write(self.path("layout", "x").parent, self.path(data["run_dir"]), table,
+                               climate_height_m=float(clim["height_m"]), hub_m=turbine.hub_m, alpha=float(alpha),
+                               scale=float(scale), vane_offset_deg=self.vane_offset()[0], other=float(other),
+                               capacity_mw=float(res["capacity_mw"]), p50_gwh=float(res["p50_gwh"]),
+                               site_name=self.s.get("name") or "", log=log)
+        except EnergyError as e:
+            log(f"Hourly output not written: {e}")
+            return {"error": str(e)}
+        except Exception as e:  # noqa: BLE001  (the annual energy stands without it)
+            log(f"Hourly output not written: {e}")
+            return {"error": f"The hourly output could not be made: {e}"}
+        for k in ("typical_csv", "measured_csv", "readme"):
+            if out.get(k):
+                out[k] = f"layout/{out[k]}"
+        for c in out["cautions"]:
+            res["warnings"].append("Hourly output: " + c)
+        return out
 
     # ---------- step 5: noise and shadow flicker ----------
 

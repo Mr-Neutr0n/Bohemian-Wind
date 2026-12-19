@@ -6,6 +6,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- **The wind farm's output hour by hour** (step 4, written with every layout), for hybrid design tools that size solar and batteries beside the wind farm, and for anyone who needs the farm's shape over the day and the year. Two files beside the turbine table: `hourly_output_typical_year.csv`, 8,760 hours whose energy is the P50, and `hourly_output_measured.csv`, every hour the mast measured, in the logger's time. Each hour gives the wind at the hub, its direction, and the farm's output with no wakes, after wakes and after the other losses, in MW. The mast's records are averaged to hours, carried to the hub with the step's shear and long-term scale, and run through the layout's own PyWake table of output by direction and speed. Each month of the typical year is the measured month with the most hours, its gaps filled from another year or the month's mean day, and every hour says which. All speeds are then multiplied by one factor so that the year gives the P50; the factor is shown, and called out when it is more than 5 % from 1. Step 4 shows the year month by month and the hour of the day with the most and the least output. A README beside the files says how they were made.
+- SymphoniePRO runs of step 1 keep the wind direction used at each height in their time series, as the other formats do.
+
 ## [0.3.10-dev] - 2026-12-17
 
 ### Added
