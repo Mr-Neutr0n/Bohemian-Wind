@@ -392,3 +392,16 @@ ol.steps li strong { color: var(--ink); }
 .errbox h2 svg { width: 18px; height: 18px; }
 .mapcard { padding: 10px; }
 .mapcard img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+
+/* the site map */
+.sitemap { height: min(72vh, 760px); min-height: 420px; border: 1px solid var(--line); border-radius: 12px; background: #e9ecef; z-index: 0; }
+.sitemap.drawing, .sitemap.drawing .leaflet-interactive { cursor: crosshair; }
+.smbar { display: grid; gap: 10px; margin-bottom: 12px; }
+.smswipe { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.smswipe input { flex: 1 1 220px; max-width: 420px; }
+.smonline { display: flex; gap: 8px; align-items: baseline; color: var(--ink-2); }
+.sm-turbine { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #111; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); font: 700 11px/1 var(--font, system-ui); cursor: grab; }
+.sm-turbine.moved { background: #b7791f; }
+.sm-mast span { display: block; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 15px solid #c2410c; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.leaflet-container { font: inherit; }
+.smbar [hidden] { display: none !important; }

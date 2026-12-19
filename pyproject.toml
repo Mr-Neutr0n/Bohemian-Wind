@@ -52,7 +52,7 @@ version = { attr = "bohemian_wind.__version__" }
 include = ["bohemian_wind*"]
 
 [tool.setuptools.package-data]
-"bohemian_wind.app" = ["static/*", "static/img/*", "static/fonts/*"]
+"bohemian_wind.app" = ["static/*", "static/img/*", "static/fonts/*", "static/vendor/leaflet/*", "static/vendor/leaflet/images/*"]
 "bohemian_wind.reports" = ["template.docx"]
 
 [tool.pytest.ini_options]

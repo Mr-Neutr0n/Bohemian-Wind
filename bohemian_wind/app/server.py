@@ -37,7 +37,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
          ".kmz": "application/vnd.google-earth.kmz", ".pdf": "application/pdf", ".zip": "application/zip",
          ".md": "text/markdown; charset=utf-8"}
-CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
+# the street map tiles are asked for only when the user switches the online map on (the site map says what that sends)
+CSP = "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'"
 PICKER = r'''
 import sys, tkinter as tk
 from tkinter import filedialog
@@ -119,7 +120,7 @@ class App:
 
     # ---------- recent projects ----------
 
-    VIEWS = ("home", "data", "longterm", "map", "layout", "environment", "pack")
+    VIEWS = ("home", "sitemap", "data", "longterm", "map", "layout", "environment", "pack")
 
     def _stored(self) -> list:
         try:
@@ -401,6 +402,23 @@ class App:
             self.stop_watch()
         return self.state()
 
+    def sitemap_action(self, body: dict) -> dict:
+        """What the site map saves: turbines moved on it, or a boundary drawn on it."""
+        from .. import sitemap  # noqa: PLC0415
+        p = self.need_project()
+        if self.busy():
+            raise ProjectError("A step is running. Wait for it to finish, then save.")
+        try:
+            if body.get("action") == "turbines":
+                saved = sitemap.save_turbines(p, body.get("turbines") or [])
+            elif body.get("action") == "boundary":
+                saved = sitemap.save_boundary(p, body.get("ring") or [])
+            else:
+                raise ProjectError("The map sent something the application does not know.")
+        except sitemap.SiteMapError as e:
+            raise ProjectError(str(e)) from e
+        return {"saved": saved, "state": self.state()}
+
     def layout_action(self, body: dict) -> dict:
         """Keep, copy, change, use and compare alternative layouts (bohemian_wind.layouts)."""
         from .. import layouts  # noqa: PLC0415
@@ -586,6 +604,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._fail(404, "Not found.")
                 return
             self._file(root / parts[4], root)
+        elif path == "/api/sitemap":
+            from .. import sitemap  # noqa: PLC0415
+            self._api(lambda: sitemap.data(self.app.need_project()))
         elif path == "/api/tools":
             self._api(lambda: self.app.tools())
         elif path == "/ping":             # how a second start finds the copy that is running; it says nothing else
@@ -630,6 +651,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/run": lambda: app.start(body.get("steps") or [body.get("step")]),
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
+            "/api/sitemap": lambda: app.sitemap_action(body),
             "/api/tool": lambda: app.tool_run(body),
             "/api/toolrun": lambda: app.tool_record(body),
             "/api/pick": lambda: app.pick(body),

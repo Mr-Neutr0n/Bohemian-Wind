@@ -162,7 +162,7 @@ def test_the_provenance_record_and_the_assistant_connector_tell_the_same_story(p
             {"jsonrpc": "2.0", "id": 7, "method": "no/such"}, "not a message")
     assert [m.get("id") for m in a] == [1, 2, 3, 4, 5, 6, 7, None]                      # the notification gets no answer
     assert a[0]["result"]["protocolVersion"] == "2025-06-18" and "bankable" in a[0]["result"]["instructions"]
-    assert {t["name"] for t in a[1]["result"]["tools"]} == {"project_status", "run_steps", "get_results", "get_provenance", "create_demo", "list_layouts", "save_layout", "compare_layouts"}
+    assert {t["name"] for t in a[1]["result"]["tools"]} == {"project_status", "run_steps", "get_results", "get_provenance", "create_demo", "list_layouts", "save_layout", "compare_layouts", "list_tools", "run_tool", "list_models"}
     status = json.loads(a[2]["result"]["content"][0]["text"])
     assert [s["step"] for s in status["steps"]] == list(STEPS) and "bankable" in status["notice"]
     layout = json.loads(a[3]["result"]["content"][0]["text"])
