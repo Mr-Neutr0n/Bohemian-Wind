@@ -289,8 +289,9 @@ _models.register(_models.Model(
     "Linear theory of flow over low hills (Jackson and Hunt, 1975), solved per wind direction sector on the terrain grid.",
     "Terrain grid, one roughness length, the reference point.",
     "Terrain only, neutral air, gentle slopes: not valid where the ground is steeper than about 30 % (17 degrees).",
-    "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Benchmarked",
-    evidence="Known-answer cases against the theory (docs/validation.md). Not validated against a second mast in public.",
+    "Seconds on a laptop.", "MIT (part of Bohemian Wind)", "bohemian_wind/flow/linear.py", label="Experimental",
+    evidence="Flat ground gives the reference wind everywhere and a hill is windier than the plain (the program's tests). No "
+             "analytical speed-up case and no public test against a second mast yet.",
     default=True, version=lambda: linear.__version__, adapter=_flow_linear))
 _models.register(_models.Model(
     "atlas", "flow", "Global Wind Atlas pattern scaled to the reference",

@@ -66,7 +66,7 @@ TOOLS = [
                                                       "example": {"type": "boolean"}}, "required": ["tool"]}},
     {"name": "list_models",
      "description": "The model catalogue: every flow, wake, noise, flicker and long-term model the program can run, with its "
-                    "method, assumptions, licence, version, evidence label (Experimental, Benchmarked, Recommended) and "
+                    "method, assumptions, licence, version, evidence label (Experimental, Calculation-verified, Measurement-validated, Recommended for a defined application) and "
                     "whether it is available on this computer.",
      "inputSchema": {"type": "object", "properties": {"family": {"type": "string"}}}},
     {"name": "create_demo",

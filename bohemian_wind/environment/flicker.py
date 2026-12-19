@@ -284,4 +284,4 @@ _models.register(_models.Model(
     "Turbine and home positions, hub height, rotor diameter, terrain heights, the year.",
     "Worst case: clear sky, rotor always turning and facing the home, no obstacle; the sun as a point. Hills hide the sun only if chosen.",
     "Seconds to a minute.", "MIT (part of Bohemian Wind)", "bohemian_wind/environment/flicker.py",
-    label="Benchmarked", evidence="Geometry cases with known answers (docs/validation.md).", default=True, version=lambda: "1"))
+    label="Calculation-verified", evidence_ref="docs/validation.md", evidence="Geometry cases with known answers (docs/validation.md).", default=True, version=lambda: "1"))
