@@ -69,6 +69,7 @@ class Job:
         self.started = time.time()
         self.finished = None
         self.halt = threading.Event()                # set by "Stop": a long step (CFD) ends at its next check
+        self.tool, self.result = None, None          # a toolbox run: the tool's key and, when done, its record
 
     def say(self, msg: str) -> None:
         self.log.append(str(msg))
@@ -76,7 +77,8 @@ class Job:
     def view(self, since: int = 0) -> dict:
         return {"id": self.id, "steps": self.steps, "current": self.current, "status": self.status, "error": self.error,
                 "done": self.done, "log": self.log[since:], "log_total": len(self.log),
-                "seconds": round((self.finished or time.time()) - self.started, 1)}
+                "seconds": round((self.finished or time.time()) - self.started, 1), "tool": self.tool,
+                "result": self.result if self.status == "done" else None}
 
 
 class App:
@@ -288,6 +290,77 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         return job.view()
 
+    # ---------- the toolbox ----------
+
+    def tool_roots(self) -> list:
+        from .. import toolbox  # noqa: PLC0415
+        return [toolbox.runs_home()] + ([self.project.folder / "tools"] if self.project else [])
+
+    def tools(self) -> dict:
+        """The tools, the model catalogue and the latest runs (newest first)."""
+        from .. import models, toolbox  # noqa: PLC0415
+        recent = []
+        for root in self.tool_roots():
+            if root.is_dir():
+                for d in root.iterdir():
+                    f = d / "run.json"
+                    if f.is_file():
+                        try:
+                            r = json.loads(f.read_text(encoding="utf-8"))
+                            recent.append({"folder": str(d), "tool": r.get("tool"), "title": r.get("title"), "at": r.get("at"),
+                                           "headline": (r.get("result") or {}).get("headline") or ""})
+                        except (OSError, ValueError):
+                            continue
+        recent.sort(key=lambda r: r["at"] or "", reverse=True)
+        return {"tools": toolbox.listing(), "workspaces": list(toolbox.WORKSPACES), "models": models.catalogue(),
+                "recent": recent[:15]}
+
+    def tool_run(self, body: dict) -> dict:
+        from .. import toolbox  # noqa: PLC0415
+        if self.busy():
+            raise ProjectError("A run is in progress. Wait for it to finish.")
+        try:
+            tool = toolbox.get(str(body.get("key") or ""))
+            example = bool(body.get("example"))
+            values = {k: v for k, v in (body.get("values") or {}).items() if v not in (None, "")}
+            if not example:
+                toolbox.coerce(tool, values)                  # a missing or wrong input is said at once, not in the log
+        except toolbox.ToolError as e:
+            raise ProjectError(str(e)) from e
+        out = None
+        if self.project:
+            out = self.project.folder / "tools" / f"{tool.key}_{time.strftime('%Y%m%d-%H%M%S')}"
+        job = Job([f"tool:{tool.key}"])
+        job.tool = tool.key
+        self.jobs = {job.id: job}
+
+        def work():
+            job.current = job.steps[0]
+            try:
+                job.result = toolbox.run(tool.key, values, out=out, log=job.say, example=example)
+                job.done.append(job.steps[0])
+                job.status = "done"
+            except (toolbox.ToolError, ProjectError) as e:
+                job.error, job.status = str(e), "error"
+            except Exception as e:  # noqa: BLE001
+                job.say(traceback.format_exc())
+                if isinstance(e, (RuntimeError, ValueError)) and str(e):
+                    job.error = str(e)
+                else:
+                    job.error = f"Something went wrong ({type(e).__name__}: {e}). The details are in the working log."
+                job.status = "error"
+            job.current, job.finished = None, time.time()
+
+        threading.Thread(target=work, daemon=True).start()
+        return job.view()
+
+    def tool_record(self, body: dict) -> dict:
+        """The record of an earlier run, from its folder."""
+        folder = Path(str(body.get("folder") or ""))
+        if not any(folder.resolve().is_relative_to(r.resolve()) for r in self.tool_roots() if r.is_dir()) or not (folder / "run.json").is_file():
+            raise ProjectError("That run was not found.")
+        return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+
     # ---------- daily intake ----------
 
     def start_watch(self) -> None:
@@ -399,10 +472,15 @@ class App:
         return {"path": r.stdout.strip() or None}
 
     def reveal(self, body: dict) -> dict:
-        project = self.need_project()
-        target = (project.folder / str(body.get("path") or "")).resolve()
-        if not target.is_relative_to(project.folder.resolve()) or not target.exists():
-            raise ProjectError("That file is not in the project folder.")
+        if body.get("tool_folder"):              # the folder of a toolbox run
+            target = Path(str(body["tool_folder"])).resolve()
+            if not any(target.is_relative_to(r.resolve()) for r in self.tool_roots() if r.is_dir()) or not target.is_dir():
+                raise ProjectError("That run was not found.")
+        else:
+            project = self.need_project()
+            target = (project.folder / str(body.get("path") or "")).resolve()
+            if not target.is_relative_to(project.folder.resolve()) or not target.exists():
+                raise ProjectError("That file is not in the project folder.")
         try:
             if sys.platform.startswith("win"):
                 os.startfile(str(target))  # noqa: S606
@@ -498,6 +576,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._fail(404, "Not found.")
                 return
             self._file(Path(pic), Path(pic).parent)
+        elif path.startswith("/toolfiles/"):   # a file of a toolbox run: /toolfiles/<token>/<run folder name>/<path in it>
+            parts = path.split("/", 4)
+            if len(parts) < 5 or not secrets.compare_digest(parts[2], self.app.token) or "/" in parts[3] or parts[3] in ("", ".", ".."):
+                self._fail(403, "Not allowed.")
+                return
+            root = next((r / parts[3] for r in self.app.tool_roots() if (r / parts[3] / "run.json").is_file()), None)
+            if root is None:
+                self._fail(404, "Not found.")
+                return
+            self._file(root / parts[4], root)
+        elif path == "/api/tools":
+            self._api(lambda: self.app.tools())
         elif path == "/ping":             # how a second start finds the copy that is running; it says nothing else
             self._json({"app": "bohemian-wind", "version": __version__})
         elif path == "/api/state":
@@ -540,6 +630,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/run": lambda: app.start(body.get("steps") or [body.get("step")]),
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
+            "/api/tool": lambda: app.tool_run(body),
+            "/api/toolrun": lambda: app.tool_record(body),
             "/api/pick": lambda: app.pick(body),
             "/api/reveal": lambda: app.reveal(body),
             "/api/view": lambda: app.set_view(body),

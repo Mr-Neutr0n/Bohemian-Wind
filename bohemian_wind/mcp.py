@@ -6,8 +6,9 @@ The assistant starts this program on your own computer and talks to it through i
 one JSON-RPC message a line. Nothing listens on the network and nothing is sent anywhere by this server; a step
 that downloads public data (reanalysis, terrain) does so exactly as it does from the application.
 
-The assistant gets eight tools: see what state a project is in, run steps, read the results of a step, read the
-provenance record, keep, list and compare alternative layouts, and make the demo project. Every figure comes from the same engine as in the application. The
+The assistant gets eleven tools: see what state a project is in, run steps, read the results of a step, read the
+provenance record, keep, list and compare alternative layouts, make the demo project, list and run the engineering
+tools of the toolbox (each runs on its own, without a project), and read the model catalogue. Every figure comes from the same engine as in the application. The
 assistant can ask for a run and read what came out; it cannot put a number into a result.
 
 To connect it, name the command in the assistant's list of MCP servers, for example:
@@ -52,6 +53,22 @@ TOOLS = [
                     "turbine by turbine, with warnings when the two did not rest on the same inputs.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "a": {"type": "string"}, "b": {"type": "string"}},
                      "required": ["folder", "a", "b"]}},
+    {"name": "list_tools",
+     "description": "The engineering tools that run on their own, without a project: mast analysis, noise, shadow flicker, "
+                    "site check and more. Each with its inputs. Use run_tool to run one.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "run_tool",
+     "description": "Run one engineering tool (see list_tools) with named inputs; file inputs are paths on this computer. "
+                    "Returns the result with the folder that holds its files and its record (inputs, file marks, versions). "
+                    "Set example to true to run the tool on its built-in invented data.",
+     "inputSchema": {"type": "object", "properties": {"tool": {"type": "string"}, "inputs": {"type": "object"},
+                                                      "out": {"type": "string", "description": "Folder for the results (optional)."},
+                                                      "example": {"type": "boolean"}}, "required": ["tool"]}},
+    {"name": "list_models",
+     "description": "The model catalogue: every flow, wake, noise, flicker and long-term model the program can run, with its "
+                    "method, assumptions, licence, version, evidence label (Experimental, Benchmarked, Recommended) and "
+                    "whether it is available on this computer.",
+     "inputSchema": {"type": "object", "properties": {"family": {"type": "string"}}}},
     {"name": "create_demo",
      "description": "Create the demo project (invented data) in a new folder and run every step.",
      "inputSchema": {"type": "object", "properties": {"folder": {"type": "string", "description": "Folder to create it in."}},
@@ -73,6 +90,18 @@ def _short(obj, depth=0):
 def call(name: str, args: dict) -> str:
     from . import provenance  # noqa: PLC0415
     from .project import STEPS, Project  # noqa: PLC0415
+    if name == "list_tools":
+        from . import toolbox  # noqa: PLC0415
+        return json.dumps({"tools": toolbox.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
+    if name == "run_tool":
+        from . import toolbox  # noqa: PLC0415
+        lines: list = []
+        rec = toolbox.run(str(args.get("tool") or ""), args.get("inputs") or {}, out=args.get("out") or None,
+                          log=lines.append, example=bool(args.get("example")))
+        return json.dumps(_short(rec), indent=1, default=str)[:MAX_TEXT]
+    if name == "list_models":
+        from . import models  # noqa: PLC0415
+        return json.dumps({"models": models.catalogue(args.get("family") or None), "notice": APP_NOTICE}, indent=1)[:MAX_TEXT]
     folder = str(args.get("folder") or "").strip()
     if not folder:
         raise ValueError("Give the project folder.")

@@ -274,3 +274,14 @@ def at_receptors(grid: Grid, turbines: list, receptors: list, hub_m: float, roto
                          else "hills ignored; ") + "within "
                       f"{max_distance_rotors:g} rotor diameters; eye height {eye_height:g} m; days counted from "
                       f"midnight at UTC{off:+g} h" + ("" if utc_offset_h is not None else ", the zone of the site's longitude")}
+
+
+from .. import models as _models  # noqa: E402
+
+_models.register(_models.Model(
+    "astronomical", "flicker", "Astronomical worst-case shadow flicker",
+    "The sun's position every minute of a year; a minute counts when the line from the window to the sun passes through the rotor disc.",
+    "Turbine and home positions, hub height, rotor diameter, terrain heights, the year.",
+    "Worst case: clear sky, rotor always turning and facing the home, no obstacle; the sun as a point. Hills hide the sun only if chosen.",
+    "Seconds to a minute.", "MIT (part of Bohemian Wind)", "bohemian_wind/environment/flicker.py",
+    label="Benchmarked", evidence="Geometry cases with known answers (docs/validation.md).", default=True, version=lambda: "1"))

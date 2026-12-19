@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 
 from .. import climate as _climate
+from .. import models as _models
 from . import EnergyError
 
 HOURS = 8766.0
@@ -49,6 +50,30 @@ def wake_model(name: str, site, wt):
         from py_wake.literature.turbopark import Nygaard_2022  # noqa: PLC0415
         return Nygaard_2022(site, wt)
     raise EnergyError(f"Unknown wake model '{name}'. Choose one of: {', '.join(WAKE_MODELS)}.")
+
+
+def _pywake_version() -> str:
+    import py_wake  # noqa: PLC0415
+    return str(py_wake.__version__)
+
+
+def _pywake_state() -> tuple:
+    import importlib.util  # noqa: PLC0415
+    return (True, "") if importlib.util.find_spec("py_wake") else (False, "the PyWake package is not installed")
+
+
+for _key, _name, _method, _lim in (
+        ("niayifar", "Niayifar and Porte-Agel (2016) Gaussian wake", "Gaussian wake deficit whose growth follows the turbulence, "
+         "which the wakes themselves add to.", "Flat-terrain wake physics laid over each turbine's own wind."),
+        ("jensen075", "Jensen (1983) top-hat wake, k = 0.075", "Top-hat wake that widens linearly with distance.",
+         "A fixed wake decay; the classic onshore value."),
+        ("turbopark", "Nygaard et al. (2022) TurbOPark", "Gaussian wake with turbulence-driven expansion, made for large farms.",
+         "Calibrated on offshore farms; onshore it tends to give the largest losses of the three.")):
+    _models.register(_models.Model(
+        _key, "wake", _name, _method, "Each turbine's sector Weibull wind, turbulence intensity, the generic turbine, the layout.",
+        _lim, "Seconds for tens of turbines.", "PyWake: MIT (DTU Wind Energy)", "topfarm.pages.windenergy.dtu.dk/PyWake",
+        label="Benchmarked", evidence="Single-wake and row cases with known answers, and the three models against each other "
+        "(docs/validation.md).", default=_key == "niayifar", version=_pywake_version, available=_pywake_state))
 
 
 def simulate(site, wt, x, y, model: str = "niayifar") -> tuple:

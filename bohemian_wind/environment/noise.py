@@ -233,3 +233,15 @@ def propagation(grid: Grid, turbines: list, receptors: list, hub_m: float, alpha
             out[i0:i0 + block] += terrain_corrections(grid, tx[None, :], ty[None, :], tz[None, :], tz[None, :] + rotor_m / 2.0,
                                                       rx, ry, zr, hm, hub_m, receiver_height)[0]
     return out
+
+
+from .. import models as _models  # noqa: E402
+
+_models.register(_models.Model(
+    "iso9613", "noise", "ISO 9613-2 general method at 500 Hz",
+    "Geometric spreading, air absorption and the alternative ground attenuation, A-weighted at 500 Hz, summed over the turbines.",
+    "Turbine and home positions, hub height, the sound power level of the turbine, terrain heights.",
+    "Downwind propagation; one frequency; terrain screening ignored unless the IOA Good Practice Guide corrections are chosen.",
+    "Seconds, also for tens of thousands of homes.", "MIT (part of Bohemian Wind)", "bohemian_wind/environment/noise.py",
+    label="Benchmarked", evidence="Cases with hand-calculated answers, the terrain corrections included (docs/validation.md).",
+    default=True, version=lambda: "1"))

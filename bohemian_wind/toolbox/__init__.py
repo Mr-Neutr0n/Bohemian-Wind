@@ -1,0 +1,332 @@
+"""The toolbox: every engineering tool as one thing that the screen, the command line and an AI assistant all reach.
+
+A tool is a function with named inputs. It can be run on its own, without a project and without the six steps:
+
+    bohemian-wind tool list
+    bohemian-wind tool describe flicker
+    bohemian-wind tool run flicker --turbines turbines.csv --homes homes.csv --hub_m 120 --rotor_m 150
+
+Every run writes a folder with what it made and a record, run.json: the tool, the inputs as given, a mark (SHA-256)
+of every input file, the program and model versions, and the result. The same inputs give the same result.
+
+[COMPLIANCE] Every tool gives developer-prepared screening estimates: not an accredited or bankable assessment, and
+not for financing decisions. The notice travels with every result.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import platform
+import re
+import sys
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from .. import APP_NOTICE, __version__
+
+WORKSPACES = ("Explore", "Measure", "Design", "Decide")
+KINDS = ("file", "folder", "number", "integer", "text", "choice", "bool")
+
+
+class ToolError(RuntimeError):
+    """A problem the user can fix; the message says how."""
+
+
+@dataclass
+class Param:
+    key: str
+    label: str
+    kind: str = "text"
+    default: object = None
+    required: bool = False
+    help: str = ""
+    choices: tuple = ()
+    unit: str = ""
+    low: float | None = None
+    high: float | None = None
+    advanced: bool = False           # folded away on the screen
+
+
+@dataclass
+class Tool:
+    key: str
+    title: str
+    workspace: str
+    summary: str
+    params: list
+    fn: Callable = field(repr=False, default=None)
+    gives: str = ""                  # what comes out, in a line
+    label: str = ""                  # an evidence label when the tool rests on one model
+    example: object = None           # inputs that run offline, for "Try it": a dict, or a function(folder) -> dict
+
+    def describe(self) -> dict:
+        return {"key": self.key, "title": self.title, "workspace": self.workspace, "summary": self.summary,
+                "gives": self.gives, "label": self.label, "has_example": bool(self.example),
+                "params": [{k: (list(v) if isinstance(v, tuple) else v) for k, v in p.__dict__.items()} for p in self.params]}
+
+
+_REGISTRY: dict = {}
+_MODULES = ("mast", "screening", "sitecheck", "models_compare", "infrastructure", "demand", "campaign", "baseline_compare",
+            "scenarios", "review", "resource", "diagnostics", "rights")
+
+
+def register(tool: Tool) -> Tool:
+    if tool.workspace not in WORKSPACES:
+        raise ValueError(f"Unknown workspace {tool.workspace!r} for the tool {tool.key}.")
+    for p in tool.params:
+        if p.kind not in KINDS:
+            raise ValueError(f"Unknown input kind {p.kind!r} in the tool {tool.key}.")
+    _REGISTRY[tool.key] = tool
+    return tool
+
+
+def _load() -> None:
+    import importlib  # noqa: PLC0415
+    for name in _MODULES:
+        try:
+            importlib.import_module(f"{__name__}.{name}")
+        except ModuleNotFoundError as e:
+            if e.name != f"{__name__}.{name}":
+                raise
+
+
+def tools() -> list:
+    _load()
+    return sorted(_REGISTRY.values(), key=lambda t: (WORKSPACES.index(t.workspace), t.title.lower()))
+
+
+def get(key: str) -> Tool:
+    _load()
+    if key not in _REGISTRY:
+        raise ToolError(f"Unknown tool {key!r}. The tools are: {', '.join(sorted(_REGISTRY))}.")
+    return _REGISTRY[key]
+
+
+def listing() -> list:
+    return [t.describe() for t in tools()]
+
+
+# ---------- running ----------
+
+def file_mark(path: Path) -> dict:
+    """What identifies an input: for a file its size and SHA-256, for a folder the same of every file in it."""
+    path = Path(path)
+    if path.is_file():
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                h.update(block)
+        return {"name": path.name, "bytes": path.stat().st_size, "sha256": h.hexdigest()}
+    if path.is_dir():
+        rows, total = [], 0
+        for f in sorted(p for p in path.rglob("*") if p.is_file())[:5000]:
+            st = f.stat()
+            total += st.st_size
+            rows.append(f"{f.relative_to(path).as_posix()}|{st.st_size}|{int(st.st_mtime)}")
+        return {"name": path.name, "files": len(rows), "bytes": total,
+                "fingerprint": hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()}
+    return {"name": path.name, "missing": True}
+
+
+def coerce(tool: Tool, values: dict) -> dict:
+    """The inputs as the tool takes them: defaults filled in, numbers read, ranges and choices checked."""
+    values = dict(values or {})
+    unknown = sorted(set(values) - {p.key for p in tool.params})
+    if unknown:
+        raise ToolError(f"'{tool.key}' has no input called {unknown[0]!r}. Its inputs are: "
+                        f"{', '.join(p.key for p in tool.params)}.")
+    out = {}
+    for p in tool.params:
+        v = values.get(p.key)
+        if isinstance(v, str):
+            v = v.strip()
+        if v in (None, ""):
+            if p.required:
+                raise ToolError(f"{p.label} is needed ({p.key}).")
+            out[p.key] = p.default
+            continue
+        if p.kind in ("number", "integer"):
+            try:
+                v = float(str(v).replace(",", ".")) if p.kind == "number" else int(float(v))
+            except ValueError:
+                raise ToolError(f"{p.label} must be a number, not {v!r}.") from None
+            if v != v or v in (float("inf"), float("-inf")):
+                raise ToolError(f"{p.label} must be a number.")
+            if p.low is not None and v < p.low or p.high is not None and v > p.high:
+                span = f"between {p.low:g} and {p.high:g}" if p.low is not None and p.high is not None else \
+                    f"at least {p.low:g}" if p.low is not None else f"at most {p.high:g}"
+                raise ToolError(f"{p.label} must be {span}{' ' + p.unit if p.unit else ''}, not {v:g}.")
+        elif p.kind == "bool":
+            v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on", "y")
+        elif p.kind == "choice":
+            if str(v) not in [str(c) for c in p.choices]:
+                raise ToolError(f"{p.label} must be one of: {', '.join(str(c) for c in p.choices)}; not {v!r}.")
+            v = str(v)
+        elif p.kind in ("file", "folder"):
+            path = Path(str(v)).expanduser()
+            if p.kind == "file" and not path.is_file():
+                raise ToolError(f"{p.label}: the file was not found ({path}).")
+            if p.kind == "folder" and not path.is_dir():
+                raise ToolError(f"{p.label}: the folder was not found ({path}).")
+            v = str(path.resolve())
+        else:
+            v = str(v)
+        out[p.key] = v
+    return out
+
+
+def runs_home() -> Path:
+    return Path.home() / "Bohemian Wind projects" / "Toolbox runs"
+
+
+def _versions() -> dict:
+    out = {"bohemian_wind": __version__, "python": platform.python_version()}
+    for name in ("numpy", "pandas", "scipy", "py_wake", "floris", "foxes", "sklearn"):
+        mod = sys.modules.get(name)
+        if mod is not None and getattr(mod, "__version__", None):
+            out[name] = str(mod.__version__)
+    return out
+
+
+def _jsonable(obj):
+    import numpy as np  # noqa: PLC0415
+    if isinstance(obj, dict):
+        return {str(k): _jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v) for v in obj]
+    if isinstance(obj, (np.floating, float)):
+        return None if obj != obj or obj in (float("inf"), float("-inf")) else float(obj)
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    if isinstance(obj, np.ndarray):
+        return _jsonable(obj.tolist())
+    if isinstance(obj, Path):
+        return str(obj)
+    return obj
+
+
+def run(key: str, values: dict | None = None, out=None, log=print, example: bool = False) -> dict:
+    """Run a tool. Returns the record that is also written to <out>/run.json.
+
+    The tool's function gets (inputs, out_folder, log) and returns a dict that may hold: "headline" (one sentence),
+    "tiles" [{"k", "v", "s"}], "tables" [{"title", "head", "rows", "note"}], "notes", "cautions", "files"
+    [{"file", "what"}] (names inside the out folder), "images" [{"file", "alt"}], and "data" (the figures, for
+    programs and assistants)."""
+    tool = get(key)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = Path(out).expanduser() if out else runs_home() / f"{tool.key}_{stamp}"
+    out.mkdir(parents=True, exist_ok=True)
+    if example:
+        if not tool.example:
+            raise ToolError(f"'{tool.key}' has no built-in example.")
+        ex = tool.example(out / "example inputs") if callable(tool.example) else tool.example
+        values = {**ex, **(values or {})}
+    inputs = coerce(tool, values or {})
+    marks = {p.key: file_mark(inputs[p.key]) for p in tool.params if p.kind in ("file", "folder") and inputs.get(p.key)}
+    t0 = time.time()
+    result = tool.fn(inputs, out, log) or {}
+    from .. import models  # noqa: PLC0415
+    used = result.pop("models_used", None)
+    record = {"tool": tool.key, "title": tool.title, "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+              "seconds": round(time.time() - t0, 2), "folder": str(out.resolve()), "inputs": inputs, "input_files": marks,
+              "versions": _versions(), "models": {m: models.versions().get(m, "") for m in used} if used else {},
+              "label": tool.label, "notice": APP_NOTICE, "result": _jsonable(result)}
+    (out / "run.json").write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+    return record
+
+
+def text(record: dict) -> str:
+    """A run's result for a console or an assistant."""
+    r, out = record["result"], [f"{record['title']}  ({record['seconds']:g} s)"]
+    if r.get("headline"):
+        out.append(r["headline"])
+    for t in r.get("tiles") or []:
+        out.append(f"  {t['k']}: {t['v']}" + (f"  ({t['s']})" if t.get("s") else ""))
+    for tab in r.get("tables") or []:
+        out.append("")
+        out.append(tab.get("title") or "")
+        rows = [[str(c) for c in tab["head"]]] + [["" if c is None else str(c) for c in row] for row in tab["rows"][:60]]
+        widths = [max(len(row[i]) for row in rows if i < len(row)) for i in range(len(rows[0]))]
+        for row in rows:
+            out.append("  " + "  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip())
+        if len(tab["rows"]) > 60:
+            out.append(f"  ... {len(tab['rows']) - 60} more rows in the files")
+        if tab.get("note"):
+            out.append("  " + tab["note"])
+    for c in r.get("cautions") or []:
+        out.append(f"CHECK: {c}")
+    for n in r.get("notes") or []:
+        out.append(f"Note: {n}")
+    if r.get("files"):
+        out.append("")
+        out.append(f"Files in {record['folder']}:")
+        out += [f"  {f['file']}: {f['what']}" for f in r["files"]]
+    out.append("")
+    out.append(record["notice"])
+    return "\n".join(out)
+
+
+def main(argv=None) -> int:
+    argv = list(argv or [])
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    try:
+        if cmd == "list":
+            ws = None
+            for t in tools():
+                if t.workspace != ws:
+                    ws = t.workspace
+                    print(f"\n{ws}")
+                print(f"  {t.key:<18} {t.title}: {t.summary}")
+            print(f"\nbohemian-wind tool describe KEY shows a tool's inputs.\n{APP_NOTICE}")
+            return 0
+        if cmd == "describe":
+            t = get(rest[0] if rest else "")
+            print(f"{t.title} ({t.key}), {t.workspace}\n{t.summary}\nGives: {t.gives}\n\nInputs")
+            for p in t.params:
+                extra = ", ".join(x for x in ("needed" if p.required else "", f"default {p.default}" if p.default not in (None, "") else "",
+                                              p.unit, "one of " + "/".join(str(c) for c in p.choices) if p.choices else "") if x)
+                print(f"  --{p.key:<20} {p.label}" + (f" ({extra})" if extra else "") + (f"\n{'':25}{p.help}" if p.help else ""))
+            if t.example:
+                print(f"\nTry it with invented data: bohemian-wind tool run {t.key} --example")
+            return 0
+        if cmd == "run":
+            if not rest:
+                raise ToolError("Name the tool: bohemian-wind tool run KEY --input value ...")
+            key, vals, out, as_json, example, i = rest[0], {}, None, False, False, 1
+            while i < len(rest):
+                a = rest[i]
+                if a == "--json":
+                    as_json = True
+                elif a == "--example":
+                    example = True
+                elif a.startswith("--") and "=" in a:
+                    k, v = a[2:].split("=", 1)
+                    vals[k.replace("-", "_")] = v
+                elif a.startswith("--"):
+                    k = a[2:].replace("-", "_")
+                    nxt = rest[i + 1] if i + 1 < len(rest) and not re.match(r"^--[A-Za-z]", rest[i + 1]) else None
+                    if nxt is None:
+                        vals[k] = "true"
+                    else:
+                        vals[k] = nxt
+                        i += 1
+                else:
+                    raise ToolError(f"Did not understand {a!r}: inputs are given as --name value.")
+                i += 1
+            out = vals.pop("out", None)
+            rec = run(key, vals, out=out, log=(lambda m: print(m, file=sys.stderr, flush=True)) if as_json else
+                      (lambda m: print(m, flush=True)), example=example)
+            print(json.dumps(rec, indent=1, default=str) if as_json else "\n" + text(rec))
+            return 0
+        raise ToolError(f"Unknown command {cmd!r}: use list, describe or run.")
+    except (ToolError, RuntimeError, ValueError, OSError) as e:
+        print(f"ERROR: {e}", file=sys.stderr, flush=True)
+        return 2
