@@ -7,6 +7,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Road, cable and grid line lengths for a layout: as the crow flies, and routed over the ground round steep slopes.
+- Generation against a demand profile, hour by hour, with an export limit: what the site uses itself, exports, curtails and imports.
+- Where to put the mast: candidate positions compared by how well each would speak for the turbines, with a field checklist to print.
 - Every model now says how far it has been tested on four levels (Experimental, Calculation-verified, Measurement-validated, Recommended for a defined application), with the evidence beside the label. A calculation check is no longer presented as more than that.
 - Site check from a boundary (KML, KMZ or GeoJSON): the land left after buildings, main roads, power lines, protected areas and steep ground, a capacity with its assumptions, the nearest substation and a wind indication, from public maps.
 - Every topic is now said in one of five states (confirmed present, confirmed absent, none mapped, conflicting, unknown) with its source and a confidence, and a one-page decision record can be written for a site check or a project.
