@@ -124,3 +124,29 @@ def test_the_demo_shows_none_mapped_apart_from_confirmed_absent(tmp_path):
         p.update("evidence", {"dragons": "absent"})
     out = toolbox.run("decision_record", {"project": str(p.folder), "confirmed": "grid: present", "confirmed_by": "C"}, out=tmp_path / "rec")
     assert out["result"]["data"]["counts"][ev.CONFLICTING] == 1 and (tmp_path / "rec" / "decision_record.html").is_file()
+
+
+def test_a_reported_figure_traces_to_its_input_and_run(tmp_path):
+    pytest.importorskip("py_wake")
+    from bohemian_wind import provenance, review
+    p = demo.create(tmp_path / "Demo Ridge", today=date(2026, 11, 18))
+    assert [s["state"] for s in review.stages(p)][1:3] == ["not started", "not started"]
+    for step in ("data", "longterm", "map", "layout"):
+        p.run(step, log=lambda m: None)
+    rep = review.report(p)
+    net = next(f for f in rep["figures"] if f["label"] == "Net energy, P50")
+    lay, prov = p.result("layout"), provenance.record(p)["steps"]["layout"]
+    assert net["value"] == lay["p50_gwh"] and net["step"] == "layout" and net["ran_at"] == lay["at"] and not net["stale"]
+    assert net["inputs_mark"] == review._mark(prov["inputs_mark"]) and len(net["inputs_mark"]) == 12
+    assert any("boundary.geojson" in f and prov["input_files"]["boundary_file"]["mark"] in f for f in net["input_files"])
+    html = (p.folder / rep["file"]).read_text(encoding="utf-8")
+    assert net["inputs_mark"] in html and f"{lay['p50_gwh']:.1f} GWh a year" in html and "accredited" in html and "no overall score" in html.lower()
+    states = {s["key"]: s["state"] for s in rep["stages"]}
+    assert states["measure"] in ("complete", "complete with open points") and states["design"] == "complete with open points"       # step 5 not run
+    # change an input: the figure is shown as out of date, with the reason, and its mark no longer matches the settings
+    p.update("layout", {"n_turbines": 8})
+    rep2 = review.report(p)
+    net2 = next(f for f in rep2["figures"] if f["label"] == "Net energy, P50")
+    assert net2["stale"] and "<s>" in (p.folder / rep2["file"]).read_text(encoding="utf-8")
+    out = toolbox.run("project_report", {"project": str(p.folder)}, out=tmp_path / "rep")
+    assert (tmp_path / "rep" / "consolidated_report.html").is_file() and any(r[5] for r in out["result"]["tables"][0]["rows"])

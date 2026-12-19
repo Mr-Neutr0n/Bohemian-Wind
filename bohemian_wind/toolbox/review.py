@@ -75,3 +75,32 @@ register(Tool(
      Param("decided_date", "Date of the decision", "text", advanced=True), Param("next_review", "Next review", "text", advanced=True)],
     run_record, gives="An evidence line for every topic and a one-page decision record, kept in the project.", label="Experimental",
     example=_example))
+
+
+def run_report(a: dict, out: Path, log) -> dict:
+    from .. import review  # noqa: PLC0415
+    from ..project import ProjectError  # noqa: PLC0415
+    p = open_project(a["project"])
+    try:
+        rep = review.report(p)
+    except ProjectError as e:
+        raise ToolError(str(e)) from e
+    (out / "consolidated_report.html").write_text((p.folder / rep["file"]).read_text(encoding="utf-8"), encoding="utf-8")
+    st, figs = rep["stages"], rep["figures"]
+    n_open = sum(len(s["open"]) for s in st)
+    return {
+        "headline": "; ".join(f"{s['title'].split(':')[0]}: {s['state']}" for s in st) + f". {n_open} open point{'s' if n_open != 1 else ''}.",
+        "tiles": [{"k": s["title"], "v": s["state"], "s": f"{len(s['open'])} open"} for s in st],
+        "tables": [{"title": "Every figure and where it comes from", "head": ["Figure", "Value", "Step", "Run", "Inputs mark", "Out of date"],
+                    "rows": [[f["label"], f["text"], f["step"], f["ran_at"] or "", f["inputs_mark"], f["stale"]] for f in figs]}],
+        "cautions": [f"{s['title'].split(':')[0]}: {o}" for s in st for o in s["open"]][:15],
+        "notes": [f"The report is also kept in the project: {rep['file']}.", "A stage has a state and its open points, never a score."],
+        "files": [{"file": "consolidated_report.html", "what": "Stage reviews, every figure with its trace, and what is known about the site"}],
+        "data": {"stages": [{k: s[k] for k in ("key", "state", "open")} for s in st], "figures": figs}, "models_used": [],
+    }
+
+
+register(Tool(
+    "project_report", "Stage reviews and consolidated report", "Decide",
+    "One report for a project: each stage with its state and open points, and every figure with the step, the run and the inputs it comes from.",
+    [PROJECT], run_report, gives="A one-file report, and the stage states with what is still open.", label="Experimental", example=_example))
