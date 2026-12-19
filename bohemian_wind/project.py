@@ -367,6 +367,21 @@ class Project:
     def update(self, section: str, values: dict) -> None:
         if section == "name":
             self.s["name"] = str(values.get("name") or self.s["name"]).strip()
+        elif section == "evidence":                # what a person has checked: {topic: {"state", "by", "date", "note"}} (decide.py)
+            from . import decide  # noqa: PLC0415
+            kept = dict(self.s.get("evidence") or {})
+            for k, v in (values or {}).items():
+                if k not in decide.TOPIC_KEYS:
+                    raise ProjectError(f"There is no evidence topic {k!r}; the topics are: {', '.join(decide.TOPIC_KEYS)}.")
+                if not v or not (v.get("state") if isinstance(v, dict) else v):
+                    kept.pop(k, None)              # an empty entry takes the confirmation back
+                    continue
+                v = {"state": v} if isinstance(v, str) else dict(v)
+                if str(v.get("state")).lower() not in ("absent", "present"):
+                    raise ProjectError(f"A confirmation says 'absent' or 'present', not {v.get('state')!r}.")
+                kept[k] = {"state": str(v["state"]).lower(), "by": str(v.get("by") or ""), "date": str(v.get("date") or ""),
+                           "note": str(v.get("note") or "")}
+            self.s["evidence"] = kept
         elif section in ("site", "data", "longterm", "map", "layout", "environment"):
             values = dict(values)
             if section == "layout" and "losses" in values:         # checked when entered, not when the layout runs

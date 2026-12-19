@@ -308,6 +308,9 @@ def create(folder, today: date | None = None, months: int = 14, log=lambda m: No
         "Faults planted in the mast records for the checks to find:\n" + "".join(f"  - {p}\n" for p in PLANTED), encoding="utf-8")
     s = project.s
     s["demo"] = True
+    # one thing a person "checked", so the demo shows a confirmed absence beside what is merely not mapped
+    s["evidence"] = {"aviation": {"state": "absent", "by": "Demo user", "date": f"{today:%Y-%m-%d}",
+                                  "note": "invented for the demo: no airfield within 30 km"}}
     s["data"]["folder"] = "data"
     s["longterm"].update(source="file", monthly_file="longterm/demo_reference_monthly.json",
                          daily_file="longterm/demo_reference_daily.json")

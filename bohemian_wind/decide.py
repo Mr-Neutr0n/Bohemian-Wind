@@ -1,0 +1,149 @@
+"""What a project knows, in evidence lines (evidence.py), and its one-page decision record.
+
+The lines come from what the project holds: its wind (measured or not), the files given for homes, exclusion zones and
+the boundary, the buildings fetched from open data, and what a person has confirmed (kept in the project under
+"evidence": {topic key: {"state": "absent" or "present", "by", "date", "note"}}). Topics nobody has looked at stay
+"unknown": the record says so instead of leaving them out.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from . import evidence as ev
+
+PERSON_TOPICS = (("protected", "Protected areas"), ("heritage", "Graves, shrines and heritage sites"),
+                 ("aviation", "Airfields, radar and flight paths"), ("telecom", "Telecom masts and radio links"),
+                 ("land_rights", "Land rights and who holds them"), ("grid", "Grid connection point and capacity"))
+# the words by which a zone of the exclusions file is taken to answer a topic; a topic without words is a person's to answer
+WORDS = {"protected": re.compile(r"protected|reserve|national park|conservancy|sanctuary|ramsar|wetland", re.I),
+         "heritage": re.compile(r"grave|burial|shrine|heritage|cemetery|sacred|monument", re.I),
+         "aviation": re.compile(r"airfield|airstrip|airport|aerodrome|runway|radar|flight", re.I),
+         "telecom": re.compile(r"telecom|radio|microwave|antenna|cell tower|mobile mast", re.I)}
+FILE_TOPICS = (("homes", "Homes and other buildings"), ("exclusions", "Exclusion zones, roads and lines"), ("boundary", "Site boundary"))
+TOPIC_KEYS = tuple(k for k, _ in FILE_TOPICS + PERSON_TOPICS)
+
+
+def _features(project, key: str):
+    """(features or None when no file is given, file name)."""
+    from .environment import constraints  # noqa: PLC0415
+    f = project.resolve(project.s["layout"].get(key))
+    if not f or not f.is_file():
+        return None, ""
+    try:
+        return constraints.read_features(f), f.name
+    except constraints.ConstraintError:
+        return None, f.name
+
+
+def lines(project) -> list:
+    said = project.s.get("evidence") or {}
+    L = project.s["layout"]
+    out = []
+    # the wind
+    if project.result("data"):
+        clim = project.climate()
+        if project.measured(clim):
+            lt = project.result("longterm") or {}
+            months = int(clim.get("calendar_months") or 0)
+            corrected = bool(lt.get("long_term")) and lt.get("applied") is not False and not project.stale_reason("longterm")
+            conf = ev.HIGH if months >= 12 and corrected else ev.MODERATE if months >= 12 else ev.LOW
+            out.append(ev.line("Wind", ev.PRESENT, f"met mast, {clim.get('recovery_pct') or 0:.0f} % valid records", f"the mast's position, at {clim['height_m']:g} m",
+                               conf, f"Measured over {months} of the 12 calendar months; "
+                               + ("corrected to the long term." if corrected else "no long-term correction applied."), None, "wind"))
+        else:
+            out.append(ev.line("Wind", ev.UNKNOWN, clim["source"]["name"], "a model value at the reference point", ev.LOW,
+                               "Not measured: modelled by the source, which may stand 15 % or more from a mast.", None, "wind"))
+    else:
+        out.append(ev.line("Wind", ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "Step 1 has not been run.", None, "wind"))
+    # what the project's files show
+    homes, hname = _features(project, "receptors_file")
+    fetched = project.result("buildings") or {}
+    n_fetched = (fetched.get("n_osm") or 0) + (fetched.get("n_added_from_microsoft") or 0) if L.get("buildings_file") else 0
+    if L.get("baseline_file"):
+        src = f"site baseline {project.resolve(L['baseline_file']).name}"
+        for key, topic in FILE_TOPICS:
+            out.append(ev.with_person(ev.line(topic, ev.PRESENT, src, "the baseline's area", ev.MODERATE,
+                                              "From the site baseline file; see its revision and date.", None, key), said.get(key)))
+    else:
+        if homes is not None or n_fetched:
+            n = (len([f for f in homes if f.kind == "point"]) if homes is not None else 0) + int(n_fetched or 0)
+            src = "; ".join(x for x in ((f"the project's file {hname}" if homes is not None else ""),
+                                        ("buildings fetched from open data" if n_fetched else "")) if x)
+            item = ev.mapped(FILE_TOPICS[0][1], n, src, True, False, "homes", "the area the sources cover")
+        else:
+            item = ev.mapped(FILE_TOPICS[0][1], None, "", False, key="homes")
+        out.append(ev.with_person(item, said.get("homes")))
+        ex, ename = _features(project, "exclusions_file")
+        out.append(ev.with_person(ev.mapped(FILE_TOPICS[1][1], None if ex is None else len(ex), f"the project's file {ename}" if ename else "",
+                                            ex is not None, False, "exclusions", "the area the file covers"), said.get("exclusions")))
+        b, bname = _features(project, "boundary_file")
+        nb = None if b is None else len([f for f in b if f.kind == "polygon"])
+        out.append(ev.with_person(ev.mapped(FILE_TOPICS[2][1], nb, f"the project's file {bname}" if bname else "", b is not None, False,
+                                            "boundary", "the site"), said.get("boundary")))
+    # what only a person or a register can say
+    ex, ename = _features(project, "exclusions_file")
+    for key, topic in PERSON_TOPICS:
+        if key in WORDS and ex is not None:
+            w = WORDS[key]
+            n = len([f for f in ex if w.search(f.name or "") or w.search(" ".join(str(v) for v in f.props.values()))])
+            item = ev.mapped(topic, n, f"the project's file {ename}", True, False, key, "the area the file covers")
+            if n == 0:
+                item["note"] = "The exclusions file names none. That is what the file holds, not a check on the ground or in a register."
+            else:
+                item["note"] = "Named in the exclusions file."
+        else:
+            item = ev.line(topic, ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "Nobody has recorded a check.", None, key)
+        out.append(ev.with_person(item, said.get(key)))
+    return out
+
+
+def facts(project) -> tuple:
+    """([(figure, value, from)], [(what, file)]) from the results that are up to date."""
+    f, trace = [], []
+
+    def good(step):
+        return project.result(step) if project.result(step) and not project.stale_reason(step) else None
+    d, lt, lay, env = good("data"), good("longterm"), good("layout"), good("environment")
+    if d:
+        clim = project.climate()
+        sc = project.speed_scale(clim) if (lt or not project.measured(clim) or not project.result("longterm")) else None
+        if sc:
+            f.append((f"Mean wind speed at {clim['height_m']:g} m", f"{sc['mean_ws']:.2f} m/s", sc["short"]))
+        trace.append(("Wind climate", d.get("climate") or ""))
+    if lay:
+        t = lay["turbine"]
+        f.append(("Layout", f"{lay['n_placed']} x {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW", f"generic turbine, hub {t['hub_m']:g} m; step 4"))
+        if lay.get("uncertainty"):
+            u = lay["uncertainty"]
+            f.append(("Net energy, P50", f"{lay['p50_gwh']:.0f} GWh a year", f"wake loss {lay['wake_loss_pct']:.1f} %, other losses {lay['other_loss_pct']:.1f} %"))
+            f.append(("P90, 10-year average", f"{u['p90_10_year']:.0f} GWh a year", f"uncertainty {u['sigma_pct']['10_year']:.1f} % of energy: the developer's working terms"))
+        else:
+            g = lay["range"]
+            f.append(("Net energy, indication", f"about {lay['p50_gwh']:.0f} GWh a year, range {g['low_gwh']:.0f} to {g['high_gwh']:.0f}",
+                      "no wind measured: " + g["basis"]))
+        trace.append(("Layout and energy", "layout/layout.json, layout/turbines.csv"))
+    if env:
+        nz, fl = env["noise"], env["flicker"]
+        f.append(("Homes over the noise level", f"{nz['over_limit']:,} of {nz['n_receptors']:,}", "ISO 9613-2 screening; step 5"))
+        f.append(("Homes over a shadow flicker limit", f"{fl['over_limit']:,} of {fl['n_receptors']:,}", "worst case, astronomical; step 5"))
+        trace.append(("Noise and shadow flicker", "environment/"))
+    return f, trace
+
+
+def record(project, question: str = "", decision: dict | None = None, made: datetime | None = None) -> dict:
+    """Write decision/decision_record.html in the project; returns {"file", "lines", "facts", "open"}."""
+    from .project import APP_NOTICE  # noqa: PLC0415
+    ls = lines(project)
+    fs, trace = facts(project)
+    opens = [f"{x['topic']}: {x['state']}. {x['note']}" for x in ev.weakest(ls)]
+    for step in ("data", "longterm", "map", "layout", "environment"):
+        why = project.stale_reason(step)
+        if why:
+            opens.append(f"Step '{step}' is out of date and its figures are left out: {why}")
+    question = question or "Does this site go to the next stage, and what has to be settled first?"
+    html = ev.record_html(project.s["name"] or "Project", question, fs, ls, opens, APP_NOTICE, decision, made,
+                          trace + [("Settings and step results", "project.json")])
+    path = project.path("decision", "decision_record.html")
+    path.write_text(html, encoding="utf-8")
+    return {"file": project.rel(path), "lines": ls, "facts": fs, "open": opens, "counts": ev.counts(ls)}

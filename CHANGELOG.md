@@ -7,6 +7,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Site check from a boundary (KML, KMZ or GeoJSON): the land left after buildings, main roads, power lines, protected areas and steep ground, a capacity with its assumptions, the nearest substation and a wind indication, from public maps.
+- Every topic is now said in one of five states (confirmed present, confirmed absent, none mapped, conflicting, unknown) with its source and a confidence, and a one-page decision record can be written for a site check or a project.
 - A site without a mast can be screened: step 1 takes the wind from the Global Wind Atlas or from a table of sectors, and the wind map, layout, noise and shadow flicker run from it. The energy is then a range, with no P90, because nobody measured the wind.
 - "Wind at a place without a mast" in the toolbox gives the mean, rose, Weibull shape and shear at a point on its own.
 - Compare two wind maps of the same site (for example the terrain model against the CFD run) and see where they agree, where they part and by how much at each turbine.
