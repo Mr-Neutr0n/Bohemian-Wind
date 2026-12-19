@@ -388,7 +388,7 @@ try {
   if ($loc -and (Test-Path (Join-Path $loc 'python\python.exe'))) {
     $py = Join-Path $loc 'python\python.exe'
     $res.stage = 'version'
-    $res.version = "$(& $py -c 'import bohemian_wind; print(bohemian_wind.__version__)' 2>&1)"
+    $res.version = "$(& $py -c 'import bohemian_wind; print(bohemian_wind.__version__)' 2>$null)".Trim()
     $res.stage = 'demo'
     $t0 = Get-Date
     & $py -m bohemian_wind demo "$w\demo" *> "$w\demo.log"
@@ -418,7 +418,7 @@ $w = 'C:\bw-standard-user'
 $pw = $env:BW_CHECK_PW
 $sec = ConvertTo-SecureString $pw -AsPlainText -Force
 if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) { Remove-LocalUser -Name $user }
-New-LocalUser -Name $user -Password $sec -PasswordNeverExpires -AccountNeverExpires -Description 'Bohemian Wind setup check; removed after the check' | Out-Null
+New-LocalUser -Name $user -Password $sec -PasswordNeverExpires -AccountNeverExpires -Description 'Bohemian Wind setup check (temporary)' | Out-Null
 Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user -ErrorAction SilentlyContinue
 icacls $w /grant "${user}:(OI)(CI)M" /T /Q | Out-Null
 $cmd = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File $w\inner.ps1"
