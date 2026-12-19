@@ -21,6 +21,7 @@ Open-source software for the wind developer's workflow, built for projects in Ea
   <a href="https://github.com/MugambiD/bohemian-wind/releases/tag/v0.3.10-dev"><img alt="Download for Windows (0.3.10-dev)" src="https://img.shields.io/badge/Download_for_Windows-0.3.10--dev-008781?style=for-the-badge&logo=windows&logoColor=white" height="44"></a>
 </p>
 <p align="center">Free. No account. Runs on your own computer; your measurements never leave it.<br>
+<b><a href="docs/try-it-on-a-real-mast.md">Check it yourself on a real mast</a></b>: two public files from Mpika, Zambia, and 6.11 m/s at 80 m against 6.1 m/s in the campaign's own report.<br>
 <a href="docs/media/bohemian-wind-demo.mp4">Watch the 2-minute demo</a> |
 <a href="docs/worked-example.md">Worked example</a> |
 <a href="#try-it-without-any-data">Try it without any data</a> |
@@ -31,6 +32,8 @@ Open-source software for the wind developer's workflow, built for projects in Ea
 
 > [!IMPORTANT]
 > **[COMPLIANCE]** Developer estimates prepared by Bohemian Renewables with open-source tools. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions. The same notice stays on screen in the application and is printed on every report.
+
+**Who is behind it.** Bohemian Wind is developed and supported by Danson Mugambi, founder of Bohemian Renewables (Africa), a project development consultancy in Kenya. The Microsoft Store lists him as the publisher; the copyright is Bohemian Renewables'. Questions and faults go to [Issues](https://github.com/MugambiD/bohemian-wind/issues) or [Discussions](https://github.com/MugambiD/bohemian-wind/discussions), and they are answered.
 
 ## See it in two minutes
 
@@ -70,7 +73,7 @@ It is not for the energy yield assessment a lender relies on. That comes later, 
 
 **Windows 10 or 11 (64-bit), the setup program.** Download `BohemianWind-<version>-Setup.exe` from [Releases](https://github.com/MugambiD/bohemian-wind/releases) and run it.
 
-- It installs for you alone, without administrator rights, with its own Python, every package and OpenFOAM inside: nothing else to install, and no internet needed.
+- It installs for you alone, without administrator rights, with its own Python, every package and OpenFOAM inside: nothing else to install, and no internet needed. The build server checks this with a Windows user that has no administrator rights: on the 0.3.10-dev setup program the installation took under a minute and left nothing behind when removed.
 - Start **Bohemian Wind** from the Start menu. It opens in a window of its own and stops when you close that window.
 - Every setup program is built by this repository's build server, and offered only after the server has run every test with what is inside it, installed it, used it and removed it again. Builds of every change to `main` are also kept under *Actions*, *windows installer* (GitHub asks you to sign in to download them).
 - It is not signed, so Windows asks once whether to run it (*More info*, then *Run anyway*); the Microsoft Store version does not ask. To check the download, compare `(Get-FileHash .\BohemianWind-<version>-Setup.exe).Hash` in PowerShell with the `.sha256` file published beside it.
@@ -84,7 +87,23 @@ It is not for the energy yield assessment a lender relies on. That comes later, 
 
 ### Try it without any data
 
-On the first screen choose **Open the demo project**, then **Run all six steps**. The demo is an invented site: mast records with five planted faults, a ridge drawn from a formula, homes and exclusion zones. It runs in about ten seconds and needs no internet.
+On the first screen choose **Try the demo project**, then **Run all six steps**. The demo is an invented site: mast records with five planted faults, a ridge drawn from a formula, homes and exclusion zones. It needs no internet. The six steps take from about half a minute to a few minutes, depending on the computer: 31 and 42 seconds on GitHub's Windows build machines, run from the installed program by an ordinary user, and under four minutes on a busy PC in an outside test. The overview marks each step as it finishes.
+
+### Try it on a real mast
+
+[Mpika, Zambia, from public data](docs/try-it-on-a-real-mast.md): download two files of the World Bank's measurement campaign, run steps 1 and 2, and set the result against the campaign's published report. You should get 109,755 valid records at 80 m, a mean of monthly means of 6.11 m/s (the report: 6.1 m/s) and a long-term mean of 6.21 m/s. About twenty minutes, most of it the download.
+
+### With your own mast data
+
+One mast per folder, as the files came, zipped or not. Most formats need nothing first; two do:
+
+| What the logger gives | What to do first |
+|---|---|
+| Campbell Scientific TOA5 (`.dat`), NRG text exports (`.txt`), a SecondWind Nomad2 or WindPRO export, an ESMAP CSV with its header sheet | Nothing: choose the folder. |
+| NRG SymphoniePRO raw files (`.rld`) | Install NRG's free SymPRO Desktop (Windows) and close its window; Bohemian Wind converts the files with it. Or export them to `.txt` there. |
+| NRG Symphonie raw files (`.rwd`) | Export them to text with NRG's free Symphonie Data Retriever (Windows), then choose the folder with the `.txt` files. |
+
+The same table is on the screen of step 1, where the folder is chosen.
 
 ## What it does
 
@@ -142,6 +161,7 @@ Honest status of this version (0.3.10-dev). "Working" means it runs end to end a
 | Document | Contents |
 |---|---|
 | [Worked example](docs/worked-example.md) | One invented site through all six steps: what each step found and how to read it. A first read for students. |
+| [Try it on a real mast](docs/try-it-on-a-real-mast.md) | Mpika, Zambia, from two public files: steps 1 and 2 against the campaign's published report, with the figures you should get |
 | [Site baseline guide](docs/site-baseline.md) | How to map everything that limits a wind farm: desk study, field check, the categories and buffers, and the one-file format Bohemian Wind checks |
 | [How each step works](docs/workflow.md) | Methods, defaults, uncertainty rules and the limits of every step |
 | [Daily intake](docs/daily-intake.md) | The folder watch and the scheduled morning check |

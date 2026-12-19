@@ -60,6 +60,14 @@ for every change to `main`:
    steps from the installed copy; the installed start, as the Start-menu entry runs it; a second start; a stop on
    request; an end by itself after its last window is closed; then the removal, which must leave no file, no
    Start-menu entry and no entry under *Apps*.
+5. **The same by an ordinary user** (`check.py standard-user`): a Windows user made for the check, in the group
+   *Users* only and with no administrator rights, installs where Setup proposes
+   (`AppData\Local\Programs\Bohemian Wind`), asks the installed copy for its version, runs the demo through all six
+   steps and removes the program; the user is removed again. New in December 2026: this step reports and does not yet
+   stop a build. The workflow *standard-user install* runs the same on a released setup program. On the 0.3.10-dev
+   setup program (19 December 2026, GitHub's Windows Server 2022 and 2025 machines) the installation took 48 and 35
+   seconds and the demo 42 and 31 seconds, with nothing left behind. These are servers, not Windows 10 or 11 PCs:
+   a check on a real PC is still worth making ([release checks](release-checks.md)).
 
 Only then is the setup program kept, as the artifact *BohemianWind-Setup* of the run, with its SHA-256.
 
