@@ -301,6 +301,7 @@
   // ---------- overview ----------
   function sumLine(key, r) {
     if (!r) return STEP[key].short;
+    if (key === 'data' && r.measured === false) return `${num(r.mean_ws, 2)} m/s at ${num(r.height_m, 0)} m, not measured (${(r.source || {}).name || 'no mast'})`;
     if (key === 'data') return `${num(r.mean_ws, 2)} m/s at ${num(r.top_height_m, 0)} m (all records), ${num(r.recovery_pct, 1)} % valid, ${day(r.period[0])} to ${day(r.period[1])}`;
     if (key === 'longterm') return `Factor ${num(r.factor, 3)}: long-term mean ${num(r.long_term, 2)} m/s at ${num(r.height_m, 0)} m`;
     if (key === 'map') return `${num(r.min_ws, 1)} to ${num(r.max_ws, 1)} m/s at ${num(r.height_m, 0)} m over ${num(r.area_km2, 0)} km²`;
@@ -357,7 +358,22 @@
   // ---------- inputs per step ----------
   const INPUTS = {
     data() {
-      return card('What to check', fText('data', 'folder', 'Folder with the logger files', { pick: 'folder', help: 'One mast per folder. NRG SymphoniePRO (.rld or .txt), NRG Symphonie text exports (.txt from Symphonie Data Retriever), Campbell TOA5 (.dat), a Nomad2 export, a WindPRO time series export or an ESMAP wind measurement CSV with its header sheet. ZIP, RAR, 7z and tar archives of these files are opened as they are: nothing needs unpacking first.' })
+      const src = S.project.data.source || 'mast';
+      const pick = fSelect('data', 'source', 'Where the wind comes from', [['mast', 'A met mast (logger files)'], ['atlas', 'No mast yet: the Global Wind Atlas'], ['table', 'No mast yet: a table of sectors']], { rerender: true });
+      if (src !== 'mast') {
+        const d = S.project.data;
+        return card('Where the wind comes from', pick
+          + `<p class="note">A site without a mast can be screened: the wind map, the layout and the noise and shadow flicker checks all run. Nobody measured this wind, so the energy is given as a range and no P90, the long-term step is skipped, and the Word reports and the permit pack are not written.</p>`
+          + `<div class="row2">${fNum('site', 'lat', 'Latitude of the reference point')}${fNum('site', 'lon', 'Longitude of the reference point')}</div>`
+          + (src === 'atlas'
+            ? fText('data', 'atlas_dir', 'Folder with the Global Wind Atlas files', { pick: 'folder', help: 'GeoTIFF wind speed layers for the area from globalwindatlas.info, at one or more heights; the Weibull shape (combined-Weibull-k) layer too if you have it.' })
+              + `<div class="row2">${fNum('data', 'atlas_height_m', 'Height of the wind, m', { min: 10, max: 300, placeholder: '100' })}${fSelect('data', 'rose', 'Wind rose', [['power', 'Download (NASA POWER, daily)'], ['file', 'Use a NASA POWER daily file'], ['none', 'None: every direction the same']], { rerender: true })}</div>`
+              + (d.rose === 'file' ? fText('data', 'rose_file', 'NASA POWER daily file (WS50M and WD50M)', { pick: 'file' }) : '')
+            : fText('data', 'table_file', 'Wind table (CSV)', { pick: 'file', help: 'One row per direction sector: centre_deg, frequency, and A and k (or mean_ws). A line "height_m,100" gives the height. 8, 12, 16 or 36 sectors from north.' }))
+          + fText('name', 'name', 'Name of the site')
+          + `<details class="more"><summary>Elevation and shear</summary>${fNum('site', 'elevation_m', 'Ground elevation, m', { placeholder: 'from the terrain' })}${fNum('data', 'shear_alpha', 'Shear exponent to use', { min: -0.2, max: 0.8, placeholder: 'from the source' })}</details>`);
+      }
+      return card('What to check', pick + fText('data', 'folder', 'Folder with the logger files', { pick: 'folder', help: 'One mast per folder. NRG SymphoniePRO (.rld or .txt), NRG Symphonie text exports (.txt from Symphonie Data Retriever), Campbell TOA5 (.dat), a Nomad2 export, a WindPRO time series export or an ESMAP wind measurement CSV with its header sheet. ZIP, RAR, 7z and tar archives of these files are opened as they are: nothing needs unpacking first.' })
         + `<details class="more"><summary>Which files need converting first</summary>${table(['What the logger gives', 'What to do'], [
             ['Campbell Scientific TOA5 (.dat); NRG text exports (.txt); a Nomad2 or WindPRO export; an ESMAP CSV with its header sheet', 'Nothing: choose the folder.'],
             ['NRG SymphoniePRO raw files (.rld)', 'Install NRG\'s free SymPRO Desktop on this Windows computer and close its window: the files are converted for you. Or export them to .txt in SymPRO Desktop and choose that folder.'],
@@ -549,7 +565,7 @@
       detail = `Last run ${esc(when(st.result.at))}.`;
     } else {
       kind = 'new'; icon = ICON.ring; head = 'Not run yet';
-      detail = before || (key === 'data' && !S.project.data.folder ? 'Choose the folder with the logger files in the settings below, then check the mast data.' : 'Check the settings, then run the step.');
+      detail = before || (key === 'data' && !S.project.data.folder && (S.project.data.source || 'mast') === 'mast' ? 'Choose the folder with the logger files in the settings below, then check the mast data.' : 'Check the settings, then run the step.');
     }
     const button = `<button class="btn${kind === 'done' ? '' : ' primary'}" type="button" data-run="${key}"${first.length ? ` data-first="${first.join(',')}"` : ''}${blocked || running ? ' disabled' : ''}>${m.verb}</button>`;
     return { kind, text: `${icon}<p><b>${head}</b><span>${detail}</span></p>`, button };
@@ -619,6 +635,20 @@
   // ---------- results per step ----------
   const RESULTS = {
     data(r) {
+      if (r.measured === false) {
+        const src = r.source || {};
+        return `<div class="tiles">
+          ${tile('Mean wind speed', `${num(r.mean_ws, 2)} <small>m/s</small>`, `at ${num(r.height_m, 0)} m; not measured`, true)}
+          ${tile('Allowance on the wind', `± ${num(src.speed_uncertainty_pct, 0)} <small>%</small>`, 'how far such a source can stand from a mast')}
+          ${tile('Weibull shape', num(r.weibull_k, 2), esc(src.weibull_k || ''))}
+          ${tile('Shear exponent', r.shear && ok(r.shear.alpha) ? num(r.shear.alpha, 3) : '–', esc((r.shear || {}).basis || ''))}
+        </div>
+        ${card(`${ICON.warn}No wind was measured at this site`, `<p class="note">The wind comes from ${esc(src.name || 'another source')}. It is an indication for choosing where to measure. The later steps give the energy as a range, with no P90.</p>` + list(src.cautions || []), 'warnbox')}
+        <div class="maps2">
+          ${card(`Where the wind comes from <small>${num(r.height_m, 0)} m</small>`, /^none/.test(src.rose || '') ? '<p class="note">No wind rose: every direction is given the same wind.</p>' : roseChart(r.rose) + `<p class="hint">${esc(src.rose || '')}</p>`)}
+          ${card('Source', `<p class="note">${esc(src.credit || '')}</p>`)}
+        </div>`;
+      }
       const findings = r.findings.filter(f => f !== S.app.disclaimer);
       const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike'];
       const used = flagCols.filter(c => (r.flags || []).some(f => f[c] > 0));
@@ -683,15 +713,16 @@
       const checks = Object.entries(r.wake_checks).map(([k, v]) => [wrap((S.app.wake_models.find(w => w.key === k) || { name: k }).name), num(v.wake_loss_pct, 1), num(v.p50_gwh, 0)]);
       const short = r.n_placed < r.n_requested;
       return `<div class="tiles">
-          ${tile('Net energy, P50', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, `${r.n_placed} × ${esc(t.name.replace('Generic ', ''))}, ${num(r.capacity_mw, 1)} MW`, true)}
+          ${tile(u ? 'Net energy, P50' : 'Net energy, indication', `${num(r.p50_gwh, 0)} <small>GWh a year</small>`, `${r.n_placed} × ${esc(t.name.replace('Generic ', ''))}, ${num(r.capacity_mw, 1)} MW`, true)}
           ${tile('Capacity factor', `${num(100 * r.capacity_factor, 1)} <small>%</small>`, `${num(r.full_load_hours, 0)} full-load hours`)}
           ${tile('Wake loss', `${num(r.wake_loss_pct, 1)} <small>%</small>`, esc(r.wake_model === 'niayifar' ? 'Gaussian wake model' : r.wake_model === 'jensen075' ? 'Jensen wake model' : 'TurbOPark wake model'))}
           ${tile('Other losses', `${num(r.other_loss_pct, 1)} <small>%</small>`, 'availability, electrical, performance')}
-          ${tile('P90, 10-year average', `${num(u.p90_10_year, 0)} <small>GWh</small>`, `P75 ${num(u.p75_10_year, 0)} GWh`)}
-          ${tile('P90, any one year', `${num(u.p90_1_year, 0)} <small>GWh</small>`, `uncertainty ${num(u.sigma_pct['1_year'], 1)} % of energy`)}
+          ${u ? tile('P90, 10-year average', `${num(u.p90_10_year, 0)} <small>GWh</small>`, `P75 ${num(u.p75_10_year, 0)} GWh`)
+            + tile('P90, any one year', `${num(u.p90_1_year, 0)} <small>GWh</small>`, `uncertainty ${num(u.sigma_pct['1_year'], 1)} % of energy`)
+            : tile('Range', `${num(r.range.low_gwh, 0)} to ${num(r.range.high_gwh, 0)} <small>GWh</small>`, `wind ${num(r.range.speed_pct, 0)} % lower and higher; no P90: nobody measured this wind`)}
           ${tile('Gross energy', `${num(r.gross_gwh, 0)} <small>GWh a year</small>`, 'before wakes and losses')}
           ${r.cost && r.cost.cost_of_energy_per_mwh ? tile('Cost of energy, first figure', `${num(r.cost.cost_of_energy_per_mwh, 1)} <small>${esc(r.cost.currency)} per MWh</small>`, `${num(r.cost.link_m / 1000, 1)} km of cables and roads; not a financial model`) : ''}
-          ${tile('Wind at the turbines', `${num(r.mean_free_ws, 2)} <small>m/s</small>`, `mean at ${num(t.hub_m, 0)} m; mast ${num(r.mast_mean_ws, 2)} m/s`)}
+          ${tile('Wind at the turbines', `${num(r.mean_free_ws, 2)} <small>m/s</small>`, `mean at ${num(t.hub_m, 0)} m; ${u ? 'mast' : 'reference point'} ${num(r.mast_mean_ws, 2)} m/s`)}
         </div>
         ${(r.warnings || []).length ? card(`${ICON.warn}Check before relying on this`, list(r.warnings), 'warnbox') : ''}
         ${short ? card(`${ICON.warn}Fewer turbines than asked for`, `<p class="note">${r.n_placed} of ${r.n_requested} fit in the buildable area with this spacing. Loosen a buffer, widen the search, or ask for fewer.</p>`, 'warnbox') : ''}
@@ -703,7 +734,7 @@
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.csv)}">Download the coordinates</a><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print map</a>${outputLinks(r)}</div>`)}
         ${hourlyCard(r.hourly, st)}
         <div class="maps2">
-          ${card('How sure is it', table(['Source of uncertainty', 'On energy, %'], Object.entries(u.terms_energy_pct).map(([k, v]) => [`<span style="white-space:normal">${esc(k)}</span>`, num(v, 1)]).concat([['Year-to-year wind, one year', num(u.iav_speed_pct * u.energy_per_speed, 1)]]), [1])
+          ${!u ? card('How sure is it', `<p class="note">Not sure at all: nobody measured this wind. The range comes from ${esc(r.range.basis)}. A mast, or a lidar, for a year is what turns this into an estimate.</p>`) : card('How sure is it', table(['Source of uncertainty', 'On energy, %'], Object.entries(u.terms_energy_pct).map(([k, v]) => [`<span style="white-space:normal">${esc(k)}</span>`, num(v, 1)]).concat([['Year-to-year wind, one year', num(u.iav_speed_pct * u.energy_per_speed, 1)]]), [1])
             + `<p class="hint">Combined: ${num(u.sigma_pct.long_term, 1)} % for the long-term average. One per cent more wind gives ${num(u.energy_per_speed, 2)} % more energy here.</p>`
             + (u.by_position ? `<p class="hint">Carrying the mast's wind to the turbines depends on where each stands: ${num(u.by_position.rule.base_pct, 0)} % next to the mast, ${num(u.by_position.rule.per_km_pct, 0)} % more per km away, ${num(u.by_position.rule.per_50m_height_pct, 0)} % per 50 m of ground height above or below the mast, and a quarter of the speed-up the wind map gives the position. Here from ${num(u.by_position.horizontal_range_pct_ws[0], 1)} to ${num(u.by_position.horizontal_range_pct_ws[1], 1)} % of the wind speed, ${num(u.by_position.horizontal_pct_ws, 1)} % weighted by energy. Hub at ${num(u.by_position.hub_m, 0)} m, top anemometer at ${num(u.by_position.top_m, 0)} m: ${num(u.by_position.rule.vertical_base_pct, 0)} % plus ${num(u.by_position.rule.vertical_per_10m_pct, 1)} % per 10 m above it${u.by_position.profile_clean === false ? ', the steeper rate for a profile that is not clean' : ''}.${u.by_position.turbines_complex ? ` ${u.by_position.turbines_complex} turbine${u.by_position.turbines_complex > 1 ? 's stand' : ' stands'} in complex terrain (more than ${num(u.by_position.rule.complex_share_pct, 0)} % of the ground within ${num(u.by_position.rule.steep_radius_m / 1000, 1)} km of it or of the mast steeper than ${num(u.by_position.rule.steep_limit_pct, 0)} %): ${u.by_position.turbines_complex > 1 ? 'their figures are' : 'its figure is'} multiplied by ${num(u.by_position.rule.complex_factor, 0)}.` : ''}${u.by_position.long_term_basis ? ` Long-term: ${num(u.by_position.long_term_pct_ws, 0)} % of the wind speed, ${esc(u.by_position.long_term_basis)}${u.by_position.reference_pct_ws ? `, and ${num(u.by_position.reference_pct_ws, 0)} % for relying on one reanalysis` : ''}.` : ''} Developer assumptions, not values from a standard.</p>` : ''))}
           ${card('Cross-checks', table(['Wake model', 'Wake loss, %', 'P50, GWh'], [[wrap(r.wake_model_name + ' (used)'), num(r.wake_loss_pct, 1), num(r.p50_gwh, 0)]].concat(checks), [1, 2])
