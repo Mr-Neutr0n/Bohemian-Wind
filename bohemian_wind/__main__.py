@@ -54,6 +54,9 @@ def main(argv=None) -> int:
     if argv[0] in ("tool", "tools"):
         from .toolbox import main as tool_main
         return tool_main(argv[1:])
+    if argv[0] == "pilot":
+        from .pilot import main as pilot_main
+        return pilot_main(argv[1:])
     if argv[0] == "baseline":
         from .environment.baseline import main as baseline_main
         return baseline_main(argv[1:])

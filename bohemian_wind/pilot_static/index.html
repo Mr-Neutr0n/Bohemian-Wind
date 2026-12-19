@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bohemian Wind: site check</title>
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/pilot.css">
+</head>
+<body>
+<header>
+  <h1>Site check from a boundary</h1>
+  <p>Draw a site on the map. You get the land left after buildings, main roads, power lines, protected areas and steep ground, a capacity with its assumptions, and what public maps do not know. Free, no account.</p>
+</header>
+<p class="notice"><b>Not for financing decisions.</b> {{NOTICE}}</p>
+<main>
+  <section class="left">
+    <div class="bar">
+      <button id="draw" type="button">Draw a boundary</button>
+      <button id="finish" type="button" hidden>Finish</button>
+      <button id="clear" type="button" hidden>Start again</button>
+      <label class="file">or open a GeoJSON file <input id="file" type="file" accept=".geojson,.json,application/geo+json"></label>
+    </div>
+    <div id="map" role="application" aria-label="Map to draw the site boundary on"></div>
+    <p class="small">The map tiles come from OpenStreetMap. Your boundary is sent to this service, which asks OpenStreetMap for what lies in and round it. Nothing is kept after the answer: download what you want to keep.</p>
+  </section>
+  <section class="right">
+    <label for="name">Name of the site</label>
+    <input id="name" type="text" maxlength="80" placeholder="Site">
+    <button id="run" type="button" class="primary" disabled>Check this site</button>
+    <p id="status" class="small" role="status" aria-live="polite">Draw a boundary to begin. Up to 400 km².</p>
+    <div id="out"></div>
+  </section>
+</main>
+<footer>Bohemian Wind {{VERSION}}, free and open source. The desktop program does the same with no limits, and the wind map, layout, noise and shadow flicker after it. Map data © OpenStreetMap contributors (ODbL).</footer>
+<script src="/static/leaflet/leaflet.js"></script>
+<script src="/static/pilot.js"></script>
+</body>
+</html>
