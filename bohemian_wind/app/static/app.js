@@ -479,6 +479,25 @@
     return h;
   }
 
+  // step 4: the farm's output hour by hour, for hybrid design tools (energy/hourly.py)
+  function hourlyCard(h, st) {
+    if (!h) return '';
+    if (h.error) return card('Hour by hour', `<p class="note">No hourly file this time: ${esc(h.error)}</p>`);
+    const v = st.result.at;
+    const links = [[h.typical_csv, 'Download a typical year, hour by hour'], [h.measured_csv, 'Download every measured hour'],
+      [h.readme, 'What the files hold']].filter(x => x[0]).map(([f, t]) => `<a class="btn" href="${fileUrl(f, v)}">${t}</a>`).join('');
+    let body = '';
+    if (h.typical_csv) {
+      const bh = h.by_hour_mw || [], hi = bh.indexOf(Math.max(...bh)), lo = bh.indexOf(Math.min(...bh));
+      body += `<p class="note">A typical year of 8,760 hours gives ${num(h.typical_gwh, 1)} GWh, a capacity factor of ${num(100 * h.capacity_factor, 1)} %: the P50, spread over the hours as the mast measured them. `
+        + `Every hourly wind speed was multiplied by ${num(h.factor, 3)} to meet the P50, and ${num(h.filled_pct, 1)} % of the hours were filled from another year or the month's mean day. `
+        + (bh.length ? `On average the output is highest at ${String(hi).padStart(2, '0')}:00 (${num(bh[hi], 1)} MW) and lowest at ${String(lo).padStart(2, '0')}:00 (${num(bh[lo], 1)} MW), logger time.` : '') + '</p>'
+        + table(['Month', 'GWh', 'Capacity factor, %'], (h.by_month || []).map(m => [esc(m.month), num(m.gwh, 1), num(100 * m.capacity_factor, 1)]), [1, 2]);
+    }
+    body += `<p class="hint">${(h.notes || []).map(esc).join(' ')} For hybrid design tools that size solar and batteries beside the wind farm. Generic turbine; a developer estimate.</p>`;
+    return card('Hour by hour', body + `<div class="links" style="margin-top:12px">${links}</div>`);
+  }
+
   function clockEditor() {
     const cc = S.project.data.clock_corrections || [];
     const rows = cc.map(c => [c.from, c.to, c.minutes, c.program || '', c.note || '']).concat([['', '', '', '', '']]);
@@ -675,6 +694,7 @@
           r.positions.map(p => [esc(p.id), num(p.lat, 5), num(p.lon, 5), num(p.ground_elev_m, 0), num(p.dist_mast_km, 1), num(p.free_ws, 2), num(p.wake_loss_pct, 1), num(p.p50_mwh, 0), num(100 * p.capacity_factor, 1), p.sigma_energy_pct == null ? '' : num(p.sigma_energy_pct, 1)]), [1, 2, 3, 4, 5, 6, 7, 8, 9])
           + ((r.beyond_radius || []).length ? `<p class="note" style="margin-top:12px">${r.beyond_radius.length} position${r.beyond_radius.length > 1 ? 's' : ''} of your file ${r.beyond_radius.length > 1 ? 'lie' : 'lies'} more than ${num(r.rules.radius_km, 0)} km from the mast and ${r.beyond_radius.length > 1 ? 'are' : 'is'} left out: ${r.beyond_radius.slice(0, 12).map(b => esc(b.name)).join(', ')}${r.beyond_radius.length > 12 ? ' and others' : ''}.</p>` : '')
           + `<div class="links" style="margin-top:12px"><a class="btn" href="${fileUrl(r.csv)}">Download the coordinates</a><a class="btn" href="${fileUrl(r.map_print)}" target="_blank" rel="noopener">Open the print map</a>${outputLinks(r)}</div>`)}
+        ${hourlyCard(r.hourly, st)}
         <div class="maps2">
           ${card('How sure is it', table(['Source of uncertainty', 'On energy, %'], Object.entries(u.terms_energy_pct).map(([k, v]) => [`<span style="white-space:normal">${esc(k)}</span>`, num(v, 1)]).concat([['Year-to-year wind, one year', num(u.iav_speed_pct * u.energy_per_speed, 1)]]), [1])
             + `<p class="hint">Combined: ${num(u.sigma_pct.long_term, 1)} % for the long-term average. One per cent more wind gives ${num(u.energy_per_speed, 2)} % more energy here.</p>`

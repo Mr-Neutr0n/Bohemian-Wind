@@ -88,14 +88,17 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
            refine: bool = True, refine_seconds: float = 90.0, losses=None, speed_uncertainty: dict | None = None,
            energy_uncertainty: dict | None = None, iav_speed: float = budget.DEFAULT_IAV_SPEED,
            fixed_xy=None, mast_xy=(0.0, 0.0), top_m: float | None = None, profile_clean: bool = True,
-           long_term: dict | None = None, costs=None, objective: str = "energy", log=lambda m: None) -> dict:
+           long_term: dict | None = None, costs=None, objective: str = "energy", power_table: bool = False,
+           log=lambda m: None) -> dict:
     """field: wind field at the hub height (bohemian_wind.flow.fields.wind_field with the same climate, factor and
     shear). mask: buildable cells. fixed_xy: (x, y) arrays to evaluate a given layout instead of designing one.
     top_m: height of the top anemometer (default: the climate's height), for the vertical extrapolation term.
     profile_clean: False when the measured wind profile is not clean (climate's shear warning): the vertical term
     grows faster with height. long_term: {"pct", "corrected", "basis"} from budget.long_term_pct for the campaign
     (None: the default long-term terms). costs: energy.cost.Costs, for a cost of energy; with objective "cost" the
-    fine-tuning keeps a move only when the cost of energy falls (objective "energy": when the energy rises)."""
+    fine-tuning keeps a move only when the cost of energy falls (objective "energy": when the energy rises).
+    power_table: also return the farm's output for every direction and mast speed under "_power_table"
+    (energy.hourly.farm_table), for the hour-by-hour file; numpy arrays, to be taken out before the result is saved."""
     if objective not in ("energy", "cost"):
         raise EnergyError(f"Unknown objective '{objective}': choose energy or cost.")
     if objective == "cost" and costs is None:
@@ -274,6 +277,11 @@ def design(field: WindField, clim: dict, mask: np.ndarray, turbine: Turbine, n_t
         "objective": objective})
     if costs is not None:
         res["cost"] = _cost.of_layout(costs, rated_mw, x, y, res["p50_gwh"] * 1000.0)
+    if power_table:
+        from . import hourly  # noqa: PLC0415
+        res["_power_table"] = hourly.farm_table(wakes.site_for(ratios_at(x, y), centres, f, A, k, ti), wt, x, y, wake,
+                                                centres, f)
+        res["_other_loss_factor"] = other
     return res
 
 
