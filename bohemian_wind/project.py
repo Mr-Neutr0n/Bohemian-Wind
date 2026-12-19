@@ -88,7 +88,10 @@ def _feed_map(s: dict) -> dict:
 # an earlier one are left to that one: the position of the mast is in step 1, and everything rests on step 1.
 FEEDS = {
     "data": lambda s: {"site": s["site"], "folder": s["data"].get("folder"), "channels": s["data"].get("channels") or {},
-                       "clock": s["data"].get("clock_corrections") or []},
+                       "clock": s["data"].get("clock_corrections") or [],
+                       **({"source": {k: s["data"].get(k) for k in ("source", "atlas_dir", "atlas_height_m", "rose",
+                                                                     "rose_file", "table_file")}}
+                          if (s["data"].get("source") or "mast") != "mast" else {})},
     "longterm": _feed_longterm,
     "map": _feed_map,
     "layout": lambda s: _without_unset(s["layout"], {"objective": ("energy", None, ""), "costs": ({}, None)}),
@@ -613,7 +616,8 @@ class Project:
 
     def redo(self, step: str, memo: dict | None = None) -> list:
         """The earlier steps that are out of date, in order: they are run again before this one."""
-        return [n for n in RESTS_ON.get(step, ()) if self.result(n) and self.status(n, memo) == "stale"]
+        return [n for n in RESTS_ON.get(step, ()) if self.result(n) and self.status(n, memo) == "stale"
+                and not (n == "longterm" and self.source() != "mast")]      # no mast: nothing to correct, the step is passed over
 
     def _guard(self, step: str) -> None:
         """Nothing new is built on an out-of-date result."""
@@ -647,6 +651,14 @@ class Project:
             raise ProjectError("Check the mast data first (step 1): the later steps work from its wind climate.")
         return _climate.load(self.path(r["climate"]))
 
+    def source(self) -> str:
+        """Where step 1's wind comes from: "mast" (logger files), "atlas" or "table" (a site without a mast)."""
+        return str(self.s["data"].get("source") or "mast")
+
+    def measured(self, clim: dict | None = None) -> bool:
+        from . import resource  # noqa: PLC0415
+        return resource.measured(clim or self.climate())
+
     def site(self, need_position: bool = True) -> dict:
         c = self.climate()["site"] if self.result("data") else {}
         s = self.s["site"]
@@ -662,6 +674,10 @@ class Project:
         """What the wind climate's speeds are multiplied by, and why (see climate.speed_scale). A long-term
         correction that is out of date is not used: its mean belongs to other data or to another reference."""
         clim = clim or self.climate()
+        if not self.measured(clim):                # an atlas or a table is a long-term mean already
+            what = f"{clim['source']['name']}: {clim['mean_ws']:.2f} m/s at {clim['height_m']:g} m, not measured"
+            return {"scale": 1.0, "mean_ws": float(clim["mean_ws"]), "records_mean_ws": float(clim["mean_ws"]),
+                    "basis": what + "; a long-term mean already, so no long-term correction", "short": what, "lean": ""}
         r = self.result("longterm")
         why = self.stale_reason("longterm")
         if why:
@@ -681,11 +697,18 @@ class Project:
         if a is None:
             return DEFAULT_ALPHA, (f"no shear measured (one height): an assumed power-law exponent of {DEFAULT_ALPHA:g} "
                                    "carries the wind to hub height")
-        return float(a), f"measured shear exponent {a:.3f} ({clim['shear']['basis']}) carries the wind to hub height"
+        return float(a), (f"{'measured shear' if self.measured(clim) else 'shear'} exponent {a:.3f} ({clim['shear']['basis']}) "
+                          "carries the wind to hub height")
 
     def warnings(self, clim: dict) -> list:
         """What a reader must know before trusting anything carried away from the mast."""
         out = []
+        if not self.measured(clim):
+            src = clim["source"]
+            out.append(f"No wind was measured at this site. The wind comes from {src['name'].split(',')[0].lower() if src['kind'] == 'table' else 'the Global Wind Atlas'}"
+                       f" and may stand {src['speed_uncertainty_pct']:g} % or more from what a mast would measure: an "
+                       "indication for choosing where to measure, not an estimate to plan on.")
+            out += list(src.get("cautions") or [])
         w = (clim.get("shear") or {}).get("warning")
         if w and self.s["data"].get("shear_alpha") in (None, ""):
             out.append(w)
@@ -734,6 +757,8 @@ class Project:
         """The long-term term for this campaign (budget.long_term_pct): corrected or not, and how many calendar
         months it covers."""
         from .energy import budget  # noqa: PLC0415
+        if not self.measured(clim):                # no campaign: the energy is given as a range, not from these terms
+            return {"pct": 0.0, "corrected": True, "basis": f"{clim['source']['name']}: a long-term mean already"}
         lt = self.result("longterm") or {}
         corrected = bool(lt.get("long_term")) and lt.get("applied") is not False     # a loose reference corrects nothing
         if corrected:
@@ -1038,7 +1063,8 @@ class Project:
                 note = (f"Indicative layout, generic turbine of {float(lay_t.get('rated_kw') or 0) / 1000:g} MW. "
                         "Developer estimate: positions and figures may change.")
             p = kmz.write(self.path(*fname.split("/")), wf.grid, wf.mean_ws, name=f"{self.s['name']}: wind map at {height:g} m",
-                          height_m=height, mast={"lat": site["lat"], "lon": site["lon"], "label": "Met mast"},
+                          height_m=height, mast={"lat": site["lat"], "lon": site["lon"],
+                                                 "label": "Met mast" if self.measured(clim) else "Reference point (no mast)"},
                           sectors=None if clim.get("no_direction") else clim["sectors"], rose_lines=lines, rho=float(rho),
                           scale=scale, facts=facts, turbines=turbines, turbine_note=note)
             log(f"Google Earth file: {self.rel(p)}.")
@@ -1053,6 +1079,8 @@ class Project:
         try:
             from . import kmz  # noqa: PLC0415
             clim, site = self.climate(), self.site()
+            if not self.measured(clim):
+                return None                        # no mast to show; the wind map writes the site's file
             if site.get("lat") is None or site.get("lon") is None:
                 log("Google Earth file not written: the mast's position is not known. Enter it under Site.")
                 return None
@@ -1077,6 +1105,10 @@ class Project:
     def _reports(self, step: str, log=print) -> None:
         """Write the Word reports the results allow, and note them on the step's result; never stops a step."""
         try:
+            if self.result("data") and not self.measured():
+                log("Word reports are not written for a site without a mast: they describe a measurement campaign. The "
+                    "results are on the screen and in the step's files.")
+                return
             from .reports import build  # noqa: PLC0415
             out = build.write_all(self, log=log)
         except Exception as e:  # noqa: BLE001
@@ -1093,6 +1125,8 @@ class Project:
     def run_data(self, log=print) -> dict:
         from . import intake  # noqa: PLC0415
         self._guard("data")
+        if self.source() != "mast":
+            return self._run_resource(log)
         folder = self.s["data"].get("folder")
         if not folder:
             raise ProjectError("Choose the folder that holds the mast's logger files.")
@@ -1133,6 +1167,52 @@ class Project:
         self._reports("data", log)
         return out
 
+    def _run_resource(self, log=print) -> dict:
+        """Step 1 for a site without a mast: the wind climate from the atlas or from a table (resource.py)."""
+        from . import resource  # noqa: PLC0415
+        d, s = self.s["data"], self.s["site"]
+        kind = self.source()
+        if kind not in ("atlas", "table"):
+            raise ProjectError(f"The wind source must be 'mast', 'atlas' or 'table', not {kind!r}.")
+        if s.get("lat") is None or s.get("lon") is None:
+            raise ProjectError("A site without a mast needs a reference point: enter its latitude and longitude under Site.")
+        lat, lon = _num(s["lat"], "Latitude", -90, 90), _num(s["lon"], "Longitude", -180, 180)
+        site = {"name": self.s["name"], "lat": lat, "lon": lon, "elevation_m": s.get("elevation_m")}
+        run_dir = self.path("runs", f"{datetime.now():%Y%m%d_%H%M%S}_{kind}", "x").parent
+        try:
+            if kind == "atlas":
+                height = _num(d.get("atlas_height_m") if d.get("atlas_height_m") not in (None, "") else 100.0,
+                              "Height of the atlas wind", 10, 300)
+                rose, rose_file = str(d.get("rose") or "power"), None
+                if rose not in ("power", "file", "none"):
+                    raise ProjectError(f"The wind rose must be 'power', 'file' or 'none', not {rose!r}.")
+                if rose == "file":
+                    rose_file = self.resolve(d.get("rose_file"))
+                    if rose_file is None or not rose_file.is_file():
+                        raise ProjectError("Choose the NASA POWER daily file with wind speed and direction at 50 m, or "
+                                           "switch the wind rose to 'Download' or 'None'.")
+                elif rose == "power":
+                    log(f"Downloading wind directions from NASA POWER for {lat:.4f}, {lon:.4f} ...")
+                    rose_file = resource.fetch_rose(lat, lon, run_dir)
+                clim = resource.atlas_climate(self.resolve(d.get("atlas_dir")), lat, lon, height, site, rose_file)
+            else:
+                clim = resource.table_climate(self.resolve(d.get("table_file")) or Path("."), site)
+        except resource.ResourceError as e:
+            raise ProjectError(str(e)) from e
+        _climate.save(run_dir / "climate.json", clim)
+        self.s["results"].pop("longterm", None)    # a correction made for a mast does not belong to this wind
+        src = clim["source"]
+        log(f"Wind climate from {src['name']}: {clim['mean_ws']:.2f} m/s at {clim['height_m']:g} m. Not measured: the later "
+            "steps give the energy as a range.")
+        for c in src.get("cautions") or []:
+            log("  " + c)
+        out = {"run_dir": self.rel(run_dir), "climate": self.rel(run_dir / "climate.json"), "figures": [], "findings": [],
+               "source": src, "measured": False, "mean_ws": clim["mean_ws"], "height_m": clim["height_m"],
+               "weibull_k": clim["weibull_k"], "shear": clim["shear"],
+               "rose": [{"centre": x["centre"], "freq": x["freq"], "mean": x["mean"]} for x in clim["sectors"]],
+               "monthly": [], "signature": None, "data_folder": ""}
+        return self._store("data", out)
+
     def climate_from(self, rel: str) -> dict:
         return _climate.load(self.folder / rel)
 
@@ -1142,6 +1222,10 @@ class Project:
         from . import longterm  # noqa: PLC0415
         self._guard("longterm")
         clim = self.climate()
+        if not self.measured(clim):
+            raise ProjectError("There is nothing to correct: the wind of this project comes from "
+                               f"{clim['source']['name'].split(',')[0]}, which is a long-term mean already. Go on to the wind "
+                               "map (step 3).")
         cfg = self.s["longterm"]
         if cfg.get("source") == "file":
             monthly, daily = self.resolve(cfg.get("monthly_file")), self.resolve(cfg.get("daily_file"))
@@ -1286,7 +1370,8 @@ class Project:
                                 f"(difference {pc['difference_hpa']:+.1f} hPa, within {pc['tolerance_hpa']:g}).")
         elif checks.get("position_check_note"):
             out["notes"].append(checks["position_check_note"])
-        log(f"Wind map at {height:g} m: {out['min_ws']:.1f} to {out['max_ws']:.1f} m/s; {wf.mast_mean_ws:.2f} m/s at the mast.")
+        log(f"Wind map at {height:g} m: {out['min_ws']:.1f} to {out['max_ws']:.1f} m/s; {wf.mast_mean_ws:.2f} m/s at "
+            f"{'the mast' if self.measured(clim) else 'the reference point (not measured)'}.")
         out["kmz"] = self._kmz("maps/wind_map.kmz", wf, height, log=log)
         out = self._store("map", out)
         self._reports("map", log)                  # the project summary, and a report from summary tables, carry the map
@@ -1404,6 +1489,16 @@ class Project:
         except EnergyError as e:
             raise ProjectError(str(e)) from e
         table, other_factor = res.pop("_power_table", None), res.pop("_other_loss_factor", None)
+        if not self.measured(clim):                # nobody measured this wind: a range, and no exceedance level
+            from . import resource  # noqa: PLC0415
+            u0 = res["uncertainty"]
+            res["range"] = resource.energy_range(res["p50_gwh"], u0["energy_per_speed"], clim["source"]["speed_uncertainty_pct"])
+            res["uncertainty"] = None
+            res["measured"], res["wind_source"] = False, clim["source"]["name"]
+            res["notes"] = [n for n in res.get("notes") or [] if not n.startswith("Long-term uncertainty")]
+            for q in res["positions"]:
+                q.pop("horizontal_unc_pct", None)
+                q.pop("sigma_energy_pct", None)
         if res.get("cost"):
             c = res["cost"]
             log(f"Cost of energy {c['cost_of_energy_per_mwh']:.1f} {c['currency']} per MWh ({c['link_m'] / 1000:.1f} km of cables "
@@ -1467,7 +1562,9 @@ class Project:
             res["baseline"] = {"file": L["baseline_file"], "features": bs["features"], "receptors": bs["receptors"],
                                "categories": bs["categories"], "boundary_setback_m": rules.boundary_setback_m,
                                "warnings": bs["warnings"]}
-        res["estimate_note"] = ESTIMATE_NOTE
+        res["estimate_note"] = ESTIMATE_NOTE if res.get("uncertainty") is not None else (
+            "An indication from a wind nobody measured at the site: the central figure and its range are for choosing where "
+            "to measure, not for planning. " + ESTIMATE_NOTE)
         from .terrain import utm  # noqa: PLC0415
         for p in res["positions"]:
             u = utm(p["lat"], p["lon"])
@@ -1500,9 +1597,15 @@ class Project:
         res["kmz"] = self._kmz("layout/layout.kmz", wf, turbine.hub_m, turbines=res["positions"], log=log)
         self.path("layout", "layout.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
         u = res["uncertainty"]
-        log(f"{res['n_placed']} turbines, {res['capacity_mw']:.1f} MW: gross {res['gross_gwh']:.0f} GWh, wake loss "
-            f"{res['wake_loss_pct']:.1f} %, other losses {res['other_loss_pct']:.1f} %, P50 {res['p50_gwh']:.0f} GWh a year "
-            f"(capacity factor {100 * res['capacity_factor']:.1f} %), P90 over 10 years {u['p90_10_year']:.0f} GWh.")
+        head = (f"{res['n_placed']} turbines, {res['capacity_mw']:.1f} MW: gross {res['gross_gwh']:.0f} GWh, wake loss "
+                f"{res['wake_loss_pct']:.1f} %, other losses {res['other_loss_pct']:.1f} %, ")
+        if u is None:
+            g = res["range"]
+            log(head + f"about {res['p50_gwh']:.0f} GWh a year (range {g['low_gwh']:.0f} to {g['high_gwh']:.0f} GWh; no wind "
+                       "was measured, so no exceedance levels are given).")
+        else:
+            log(head + f"P50 {res['p50_gwh']:.0f} GWh a year (capacity factor {100 * res['capacity_factor']:.1f} %), "
+                       f"P90 over 10 years {u['p90_10_year']:.0f} GWh.")
         res = self._store("layout", res)
         self._reports("layout", log)
         return res
@@ -1514,6 +1617,8 @@ class Project:
             (self.folder / "layout" / old).unlink(missing_ok=True)
         if table is None:
             return {"error": "No output table was made for this layout."}
+        if not self.measured(clim):
+            return {"error": "The hour-by-hour output is built from measured records: it is not written for a site without a mast."}
         data = self.result("data") or {}
         try:
             if not data.get("run_dir"):
@@ -1705,6 +1810,9 @@ class Project:
         self._guard("pack")
         if not self.result("layout"):
             raise ProjectError("Place the turbines first (step 4): the pack is built round the layout.")
+        if not self.measured():
+            raise ProjectError("The permit pack is built on a measured wind. This project has no mast: measure first, or "
+                               "use the screens and files of steps 3 to 5 as an indication.")
         out = pack.build(self, log=log)
         return self._store("pack", out)
 
