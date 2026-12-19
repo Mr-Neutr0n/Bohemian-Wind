@@ -155,6 +155,34 @@ def test_pdf_copies_come_from_a_program_of_the_computer_or_not_at_all(tmp_path, 
     assert pdf.convert([f], log=said.append) == [] and len(said) == 1
 
 
+def test_a_failed_pdf_copy_says_what_word_said_and_word_is_not_asked_again(tmp_path, monkeypatch):
+    from bohemian_wind.reports import pdf
+    monkeypatch.delenv("BW_NO_PDF", raising=False)
+    assert pdf._reason("New-Object : Retrieving the COM class factory ... failed: 80040154 Class not registered").startswith(
+        "Microsoft Word is not installed")
+    assert "access denied" in pdf._reason("Exception calling Open: Access is denied. (0x80070005)")
+    assert "open in Word" in pdf._reason("The document is locked for editing: being used by another user")
+    assert pdf._reason("Something odd happened At line:1 char:5") == "Something odd happened"
+    assert pdf._reason("", 3) == "it ended with code 3 and said nothing" and pdf._reason("", 0) == ""
+    doc = kit.Report("Wind Resource Analysis", "Invented", "BR-TEST")
+    doc.p("Text.")
+    f = doc.save(tmp_path / "r.docx")
+    calls = []
+    monkeypatch.setattr(pdf, "find_libreoffice", lambda: None)
+    monkeypatch.setattr(pdf, "ON_WINDOWS", True)
+    monkeypatch.setattr(pdf, "_WORD_UNUSABLE", {})
+    monkeypatch.setattr(pdf, "_with_word", lambda files: calls.append(files) or pdf._reason("80040154 Class not registered"))
+    said = []
+    assert pdf.convert([f], log=said.append) == []
+    assert "Microsoft Word did not write them (Microsoft Word is not installed" in said[-1] and "open in Word" not in said[-1]
+    assert pdf.convert([f], log=said.append) == [] and len(calls) == 1            # not asked again in this session
+    assert "not asked again" in said[-1]
+    monkeypatch.setattr(pdf, "_WORD_UNUSABLE", {})
+    monkeypatch.setattr(pdf, "_with_word", lambda files: "")                        # ran, said nothing, wrote nothing
+    pdf.convert([f], log=said.append)
+    assert "gave no reason (a report open in Word is one possible cause)" in said[-1]
+
+
 def test_every_step_leaves_a_wind_resource_report_of_the_stage_reached_and_a_google_earth_file(tmp_path):
     docx = pytest.importorskip("docx")
     import zipfile  # noqa: PLC0415

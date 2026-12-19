@@ -73,6 +73,12 @@ jobs:
       - name: Install it, use it, remove it
         working-directory: 'D:\src'
         run: python packaging/windows/check.py installer 'D:\bw-dist'
+      # An ordinary Windows user with no administrator rights (made for the check, removed after it) installs where
+      # Setup proposes, runs the demo and removes the program. New: it reports, and does not yet stop the build.
+      - name: The same by an ordinary user without administrator rights
+        continue-on-error: true
+        working-directory: 'D:\src'
+        run: python packaging/windows/check.py standard-user 'D:\bw-dist'
       - name: What was built
         if: always()
         working-directory: 'D:\'
