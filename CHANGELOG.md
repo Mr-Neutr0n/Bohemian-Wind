@@ -9,6 +9,17 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Added
 - **The wind farm's output hour by hour** (step 4, written with every layout), for hybrid design tools that size solar and batteries beside the wind farm, and for anyone who needs the farm's shape over the day and the year. Two files beside the turbine table: `hourly_output_typical_year.csv`, 8,760 hours whose energy is the P50, and `hourly_output_measured.csv`, every hour the mast measured, in the logger's time. Each hour gives the wind at the hub, its direction, and the farm's output with no wakes, after wakes and after the other losses, in MW. The mast's records are averaged to hours, carried to the hub with the step's shear and long-term scale, and run through the layout's own PyWake table of output by direction and speed. Each month of the typical year is the measured month with the most hours, its gaps filled from another year or the month's mean day, and every hour says which. All speeds are then multiplied by one factor so that the year gives the P50; the factor is shown, and called out when it is more than 5 % from 1. Step 4 shows the year month by month and the hour of the day with the most and the least output. A README beside the files says how they were made.
 - SymphoniePRO runs of step 1 keep the wind direction used at each height in their time series, as the other formats do.
+- **Try it on a real mast**: [a twenty-minute exercise](docs/try-it-on-a-real-mast.md) on two public files of the Mpika mast in Zambia, with the figures to expect and the campaign report's beside them. Linked beside the download buttons.
+- Step 1 says which logger files need converting before the folder is chosen (raw SymphoniePRO `.rld` and Symphonie `.rwd`), and what to do; the README has the same table.
+- The build server can check that an ordinary Windows user without administrator rights installs the setup program where Setup proposes, runs the demo and removes it (`check.py standard-user`; it reports and does not yet stop a build), and a workflow runs the same on a released setup program on two generations of Windows. On the 0.3.10-dev setup program it passed on both: installed in 48 and 35 seconds, the demo in 42 and 31 seconds, nothing left behind.
+
+### Changed
+- Step 1 names both means of the top height: the mean of all valid records and the mean of monthly means, which the later steps carry. They differ when some calendar months were measured more often than others (6.06 and 6.11 m/s at Mpika).
+- The README no longer says the demo runs in about ten seconds: it gives the times measured, from about half a minute to a few minutes.
+- The README says who develops and supports the program, and how the Store publisher and the copyright holder relate.
+
+### Fixed
+- A PDF copy that is not made now says what Microsoft Word or LibreOffice reported (Word not installed for other programs to use, access refused, a report open in Word, or the converter's own message), where it used to suggest an open report whatever the cause. A Word that cannot be used is asked once, not at every step.
 
 ## [0.3.10-dev] - 2026-12-17
 

@@ -300,7 +300,7 @@
   // ---------- overview ----------
   function sumLine(key, r) {
     if (!r) return STEP[key].short;
-    if (key === 'data') return `${num(r.mean_ws, 2)} m/s at ${num(r.top_height_m, 0)} m, ${num(r.recovery_pct, 1)} % valid, ${day(r.period[0])} to ${day(r.period[1])}`;
+    if (key === 'data') return `${num(r.mean_ws, 2)} m/s at ${num(r.top_height_m, 0)} m (all records), ${num(r.recovery_pct, 1)} % valid, ${day(r.period[0])} to ${day(r.period[1])}`;
     if (key === 'longterm') return `Factor ${num(r.factor, 3)}: long-term mean ${num(r.long_term, 2)} m/s at ${num(r.height_m, 0)} m`;
     if (key === 'map') return `${num(r.min_ws, 1)} to ${num(r.max_ws, 1)} m/s at ${num(r.height_m, 0)} m over ${num(r.area_km2, 0)} km²`;
     if (key === 'layout') return `${r.n_placed} turbines, ${num(r.capacity_mw, 1)} MW, P50 ${num(r.p50_gwh, 0)} GWh a year`;
@@ -356,7 +356,13 @@
   // ---------- inputs per step ----------
   const INPUTS = {
     data() {
-      return card('What to check', fText('data', 'folder', 'Folder with the logger files', { pick: 'folder', help: 'One mast per folder. NRG SymphoniePRO (.rld or .txt), NRG Symphonie text exports (.txt from Symphonie Data Retriever), Campbell TOA5 (.dat), a Nomad2 export or a WindPRO time series export. ZIP, RAR, 7z and tar archives of these files are opened as they are: nothing needs unpacking first.' })
+      return card('What to check', fText('data', 'folder', 'Folder with the logger files', { pick: 'folder', help: 'One mast per folder. NRG SymphoniePRO (.rld or .txt), NRG Symphonie text exports (.txt from Symphonie Data Retriever), Campbell TOA5 (.dat), a Nomad2 export, a WindPRO time series export or an ESMAP wind measurement CSV with its header sheet. ZIP, RAR, 7z and tar archives of these files are opened as they are: nothing needs unpacking first.' })
+        + `<details class="more"><summary>Which files need converting first</summary>${table(['What the logger gives', 'What to do'], [
+            ['Campbell Scientific TOA5 (.dat); NRG text exports (.txt); a Nomad2 or WindPRO export; an ESMAP CSV with its header sheet', 'Nothing: choose the folder.'],
+            ['NRG SymphoniePRO raw files (.rld)', 'Install NRG\'s free SymPRO Desktop on this Windows computer and close its window: the files are converted for you. Or export them to .txt in SymPRO Desktop and choose that folder.'],
+            ['NRG Symphonie raw files (.rwd)', 'Not read as they are. Export them to text with NRG\'s free Symphonie Data Retriever (Windows), then choose the folder with the .txt files.'],
+            ['Files with no sensor heights (Nomad2), or with a wrong height or vane offset', 'Choose the folder, then give them under "Sensor heights and vane offsets, sensor by sensor" below.'],
+          ].map(r => r.map(c => `<span style="white-space:normal">${esc(c)}</span>`)))}</details>`
         + fText('name', 'name', 'Name on the report')
         + `<details class="more"${ok(S.project.site.lat) || ok(S.project.site.elevation_m) || Number(S.project.data.direction_offset_deg) || ok(S.project.data.shear_alpha) ? ' open' : ''}><summary>Mast position, elevation, vane and shear</summary>
            <div class="row2">${fNum('site', 'lat', 'Latitude', { placeholder: 'from the logger' })}${fNum('site', 'lon', 'Longitude', { placeholder: 'from the logger' })}</div>
@@ -619,7 +625,7 @@
         r.flags.map(f => [esc(f.sensor), num(f['valid_%'], 1)].concat(used.map(c => f[c] ? num(f[c], 0) : ''))), [1].concat(used.map((_, i) => i + 2))) : '';
       const monthly = r.monthly || [];
       return `<div class="tiles">
-          ${tile('Mean wind speed', `${num(r.mean_ws, 2)} <small>m/s</small>`, `at ${num(r.top_height_m, 0)} m, all valid records`)}
+          ${tile('Mean wind speed', `${num(r.mean_ws, 2)} <small>m/s</small>`, `at ${num(r.top_height_m, 0)} m, mean of all valid records` + (ok(r.momm_ws) ? `; ${num(r.momm_ws, 2)} m/s as the mean of monthly means` : ''))}
           ${tile('Valid data', `${num(r.recovery_pct, 1)} <small>%</small>`, `${num(r.records, 0)} records at the top height`)}
           ${tile('Period', `${num(r.months_usable, 0)} <small>months</small>`, `${day(r.period[0])} to ${day(r.period[1])}`)}
           ${tile('Shear exponent', ok(r.shear_alpha) ? num(r.shear_alpha, 3) : '–', esc(r.shear_basis || '') + (ok(S.project.data.shear_alpha) ? `; ${num(S.project.data.shear_alpha, 2)} entered is used` : ''))}
@@ -632,7 +638,7 @@
           ${card(`Where the wind comes from <small>${num(r.top_height_m, 0)} m, as logged</small>`, r.no_direction ? '<p class="note">No direction was measured.</p>' : roseChart(r.rose)
             + (Number(S.project.data.direction_offset_deg) ? `<p class="hint">The wind map and the layout turn these directions by ${num(S.project.data.direction_offset_deg, 0)}° (the vane correction).</p>` : '')
             + `<details class="more"><summary>Show the numbers</summary>${table(['From', 'Share of time, %', 'Mean, m/s'], r.rose.map(s => [`${Math.round(s.centre)}° ${compass(s.centre)}`, num(100 * s.freq, 1), num(s.mean, 2)]), [1, 2])}</details>`)}
-          ${card('By height', table(['Height, m', 'Mean, m/s', 'Mean of monthly means, m/s', 'Valid, %', 'Weibull A', 'k'],
+          ${card('By height', table(['Height, m', 'Mean of all valid records, m/s', 'Mean of monthly means, m/s', 'Valid, %', 'Weibull A', 'k'],
             r.heights.map(h => [num(h.height_m, 0), num(h.mean_ws, 2), num(h.momm_ws, 2), num(h.recovery_pct, 1), num(h.weibull_A, 2), num(h.weibull_k, 2)]), [0, 1, 2, 3, 4, 5])
             + (monthly.length ? `<details class="more"><summary>Monthly means at ${num(r.top_height_m, 0)} m</summary>${table(['Month', 'Mean, m/s', 'Valid, %'], monthly.map(m => [monthName(m.month), num(m.mean, 2), num(100 * m.share, 0)]), [1, 2])}</details>` : ''))}
         </div>
