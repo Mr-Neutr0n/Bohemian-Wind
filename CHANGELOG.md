@@ -7,6 +7,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Every kept layout of a project in one table, with the parcels its turbines stand on and the land rights recorded for each.
+- Baseline 1 against Baseline 2: the features added, removed and changed, each with the land and capacity it takes or gives back.
 - Road, cable and grid line lengths for a layout: as the crow flies, and routed over the ground round steep slopes.
 - Generation against a demand profile, hour by hour, with an export limit: what the site uses itself, exports, curtails and imports.
 - Where to put the mast: candidate positions compared by how well each would speak for the turbines, with a field checklist to print.

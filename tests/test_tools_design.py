@@ -83,3 +83,66 @@ def test_two_mast_candidates_compared_by_the_energy_steps_own_rule(tmp_path):
     assert one["horizontal_pct"] == pytest.approx(np.sqrt(4 + 9 + 4), abs=0.01) and one["below_turbines_m"] == 100.0
     assert one["vertical_pct"] == budget.V_BASE_PCT and one["combined_pct"] == pytest.approx(np.hypot(np.sqrt(17), 1.0), abs=0.01)
     assert (tmp_path / "m" / "field_checklist.txt").read_text(encoding="utf-8").count("[ ]") == len(campaign.CHECKLIST)
+
+
+def test_baseline_two_against_one_each_change_with_its_land_by_hand():
+    from bohemian_wind.environment import baseline as bl
+    from bohemian_wind.toolbox import baseline_compare as bc
+    lat0, lon0 = -5.0, 35.0
+    m_lon, m_lat = terrain.metres_per_degree(lat0)
+
+    def ll(x, y):
+        return (lat0 + y / m_lat, lon0 + x / m_lon)
+
+    def square(half):
+        return [[[ll(-half, -half), ll(half, -half), ll(half, half), ll(-half, half), ll(-half, -half)]]]
+
+    def item(fid, x, y, buf, cat="house"):
+        return bl.Item("point", "Point", "point", [ll(x, y)], cat, fid, buffer_file=buf)
+    assert "house" in bl.BY_KEY
+    one = bl.Baseline(Path("20260101_XX_Baseline1_Rev00.zip"), project_area=square(2000), origin=(lat0, lon0),
+                      items=[item("A", -1000, 0, 300), item("B", 1000, 0, 300), item("C", 0, 1000, 200)])
+    two = bl.Baseline(Path("20260601_XX_Baseline2_Rev00.zip"), project_area=square(2000), origin=(lat0, lon0),
+                      items=[item("A", -1000, 0, 300), item("B", 1000, 0, 500), item("D", 0, -1000, 400)])
+    r = bc.compare(one, two, density_mw_km2=5.0, res=10.0)
+    by = {x["id"]: x for x in r["rows"]}
+    assert set(by) == {"B", "C", "D"} and r["unchanged"] == 1                       # A is as it was and is not listed
+    circle = lambda rad: np.pi * rad ** 2 / 1e6                                     # noqa: E731
+    assert by["D"]["change"] == "added" and by["D"]["land_effect_km2"] == pytest.approx(-circle(400), rel=0.02)
+    assert by["C"]["change"] == "removed" and by["C"]["land_effect_km2"] == pytest.approx(circle(200), rel=0.03)
+    assert "buffer 300 m to 500 m" in by["B"]["change"] and by["B"]["land_effect_km2"] == pytest.approx(circle(300) - circle(500), rel=0.02)
+    by_hand = circle(200) - circle(400) + circle(300) - circle(500)
+    assert r["change_km2"] == pytest.approx(by_hand, rel=0.02) and r["capacity_change_mw"] == pytest.approx(5 * by_hand, rel=0.02)
+    assert r["left_1_km2"] == pytest.approx(r["area_1_km2"] - 2 * circle(300) - circle(200), rel=0.002) and not r["area_changed"]
+    assert r["area_1_km2"] == pytest.approx(16.0, rel=0.01)
+    assert bc.compare(one, one, res=20.0)["rows"] == []                              # a baseline against itself: nothing changed
+    smaller = bl.Baseline(Path("x.zip"), project_area=square(1500), origin=(lat0, lon0), items=list(one.items))
+    assert bc.compare(one, smaller, res=20.0)["area_changed"]
+
+
+def test_land_rights_by_hand_and_the_scenario_table_matches_the_kept_layouts(tmp_path):
+    pytest.importorskip("py_wake")
+    from bohemian_wind import layouts
+    from bohemian_wind.toolbox import scenarios as sc
+    assert [sc.rights_state(t) for t in ("Lease signed 2026", "option agreed", "negotiating", "", "none", "not agreed", "owner refused", "??")] == \
+        ["secured", "secured", "in talks", "no rights recorded", "no rights recorded", "no rights recorded", "no rights recorded", "no rights recorded"]
+    box = lambda s, w, n, e: [(s, w), (s, e), (n, e), (n, w)]                    # noqa: E731
+    parcels = [{"name": "P1", "ring": box(0, 0, 1, 1), "holes": [box(0.4, 0.4, 0.6, 0.6)], "rights": "secured"},
+               {"name": "P2", "ring": box(0, 1, 1, 2), "holes": [], "rights": "in talks"},
+               {"name": "P3", "ring": box(1, 0, 2, 2), "holes": [], "rights": "no rights recorded"}]
+    pos = [{"id": "T1", "lat": 0.2, "lon": 0.2}, {"id": "T2", "lat": 0.5, "lon": 0.5}, {"id": "T3", "lat": 0.5, "lon": 1.5},
+           {"id": "T4", "lat": 1.5, "lon": 0.5}, {"id": "T5", "lat": 1.5, "lon": 1.5}, {"id": "T6", "lat": 3.0, "lon": 3.0}]
+    got = sc.land(pos, parcels)
+    # by hand: T1 on P1; T2 in P1's hole, so on no parcel; T3 on P2; T4 and T5 on P3; T6 outside
+    assert (got["secured"], got["in talks"], got["no rights recorded"], got["outside"], got["parcels_used"]) == (1, 1, 2, 2, 3)
+    assert [t["parcel"] for t in got["turbines"]] == ["P1", None, "P2", "P3", "P3", None]
+    rec = toolbox.run("scenarios", {}, out=tmp_path / "s", example=True)
+    d = rec["result"]["data"]["scenarios"]
+    p = __import__("bohemian_wind.project", fromlist=["Project"]).Project.open(rec["inputs"]["project"])
+    assert len(d) == 2 and {x["name"] for x in d} == {x["name"] for x in layouts.listing(p)}
+    for x in d:
+        k = layouts.kept(p, x["name"])
+        assert x["net_gwh"] == k["figures"]["p50_gwh"] and x["wake_loss_pct"] == k["figures"]["wake_loss_pct"]
+        assert x["land"]["secured"] + x["land"]["in talks"] + x["land"]["no rights recorded"] + x["land"]["outside"] == x["turbines"]
+        assert x["land"]["secured"] > 0 and x["land"]["in talks"] > 0 and x["noise_homes_over"] == k["screening"]["noise_homes_over"]
+    assert (tmp_path / "s" / "scenarios.csv").read_text(encoding="utf-8").count("\n") >= 12
