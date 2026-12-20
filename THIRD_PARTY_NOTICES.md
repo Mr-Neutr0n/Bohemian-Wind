@@ -35,6 +35,7 @@ Bohemian Wind is Bohemian Renewables' own code under the MIT licence. It uses th
 | Component | Licence | Where |
 |---|---|---|
 | Lato font (Łukasz Dziedzic), latin subset from Fontsource | SIL Open Font License 1.1 | `bohemian_wind/app/static/fonts/`, licence text in `OFL-Lato.txt` |
+| Inter font (The Inter Project Authors), variable weight, latin and latin-ext subsets from Fontsource 5.3.2: the interface's typeface | SIL Open Font License 1.1 | `bohemian_wind/app/static/fonts/`, licence text in `OFL-Inter.txt` |
 | Leaflet 1.9.4 (Volodymyr Agafonkin and contributors): the interactive site map | BSD 2-Clause | `bohemian_wind/app/static/vendor/leaflet/`, licence text in `LICENSE` there |
 
 ## The Windows setup program

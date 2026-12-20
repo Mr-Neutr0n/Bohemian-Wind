@@ -7,6 +7,10 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- A new frame for the program. The home screen asks what you would like to do and offers six tasks; a task that needs no project opens at once. Four workspaces (Explore, Measure, Design, Decide) sit in a top bar, with undo for the last changed setting and an export list that holds back anything out of date. The panels left and right fold away and can be dragged wider.
+- A layout and a noise screening can be seen as a map, a chart or a table: a turbine or a home chosen in one is chosen in all three and described in the panel on the right, with the model's label, whether the run is complete, and its source.
+- When a file cannot be read, terrain is missing, the sound power is not entered or a run does not finish, the screen says what is missing and how to go on, and keeps the last completed result and what you typed. A terrain tile you already have can be loaded from your computer.
+- A new look in navy and teal with the Inter typeface, carried with the program, in light and dark.
 - Instrument diagnostics (Experimental, optional, offline): each anemometer checked against what the others say it should read, beside the rule-based checks. It suggests stretches to look at and never changes the data; its scoreboard shows where it does no better than a plain physical check.
 - A private rights register for measurement data, kept on your computer only: whose each data set is, what its owner agreed to, and a check of what a folder or project's data may be used for.
 - One consolidated report for a project: each stage with its state and open points, and every figure with the step, the run and the inputs it comes from. It is written for a site without a mast too.

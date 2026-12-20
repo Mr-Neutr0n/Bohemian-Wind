@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
+import shutil
 import secrets
 import subprocess
 import sys
@@ -62,11 +64,29 @@ def projects_home() -> Path:
     return (docs if docs.is_dir() else Path.home()) / "Bohemian Wind" / "projects"
 
 
+def error_kind(e: BaseException) -> str:
+    """What sort of trouble stopped a run, so that the screen can say what is missing and how to go on:
+    "import" (the files could not be read), "terrain" (no terrain for the area), "noise_input" (no sound power),
+    or "" for anything else."""
+    seen = e
+    for _ in range(6):
+        if seen is None:
+            break
+        name = type(seen).__name__
+        if name == "IntakeError":
+            return "import"
+        if name == "TerrainError":
+            return "terrain"
+        seen = seen.__cause__ or seen.__context__
+    return "noise_input" if str(e).startswith("Sound power level") else ""
+
+
 class Job:
     def __init__(self, steps: list):
         self.id = secrets.token_hex(6)
         self.steps, self.current, self.status = steps, None, "running"
         self.log, self.error, self.done = [], "", []
+        self.kind = ""                               # the sort of error, where the screen has a way on for it (error_kind)
         self.started = time.time()
         self.finished = None
         self.halt = threading.Event()                # set by "Stop": a long step (CFD) ends at its next check
@@ -77,6 +97,7 @@ class Job:
 
     def view(self, since: int = 0) -> dict:
         return {"id": self.id, "steps": self.steps, "current": self.current, "status": self.status, "error": self.error,
+                "kind": self.kind,
                 "done": self.done, "log": self.log[since:], "log_total": len(self.log),
                 "seconds": round((self.finished or time.time()) - self.started, 1), "tool": self.tool,
                 "result": self.result if self.status == "done" else None}
@@ -192,8 +213,9 @@ class App:
     def state(self) -> dict:
         from ..intake import watch  # noqa: PLC0415
         running = next((j.view(len(j.log)) for j in self.jobs.values() if j.status == "running"), None)
-        out = {"app": dict(describe(), projects_home=str(projects_home())), "recent": self.recent(), "project": None,
-               "job": running}
+        from ..intake import ACCEPTED  # noqa: PLC0415
+        out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED), "recent": self.recent(),
+               "project": None, "job": running}
         if self.project:
             out["project"] = self.project.state()
             st = watch.load_status(self.project)
@@ -276,7 +298,7 @@ class App:
                         project.run(step, log=job.say)
                         job.done.append(step)
                     except ProjectError as e:
-                        job.error, job.status = str(e), "error"
+                        job.error, job.kind, job.status = str(e), error_kind(e), "error"
                         break
                     except Exception as e:  # noqa: BLE001  (shown to the user with the details kept in the log)
                         job.say(traceback.format_exc())
@@ -342,7 +364,7 @@ class App:
                 job.done.append(job.steps[0])
                 job.status = "done"
             except (toolbox.ToolError, ProjectError) as e:
-                job.error, job.status = str(e), "error"
+                job.error, job.kind, job.status = str(e), error_kind(e), "error"
             except Exception as e:  # noqa: BLE001
                 job.say(traceback.format_exc())
                 if isinstance(e, (RuntimeError, ValueError)) and str(e):
@@ -476,6 +498,26 @@ class App:
         return self.state()
 
     # ---------- small services ----------
+
+    def terrain_action(self, body: dict) -> dict:
+        """A terrain tile the user already has, copied into the project. Nothing is downloaded here."""
+        from .. import terrain  # noqa: PLC0415
+        project = self.need_project()
+        if self.busy():
+            raise ProjectError("A run is in progress. Wait for it to finish.")
+        src = Path(str(body.get("path") or "").strip())
+        if not re.fullmatch(r"[NSns]\d{2}[EWew]\d{3}\.hgt", src.name):
+            raise ProjectError("Choose an SRTM terrain tile, unzipped and named like N00E036.hgt.")
+        if not src.is_file():
+            raise ProjectError(f"Not found: {src}")
+        try:
+            terrain.read_hgt(src)
+        except terrain.TerrainError as e:
+            raise ProjectError(str(e)) from e
+        dest = project.path("terrain", "tiles", "x").parent / (src.stem.upper() + ".hgt")
+        if src.resolve() != dest.resolve():
+            shutil.copyfile(src, dest)
+        return {"tile": dest.stem, "state": self.state()}
 
     def pick(self, body: dict) -> dict:
         kind = "folder" if body.get("kind") == "folder" else "file"
@@ -652,6 +694,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
             "/api/sitemap": lambda: app.sitemap_action(body),
+            "/api/terrain": lambda: app.terrain_action(body),
             "/api/tool": lambda: app.tool_run(body),
             "/api/toolrun": lambda: app.tool_record(body),
             "/api/pick": lambda: app.pick(body),
