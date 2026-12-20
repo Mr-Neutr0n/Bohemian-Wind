@@ -42,7 +42,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-READER = "esmap.py 0.2.0-dev"
+READER = "esmap.py 0.2.1-dev"
 FORMAT = "ESMAP wind measurement CSV (ENERGYDATA.info)"
 SENSOR = re.compile(r"^(?P<kind>SW|SE|NW|NE|S|N|E|W|WD|T|P|RH)(?P<h>\d+(?:\.\d+)?)$")
 KIND = {"WD": "D", "T": "TA", "P": "PA", "RH": "RH"}       # everything else is a cup (boom direction + height)
@@ -67,14 +67,20 @@ def _header_index(lines: list) -> int | None:
     return None
 
 
-NAMED = re.compile(r"^(?P<kind>[adtph])(?P<h>\d+(?:\.\d+)?)(?:T(?P<boom>\d+)deg)?_(?P<what>wind_speed|wind_direction|"
-                   r"temperature|air_pressure|relative_humidity)_(?P<stat>mean|stddev|max|min)$")
-NAMED_KIND = {"a": "V", "d": "D", "t": "TA", "p": "PA", "h": "RH"}
+NAMED = re.compile(r"^(?P<kind>[a-z])(?P<h>\d+(?:\.\d+)?)(?P<tag>[A-Za-z][A-Za-z0-9.]*)?$")     # a80, a80T0deg, a80T, d58.5
+NAMED_BOOM = re.compile(r"^T(?P<deg>\d+(?:\.\d+)?)deg$")
+NAMED_WHAT = {("a", "wind_speed"): "V", ("d", "wind_direction"): "D", ("t", "temperature"): "TA", ("p", "air_pressure"): "PA",
+              ("h", "relative_humidity"): "RH", ("h", "humidity"): "RH"}
 NAMED_STAT = {"mean": "Avg", "stddev": "Std", "max": "Max", "min": "Min"}
-LIDAR = re.compile(r"^(?P<h>\d+(?:\.\d+)?)m (?P<what>Wind Speed Dispersion|Wind Speed min|Wind Speed max|Wind Speed|"
-                   r"Wind Direction) \(")
-LIDAR_COL = {"Wind Speed": ("V", "Avg"), "Wind Speed Dispersion": ("V", "Std"), "Wind Speed min": ("V", "Min"),
-             "Wind Speed max": ("V", "Max"), "Wind Direction": ("D", "Avg")}
+LIDAR = re.compile(r"^(?P<h>\d+(?:\.\d+)?)m(?P<what>WindSpeedDispersion|WindSpeedmin|WindSpeedmax|WindSpeed|WindDirection)$")
+LIDAR_COL = {"WindSpeed": ("V", "Avg"), "WindSpeedDispersion": ("V", "Std"), "WindSpeedmin": ("V", "Min"),
+             "WindSpeedmax": ("V", "Max"), "WindDirection": ("D", "Avg")}
+TIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S")
+
+
+def _lidar_key(col: str) -> str:
+    """"80m Wind Speed min (m/s)" and "80mWindSpeedmin" both become "80mWindSpeedmin"."""
+    return re.sub(r"\s+", "", re.sub(r"\(.*?\)", "", col))
 
 
 def _layout(lines: list) -> str | None:
@@ -85,7 +91,7 @@ def _layout(lines: list) -> str | None:
     low = first.lower()
     if low.startswith("time,") and "_wind_speed_mean" in low:
         return "named"
-    if low.startswith("timestamp (end of interval),") and re.search(r"\d+m wind speed \(m/s\)", low):
+    if low.startswith("timestamp") and re.search(r"(?:^|,)\d+m ?wind ?speed(?: \(m/s\))?(?:,|$)", low):
         return "lidar"
     return None
 
@@ -129,7 +135,7 @@ def _read_header_text(path) -> dict:
     except UnicodeDecodeError:
         text = raw.decode("latin-1")
     out = {"heights": {}, "notes": [], "sensors": []}
-    block = ""
+    block, profile_heights = "", False
     for line in text.splitlines():
         line = line.strip().strip(",").strip()
         if not line:
@@ -140,13 +146,18 @@ def _read_header_text(path) -> dict:
         if block == "SENSOR SUMMARY":
             parts = [c.strip() for c in line.split(";" if ";" in line else ",")]
             if parts[0].lower().startswith("sensor manufacturer"):
+                profile_heights = len(parts) > 1 and "measurement" in parts[1].lower()
                 continue
+            if len(parts) >= 4 and parts[3].lower() == "lidar" and not profile_heights:
+                continue                                  # "Height" of a LiDAR is where the device stands, not where it measures
             if len(parts) >= 4 and re.match(r"^[\d.]+\s*m?$", parts[1]):
                 out["sensors"].append({"height_m": float(parts[1].rstrip("m ")), "kind": parts[3], "boom": parts[2],
                                        "from": parts[5] if len(parts) > 5 else ""})
             elif len(parts) == 1 and re.match(r"^[\d.]+$", parts[0]):            # LiDAR: one further height per line
                 out["sensors"].append({"height_m": float(parts[0]), "kind": "LiDAR", "boom": "", "from": ""})
             continue
+        if block == "FIELDS" and line.lower().startswith("timestamp") and "end of interval" in line.lower():
+            out["stamps_mark_end"] = True
         if block not in ("LOCATION", "TIME"):
             continue
         row = next(csv.reader([line]))
@@ -337,12 +348,19 @@ def _read_later(path, channels: dict, layout: str):
         text = raw.decode("latin-1")
     df = pd.read_csv(io.StringIO(text), low_memory=False)
     df.columns = [str(c).strip() for c in df.columns]
-    t = df.pop(df.columns[0]).astype(str).str.strip()
-    ts = pd.to_datetime(t, format="%Y-%m-%d %H:%M:%S" if layout == "lidar" else "%Y-%m-%d %H:%M", errors="coerce")
-    if ts.isna().mean() > 0.5:
-        ts = pd.to_datetime(t, errors="coerce")
-    bad = int(ts.isna().sum())
+    time_name = df.columns[0]
+    t = df.pop(time_name).astype(str).str.strip()
+    ts, bad = None, len(t) + 1
+    for fmt in TIME_FORMATS:                         # one format for the whole file: never a guess record by record
+        cand = pd.to_datetime(t, format=fmt, errors="coerce")
+        n = int(cand.isna().sum())
+        if n < bad:
+            ts, bad = cand, n
+        if n == 0:
+            break
     notes = []
+    if bad:
+        notes.append(f"ESMAP file: {bad:,} of {len(t):,} time stamps could not be read and their records are left out.")
     comments = df.pop("Comments") if "Comments" in df.columns else None
     if comments is not None:
         said = comments.dropna().astype(str).str.strip()
@@ -351,27 +369,32 @@ def _read_later(path, channels: dict, layout: str):
             notes.append(f"ESMAP file: the campaign's own remark on {len(said):,} of {len(df):,} records (why a value "
                          "was taken out or doubted) is in the Comments column of the file and is not carried into the checks.")
     df = df.apply(pd.to_numeric, errors="coerce")
+    df = df.mask(df.isin(list(MISSING)))             # some campaigns write 9999 where others write nan
     df.index = pd.DatetimeIndex(ts, name="Timestamp")
     df = df[df.index.notna()]
     n_missing = int(df.isna().sum().sum())
     sheet = header_sheet(path)
     head = read_header(sheet) if sheet else {}
-    data, units, column_map, left, count, booms = {}, {}, [], [], {}, {}
+    data, units, column_map, left, count = {}, {}, [], [], {}
     base_of = {}
     for c in df.columns:
+        extra = {}
         if layout == "named":
-            m = NAMED.match(c)
-            if not m:
-                left.append(c)
+            sensor, _, rest = c.partition("_")
+            what, _, stat = rest.rpartition("_")
+            m = NAMED.match(sensor)
+            kind = NAMED_WHAT.get((m.group("kind"), what)) if m else None
+            if kind is None or stat not in NAMED_STAT:
+                left.append(rest if m else c)
                 continue
-            sensor = c[:c.index("_")]
-            kind, tag, h = NAMED_KIND[m.group("kind")], NAMED_STAT[m.group("stat")], float(m.group("h"))
-            if m.group("boom") is not None:
-                booms[sensor] = m.group("boom")
+            tag, h = NAMED_STAT[stat], float(m.group("h"))
+            if m.group("tag"):
+                boom = NAMED_BOOM.match(m.group("tag"))
+                extra = {"boom_deg": float(boom.group("deg"))} if boom else {"mark": m.group("tag")}
         else:
-            m = LIDAR.match(c)
+            m = LIDAR.match(_lidar_key(c))
             if not m:
-                left.append(c)
+                left.append(re.sub(r"^\d+(?:\.\d+)?m ?", "", c))
                 continue
             kind, tag = LIDAR_COL[m.group("what")]
             h = float(m.group("h"))
@@ -380,8 +403,7 @@ def _read_later(path, channels: dict, layout: str):
             count[kind] = count.get(kind, 0) + 1
             hh = float((channels.get(sensor) or {}).get("height_m") or h)
             base_of[sensor] = f"{kind}{count[kind]}_{hh:g}m"
-            column_map.append({"esmap_column": sensor, "read_as": base_of[sensor],
-                               **({"boom_deg": float(booms[sensor])} if sensor in booms else {})})
+            column_map.append({"esmap_column": sensor, "read_as": base_of[sensor], **extra})
         v = df[c]
         if kind == "D" and tag == "Avg":
             off = (channels.get(sensor) or {}).get("direction_offset_deg")
@@ -392,18 +414,22 @@ def _read_later(path, channels: dict, layout: str):
         units[f"{base_of[sensor]}_{tag}"] = UNITS[kind]
     if not any(k.startswith("V") and k.endswith("_Avg") for k in data):
         raise ValueError("no wind speed columns in this ESMAP file")
-    kinds_left = sorted({re.sub(r"^(?:[a-z]\d+(?:\.\d+)?(?:T\d+deg)?_|\d+(?:\.\d+)?m )", "", c) for c in left})
+    kinds_left = sorted(set(left))
     if kinds_left:
-        notes.append("ESMAP file: columns not read (gusts, turbulence and LiDAR signal figures, and weather readings "
-                     "that carry no height): " + ", ".join(kinds_left[:10]) + ".")
+        notes.append("ESMAP file: columns not read (gusts, turbulence, vertical wind, instrument health and signal "
+                     "figures, and weather readings that carry no height): " + ", ".join(kinds_left[:14])
+                     + (f" and {len(kinds_left) - 14} more" if len(kinds_left) > 14 else "") + ".")
     if layout == "lidar":
         notes.append("ESMAP LiDAR file: each time stamp marks the END of its ten minutes, as published; it is not moved. "
-                     "Shift it before comparing record by record with a mast whose stamps mark the start.")
+                     "Shift it before comparing record by record with a mast whose stamps mark the start."
+                     if "end of interval" in time_name.lower() or head.get("stamps_mark_end") else
+                     "ESMAP LiDAR file: the file does not say whether a time stamp marks the start or the end of its ten "
+                     "minutes; it is kept as published.")
     if sheet:
         notes.append(f"ESMAP file: site details from the header file {sheet.name}.")
         if head.get("time_zone"):
             notes.append(f"ESMAP file: time stamps in {head['time_zone']}, as the header gives them.")
-        want = sorted({x["height_m"] for x in head.get("sensors", []) if x["kind"] in ("anemometer", "LiDAR")})
+        want = sorted({x["height_m"] for x in head.get("sensors", []) if x["kind"].lower() in ("anemometer", "lidar")})
         got = sorted({float(b.split("_")[1].rstrip("m")) for b in base_of.values() if b.startswith("V")})
         if want and want != got:
             notes.append("ESMAP file: the header lists wind speed at " + ", ".join(f"{h:g}" for h in want) + " m; the "
