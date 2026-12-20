@@ -110,3 +110,123 @@ def test_a_folder_of_esmap_files_runs_through_the_checks(tmp_path):
     assert res["shear_alpha"] == pytest.approx(0.15, abs=0.01)
     found = " | ".join(res["findings"])
     assert "taken as metres" not in found
+
+
+NAMED_HEADER = """The wind measurement campaign that has generated this data was commissioned by The World Bank.
+
+LOCATION
+Site Name : ZZ_Wind_Testplain
+Equipment : 80 m Square Guyed Lattice Tower
+Elevation (m) : 900
+Latitude (positive North,decimal degrees) : 9.5
+Longitude (positive East,decimal degrees) : 41.25
+
+TIME
+Time Zone : UTC+0:00
+10 minute averaged data, computed from at least 1 Hz observations
+
+SENSOR SUMMARY
+Sensor manufacturer;Height;Orientation;Sensor Type;Model;Start Date;End Date;Serial Number;Slope;Offset
+Maker;80m;0°;anemometer;A;20190101;20190201;1;0.046;0.24
+Maker;80m;0°;anemometer;A;20190201;-;1;0.0461;0.25
+Maker;80m;180°;anemometer;A;20190101;-;2;0.046;0.24
+Maker;78m;180°;wind_vane;B;20190101;-;3;1;0
+Maker;60m;0°;anemometer;A;20190101;-;4;0.046;0.24
+Maker;40m;0°;anemometer;A;20190101;-;5;0.046;0.24
+Maker;10m;0°;thermometer;C;20190101;-;6;55;-86
+
+FIELDS
+time : Date and Time according to ISO8601 (YYYY-MM-DD hh:mm)
+"""
+
+
+def write_named(path, t, u, blank=()):
+    sens = [("a40", (40 / 80) ** 0.15), ("a60", (60 / 80) ** 0.15), ("a80T0deg", 1.0), ("a80T180deg", 1.01)]
+    cols = ["time"] + [f"{s}_wind_speed_{k}" for s, _ in sens for k in ("min", "max", "mean", "stddev", "Gust")] \
+        + [f"{s}_turbulence_intensity" for s, _ in sens] + ["d78_wind_direction_mean", "d78_wind_direction_stddev",
+                                                            "d78_wind_direction_GustDir", "t10_temperature_mean", "Comments"]
+    rows = []
+    for i, ts in enumerate(t):
+        cells = [ts.strftime("%Y-%m-%d %H:%M")]
+        for _, k in sens:
+            m = u[i] * k
+            cells += [f"{0.7 * m:.4f}", f"{1.3 * m:.4f}", f"{m:.4f}", f"{0.1 * m:.4f}", f"{1.25 * m:.4f}"]
+        cells += ["0.1"] * 4 + ["95.0", "4.0", "97.0", "21.5", ""]
+        if i in blank:
+            cells[11:16] = ["nan"] * 5
+            cells[-1] = "a80T0deg_wind_speed (flat line);"
+        rows.append(",".join(cells))
+    path.write_text(",".join(cols) + "\n" + "\n".join(rows) + "\n", encoding="utf-8")
+
+
+def test_the_named_column_mast_layout_is_read_with_its_text_header(tmp_path):
+    t, v = _mast(start="2019-01-01", days=40)
+    f = tmp_path / "wind-measurements_testland_testplain_wb-esmap_qc.csv"
+    write_named(f, t, v["SW80"], blank=range(50, 80))
+    (tmp_path / "wind-measurements_testland_testplain_wb-esmap_header.csv").write_text(NAMED_HEADER, encoding="utf-8-sig")
+    assert esmap.looks_like_esmap(f) and toa5_mast.text_reader(f) is esmap.read_esmap
+    assert not esmap.looks_like_esmap(tmp_path / "wind-measurements_testland_testplain_wb-esmap_header.csv")
+    info, df = esmap.read_esmap(f)
+    assert [c for c in df.columns if c.endswith("_Avg")] == ["V1_40m_Avg", "V2_60m_Avg", "V3_80m_Avg", "V4_80m_Avg",
+                                                              "D1_78m_Avg", "TA1_10m_Avg"]
+    assert not [c for c in df.columns if "Gust" in c or "turbulence" in c]          # worked out by the publisher: left out
+    assert len(df) == len(t) and df["V3_80m_Avg"].isna().sum() == 30
+    assert df["V3_80m_Avg"].mean() == pytest.approx(np.delete(v["SW80"], range(50, 80)).mean(), rel=1e-4)
+    assert df["V3_80m_Max"].iloc[0] == pytest.approx(1.3 * v["SW80"][0], rel=1e-3)
+    booms = {m["esmap_column"]: m.get("boom_deg") for m in info["column_map"]}
+    assert booms["a80T0deg"] == 0.0 and booms["a80T180deg"] == 180.0 and booms["a60"] is None
+    assert info["station"] == "ZZ_Wind_Testplain" and info["site"] == {"lat": 9.5, "lon": 41.25, "elevation_m": 900.0,
+                                                                        "elevation_in_m": True, "utc_offset_h": 0.0}
+    notes = " | ".join(info["notes"])
+    assert "remark on 30 of" in notes and "time stamps in UTC+0:00" in notes and "more than one calibration period" in notes
+    assert "the header lists" not in notes                                           # 40, 60 and 80 m on both sides
+
+
+def test_a_folder_with_the_named_layout_runs_through_the_checks(tmp_path):
+    data = tmp_path / "mast"
+    data.mkdir()
+    t, v = _mast(start="2019-01-01", days=45)
+    write_named(data / "wind-measurements_testland_testplain_wb-esmap_qc.csv", t, v["SW80"])
+    (data / "wind-measurements_testland_testplain_wb-esmap_header.csv").write_text(NAMED_HEADER, encoding="utf-8-sig")
+    det = intake.detect(data)
+    assert det["format"] == "esmap" and det["counts"]["esmap"] == 1
+    res = intake.run_checks(data, tmp_path / "out", site_name="Testplain", log=lambda m: None)
+    assert res["top_height_m"] == 80.0 and res["lat"] == pytest.approx(9.5) and res["lon"] == pytest.approx(41.25)
+    assert res["shear_alpha"] == pytest.approx(0.15, abs=0.01)
+
+
+def test_the_lidar_layout_is_read_and_a_height_the_header_does_not_list_is_said(tmp_path):
+    t = pd.date_range("2020-01-01 00:10", periods=300, freq="10min")
+    u = 6.0 + np.sin(np.arange(300) / 20)
+    heights = (40, 80, 120)
+    cols = ["Timestamp (end of interval)", "Int Temp (\xb0C)", "Vbatt (V)"]
+    for h in heights:
+        cols += [f"{h}m Wind Speed (m/s)", f"{h}m Wind Speed Dispersion (m/s)", f"{h}m Wind Speed min (m/s)",
+                 f"{h}m Wind Speed max (m/s)", f"{h}m Wind Direction (\xb0)", f"{h}m Z-wind (m/s)", f"{h}m CNR (dB)",
+                 f"{h}m Data Availability (%)"]
+    rows = []
+    for i, ts in enumerate(t):
+        cells = [ts.strftime("%Y-%m-%d %H:%M:%S"), "30.1", "12.4"]
+        for h in heights:
+            m = u[i] * (h / 80) ** 0.2
+            cells += ([f"{m:.2f}", "0.80", f"{0.6 * m:.2f}", f"{1.4 * m:.2f}", "110.5", "0.02", "-18.0", "97"]
+                      if not (h == 120 and i < 100) else ["NaN"] * 7 + ["0"])
+        rows.append(",".join(cells))
+    f = tmp_path / "wind-measurements_testland_testlidar_wb-esmap_qc.csv"
+    f.write_bytes((",".join(cols) + "\n" + "\n".join(rows) + "\n").encode("latin-1"))    # as published: not UTF-8
+    (tmp_path / "wind-measurements_testland_testlidar_wb-esmap_header.csv").write_bytes((
+        "Commissioned by The World Bank\n\nLOCATION,\nSite Name,Testlidar\nEquipment,LiDAR\nElevation (m),1500\n"
+        "\"Latitude (positive North, decimal degrees)\",9.75\n\"Longitude (positive East, decimal degrees)\",39.5\n,\n"
+        "TIME,\nTime Zone,UTC+0\n,\nSENSOR SUMMARY,\nSensor manufacturer,Measurement Heights,Orientation,Sensor Type,"
+        "Model,Start Date,End Date,Serial Number,Slope,Offset\nMaker,40,+12.6,LiDAR,Profiler,01/01/20,-,X1,0,0\n,80\n,\n"
+        "FIELDS,\nXm Wind Direction (\xb0),Mean wind Direction\n").encode("latin-1"))
+    assert esmap.looks_like_esmap(f)
+    info, df = esmap.read_esmap(f)
+    assert [c for c in df.columns if c.endswith("_Avg")] == ["V1_40m_Avg", "D1_40m_Avg", "V2_80m_Avg", "D2_80m_Avg",
+                                                              "V3_120m_Avg", "D3_120m_Avg"]
+    assert "V2_80m_Std" in df.columns and not [c for c in df.columns if "CNR" in c or "Z-wind" in c or "Avail" in c]
+    assert df["V2_80m_Avg"].mean() == pytest.approx(np.round(u, 2).mean(), rel=1e-6) and df["V3_120m_Avg"].isna().sum() == 100
+    assert info["model"] == "ESMAP LiDAR profile CSV" and info["site"]["lat"] == 9.75 and info["site"]["utc_offset_h"] == 0.0
+    notes = " | ".join(info["notes"])
+    assert "marks the END of its ten minutes" in notes
+    assert "the header lists wind speed at 40, 80 m; the data columns give 40, 80, 120 m" in notes
