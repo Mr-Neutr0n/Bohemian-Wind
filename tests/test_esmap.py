@@ -230,3 +230,56 @@ def test_the_lidar_layout_is_read_and_a_height_the_header_does_not_list_is_said(
     notes = " | ".join(info["notes"])
     assert "marks the END of its ten minutes" in notes
     assert "the header lists wind speed at 40, 80 m; the data columns give 40, 80, 120 m" in notes
+
+
+def test_the_other_spellings_of_the_named_layout_lose_no_anemometer(tmp_path):
+    """Seen in the published campaigns: two makes of cup at one height (a80T, a80V), booms with decimals, a boom the
+    file calls "nan", humidity without "relative", 9999 for a missing value and day-first time stamps."""
+    t = pd.date_range("2018-03-10", periods=144 * 20, freq="10min")                 # runs past day 12: day and month cannot swap
+    u = 5.0 + np.sin(np.arange(len(t)) / 30)
+    names = ["a20T245.0deg", "a60Tnandeg", "a80T", "a80V"]
+    cols = ["time"] + [f"{s}_wind_speed_{k}" for s in names for k in ("mean", "stddev")] + [
+        "a80T_turbulence_intensity", "a80T_vertical_wind_speed_mean", "a80T_met_wind_speed_mean", "d78.5_wind_direction_mean",
+        "h5_humidity_mean", "t76_temperature_mean", "t76_temperature_internal_upper", "v1_voltage_internal_mean"]
+    rows = []
+    for i, ts in enumerate(t):
+        cells = [ts.strftime("%d/%m/%Y %H:%M")]
+        for k in (0.8, 0.95, 1.0, 1.02):
+            cells += [f"{u[i] * k:.3f}", "0.500"] if i >= 40 else ["9999", "9999"]
+        rows.append(",".join(cells + ["0.1", "-0.2", "77.0", "270.0", "60.0", "25.0", "31.0", "12.1"]))
+    f = tmp_path / "wind-measurements_testland_testridge_wb-esmap-qc.csv"
+    f.write_text(",".join(cols) + "\n" + "\n".join(rows) + "\n")
+    info, df = esmap.read_esmap(f)
+    assert [c for c in df.columns if c.endswith("_Avg")] == ["V1_20m_Avg", "V2_60m_Avg", "V3_80m_Avg", "V4_80m_Avg",
+                                                              "D1_78.5m_Avg", "RH1_5m_Avg", "TA1_76m_Avg"]
+    assert len(df) == len(t) and info["bad_lines"] == 0 and df.index[-1] == t[-1]    # every day-first stamp read
+    assert df["V3_80m_Avg"].isna().sum() == 40 and df["V3_80m_Avg"].max() < 7        # 9999 is a gap, never a wind speed
+    assert df["V4_80m_Avg"].mean() == pytest.approx((u[40:] * 1.02).mean(), rel=1e-3)
+    marks = {m["esmap_column"]: m for m in info["column_map"]}
+    assert marks["a20T245.0deg"]["boom_deg"] == 245.0 and marks["a80T"]["mark"] == "T" and marks["a80V"]["mark"] == "V"
+    assert marks["a60Tnandeg"].get("mark") == "Tnandeg"
+    notes = " | ".join(info["notes"])
+    assert "met_wind_speed_mean" in notes and "vertical_wind_speed_mean" in notes and "temperature_internal_upper" in notes
+
+
+def test_a_lidar_file_with_run_together_column_names_is_read(tmp_path):
+    t = pd.date_range("2017-06-04 10:50", periods=50, freq="10min")
+    cols = ["Timestamp", "IntTemp", "Vbatt"] + [f"{h}m{w}" for h in (40, 100) for w in (
+        "WindSpeed", "WindSpeedDispersion", "WindSpeedmax", "WindSpeedmin", "WindDirection", "Zwind", "CNR", "DataAvailability")]
+    rows = [",".join([ts.strftime("%Y-%m-%d %H:%M:%S"), "33.4", "NaN", "9.35", "0.57", "10.10", "8.24", "163.4", "0.08",
+                      "-15.2", "76.0", "10.86", "0.22", "11.30", "10.53", "159.8", "0.08", "-13.0", "76.0"]) for ts in t]
+    f = tmp_path / "wind-measurements_testland_testcoast_wb-esmap_qc.csv"
+    f.write_text(",".join(cols) + "\n" + "\n".join(rows) + "\n")
+    assert esmap.looks_like_esmap(f)
+    info, df = esmap.read_esmap(f)
+    assert list(df.columns) == ["V1_40m_Avg", "V1_40m_Std", "V1_40m_Max", "V1_40m_Min", "D1_40m_Avg",
+                                "V2_100m_Avg", "V2_100m_Std", "V2_100m_Max", "V2_100m_Min", "D2_100m_Avg"]
+    assert df["V2_100m_Avg"].mean() == pytest.approx(10.86) and df["V1_40m_Max"].iloc[0] == 10.10 and len(df) == 50
+    assert any("does not say whether a time stamp marks the start or the end" in n for n in info["notes"])
+    (tmp_path / "wind-measurements_testland_testcoast_wb-esmap_header.csv").write_text(
+        "LOCATION,,,\nSite Name,Testcoast,,\nElevation (m),5,,\n,,,\nTIME,,,\nTime Zone,UTC+0,,\n,,,\nSENSOR SUMMARY,,,\n"
+        "Sensor manufacturer,Height,Orientation,Sensor Type,Model\nMaker, 7 m,+18,LiDAR,Profiler\n,,,\nFIELDS,,,\n"
+        "Timestamp,Date and Time according to ISO8601 (YYYY-MM-DD hh:mm:ss) (end of interval),,\n")
+    info, _ = esmap.read_esmap(f)
+    notes = " | ".join(info["notes"])                 # the 7 m is where the device stands: never read as a measuring height
+    assert "the header lists" not in notes and "marks the END of its ten minutes" in notes and info["station"] == "Testcoast"

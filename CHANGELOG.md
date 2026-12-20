@@ -7,7 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
-- The World Bank's public masts and LiDAR profiles in the later layouts (as published for Ethiopia) now open like any other measurement file, with the site details from the text header beside them.
+- The World Bank's public masts and LiDAR profiles in the layouts published for Ethiopia, Nepal, Pakistan, Papua New Guinea, the Maldives, Samoa and Bangladesh now open like any other measurement file, with the site details from the text header beside them.
 - Drag a turbine on the site map and a preliminary estimate of the energy shows at once, beside the completed run it is measured against. It is marked Preliminary, is never saved and never reaches a report; the full calculation runs when you ask, and only its result is kept.
 - A run of step 4 can be cancelled at any point: what it had written is put back, and the last completed result and its files stay exactly as they were. Return to original takes a move back without a rerun. Turbines dragged while a run is going on stay a draft and are not replaced by its result.
 - The site map opens on the turbines, so each can be told apart and dragged.
