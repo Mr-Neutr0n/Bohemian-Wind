@@ -267,7 +267,8 @@ class App:
     # ---------- runs ----------
 
     def halt(self) -> dict:
-        """Ask the running step to stop. Only long steps look (the CFD runs); the others finish."""
+        """Ask the running step to stop. The CFD runs look at each check; step 4 looks until it starts writing its
+        results, so a cancelled layout run leaves the last completed result as it was. The other steps finish."""
         job = next((j for j in self.jobs.values() if j.status == "running"), None)
         if job is None:
             raise ProjectError("Nothing is running.")
@@ -299,6 +300,8 @@ class App:
                         job.done.append(step)
                     except ProjectError as e:
                         job.error, job.kind, job.status = str(e), error_kind(e), "error"
+                        if type(e).__name__ == "RunCancelled":
+                            job.kind = "cancelled"
                         break
                     except Exception as e:  # noqa: BLE001  (shown to the user with the details kept in the log)
                         job.say(traceback.format_exc())
@@ -432,7 +435,16 @@ class App:
             raise ProjectError("A step is running. Wait for it to finish, then save.")
         try:
             if body.get("action") == "turbines":
+                was = p.s["layout"].get("positions_file") or ""
                 saved = sitemap.save_turbines(p, body.get("turbines") or [])
+                if saved.get("file"):                       # remembered while the program runs, so the move can be taken back
+                    self.map_before = {"folder": str(p.folder), "positions_file": was, "saved": saved["file"]}
+            elif body.get("action") == "restore":
+                b = getattr(self, "map_before", None)
+                if not b or b["folder"] != str(p.folder) or (p.s["layout"].get("positions_file") or "") != b["saved"]:
+                    raise ProjectError("There is no move from the map to take back: the positions step 4 uses were set another way.")
+                p.update("layout", {"positions_file": b["positions_file"]})
+                saved, self.map_before = {"restored": b["positions_file"] or "the layout as step 4 placed it"}, None
             elif body.get("action") == "boundary":
                 saved = sitemap.save_boundary(p, body.get("ring") or [])
             else:
@@ -440,6 +452,24 @@ class App:
         except sitemap.SiteMapError as e:
             raise ProjectError(str(e)) from e
         return {"saved": saved, "state": self.state()}
+
+    def preview(self, body: dict) -> dict:
+        """What moving the turbines would do, estimated in a moment from the last completed run (bohemian_wind.preview).
+        Nothing is saved and no result changes. It answers while a run is going on, too."""
+        from .. import preview  # noqa: PLC0415
+        p = self.need_project()
+        lay = p.result("layout")
+        key = (str(p.folder), (lay or {}).get("at"))
+        try:
+            ctx = getattr(self, "_preview_ctx", None)
+            if ctx is None or (ctx.folder, ctx.at) != key:
+                ctx = self._preview_ctx = preview.Context(p)
+            out = preview.estimate(ctx, body.get("turbines") or [])
+        except preview.PreviewError as e:
+            raise ProjectError(str(e)) from e
+        out["rev"] = body.get("rev")
+        out["layout_out_of_date"] = bool(p.stale_reason("layout"))
+        return out
 
     def layout_action(self, body: dict) -> dict:
         """Keep, copy, change, use and compare alternative layouts (bohemian_wind.layouts)."""
@@ -694,6 +724,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
             "/api/sitemap": lambda: app.sitemap_action(body),
+            "/api/preview": lambda: app.preview(body),
             "/api/terrain": lambda: app.terrain_action(body),
             "/api/tool": lambda: app.tool_run(body),
             "/api/toolrun": lambda: app.tool_record(body),

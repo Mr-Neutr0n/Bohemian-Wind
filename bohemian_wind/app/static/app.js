@@ -444,7 +444,7 @@
     return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
   };
   const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
-  const viewName = v => v === 'home' ? 'Overview' : `${STEP[v].n}. ${STEP[v].title}`;
+  const viewName = v => v === 'sitemap' ? 'Site map' : STEP[v] ? `${STEP[v].n}. ${STEP[v].title}` : 'Overview';      // every place a project can be left at
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
@@ -533,6 +533,7 @@
     return `<section class="card"><div class="working">${ICON.cups}<div><h2 id="w-title">Working: ${esc(STEP[cur].title.toLowerCase())}${many}</h2>
       <p class="note">${S.project && S.project.map.engine === 'cfd' && ['map', 'layout', 'environment', 'pack'].includes(cur) ? 'A CFD run takes from an hour to several. You can close this window: the run goes on, and starting Bohemian Wind again brings you back to it.' : 'This can take from a few seconds to a few minutes.'} You can look at the other steps meanwhile.</p>
       ${S.project && S.project.map.engine === 'cfd' && cur === 'map' ? '<button class="btn" type="button" data-act="halt">Stop the CFD run</button>' : ''}
+      ${cur === 'layout' ? '<button class="btn" type="button" data-act="cancel-run">Cancel the run</button>' : ''}
       <div class="logbox" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></div></div></section>`;
   }
 
@@ -545,6 +546,8 @@
     terrain: () => ({ head: 'Terrain is unavailable for this boundary. Terrain-dependent results are paused.',
       more: '<p class="note">Nothing is asked of the internet until you run the step again. The mast analysis, the boundary and every tool that needs no terrain stay available.</p>',
       acts: '<button class="btn primary" type="button" data-act="load-terrain">Load local terrain</button>' }),
+    cancelled: () => ({ head: 'This run didn’t finish.',
+      more: '<p class="note">You cancelled it before anything was written, so nothing was replaced.</p>', acts: '' }),
     noise_input: () => ({ head: 'The turbines have no sound power data. Add it to calculate noise.',
       more: '<p class="note">No noise result is shown: a missing input is never counted as no homes over the level. Shadow flicker does not need it and can run on its own.</p>',
       acts: '<button class="btn primary" type="button" data-act="review-noise">Review the sound power</button><button class="btn" type="button" data-go="tool:flicker">Run shadow flicker on its own</button>' }),
@@ -1174,28 +1177,31 @@
   }
 
   // ---------- the site map: terrain and wind as pictures, the site's shapes, turbines that can be dragged ----------
-  const SM = { map: null, data: null, stamp: '', moved: false, drawing: null, top: null, markers: [], homes: [], cache: null, cacheFor: '' };
+  const SM = { map: null, data: null, stamp: '', moved: false, drawing: null, top: null, markers: [], homes: [], cache: null, cacheFor: '',
+    rev: 0, draft: null, preview: null, runRev: null, late: false };      // the draft: turbines dragged and not yet run; rev counts the edits
   const smStamp = () => S.project ? S.project.folder + '|' + ['data', 'map', 'layout'].map(k => ((stepOf(k) || {}).result || {}).at || '').join('|') + '|' + (S.project.layout.boundary_file || '') : '';
   function renderSiteMap() {
     const busy = !!(job && job.status === 'running');
     if (!document.getElementById('sitemap')) {
       main.innerHTML = `<div class="page step-page sitemap-page"><header><div class="step">Site map</div><h1>${esc(S.project.name)}</h1>
-        <p>The site on one map: terrain, wind, boundary, zones, homes and turbines. Drag a turbine to move it, or draw a boundary; the layout step then runs from what you saved. It works with no connection.</p></header>
+        <p>The site on one map: terrain, wind, boundary, zones, homes and turbines. Drag a turbine and a preliminary estimate of the energy shows at once; the full calculation runs when you ask, and only its result is kept. It works with no connection.</p></header>
         <div class="card smbar"><div class="links">
-          <button class="btn" type="button" data-sm="save" disabled>Save the moved turbines and run the layout again</button>
-          <button class="btn" type="button" data-sm="undo" disabled>Put them back</button>
+          <button class="btn primary" type="button" data-sm="save" disabled>Run updated layout</button>
+          <button class="btn" type="button" data-sm="undo" disabled>Return to original</button>
+          <button class="btn" type="button" data-sm="stoprun" hidden>Cancel the run</button>
           <button class="btn" type="button" data-sm="draw">Draw a site boundary</button>
           <button class="btn" type="button" data-sm="finish" hidden>Finish the boundary</button>
           <button class="btn quiet" type="button" data-sm="cancel" hidden>Cancel</button></div>
           <div class="smswipe"><label for="sm-swipe">Swipe: wind map over the terrain</label><input id="sm-swipe" type="range" min="0" max="100" value="100"></div>
           <label class="smonline"><input type="checkbox" id="sm-online"> Street map from the internet (OpenStreetMap). This sends the area you look at to its servers.</label>
+          <p class="smline" id="sm-line" role="status"></p>
           <p class="hint" id="sm-note"></p></div>
         <div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div>
+        <div id="sm-preview" aria-live="polite"></div>
         <p class="hint">Positions on this map are for screening. For full GIS work, open the project's files in QGIS.</p></div>`;
       SM.stamp = '';
     }
-    const save = main.querySelector('[data-sm="save"]');
-    if (save) save.disabled = busy || !SM.moved;
+    smButtons(); drawPreview();
     if (busy) return;
     if (SM.stamp !== smStamp()) loadSiteMap();
   }
@@ -1210,7 +1216,9 @@
     if (SM.map) SM.map.remove();
     const map = SM.map = L.map(el, { zoomControl: true, attributionControl: true, zoomSnap: 0.25 });
     map.attributionControl.setPrefix('');
-    if (d.bounds) map.fitBounds(d.bounds); else map.setView(d.centre || [0, 0], d.centre ? 12 : 2);
+    // the full map opens on the turbines, so that each can be told apart and dragged; the small one shows the whole site
+    const tb = full && (d.turbines || []).length > 1 ? L.latLngBounds(d.turbines.map(t => [t.lat, t.lon])).pad(0.3) : null;
+    if (tb) map.fitBounds(tb); else if (d.bounds) map.fitBounds(d.bounds); else map.setView(d.centre || [0, 0], d.centre ? 12 : 2);
     const over = {};
     SM.top = null;
     (d.overlays || []).forEach(o => {
@@ -1235,11 +1243,11 @@
     (d.turbines || []).forEach(t => {
       const m = L.marker([t.lat, t.lon], { draggable: full, title: full ? `${t.id}: drag to move` : t.id, icon: L.divIcon({ className: 'sm-turbine', html: `<b>${esc(t.id.replace(/^T0?/, ''))}</b>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map);
       m.bindTooltip(`${t.id}${ok(t.p50_mwh) ? `: ${num(t.p50_mwh, 0)} MWh a year, wake ${num(t.wake_loss_pct, 1)} %` : ''}`);
-      m.on('dragend', () => { SM.moved = true; m.getElement().classList.add('moved'); smButtons(); });
+      m.on('dragend', () => { m.getElement().classList.add('moved'); smDragged(); });
       m.on('click', () => select('turbine', t.id, 'map'));
-      SM.markers.push({ id: t.id, marker: m, lat: t.lat, lon: t.lon });
+      SM.markers.push({ id: t.id, marker: m, lat: t.lat, lon: t.lon, tip: m.getTooltip() ? m.getTooltip().getContent() : t.id });
     });
-    L.control.layers(null, over, { collapsed: !full }).addTo(map);
+    L.control.layers(null, over, { collapsed: true }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
     map.on('mousemove', e => { const c = document.getElementById('coords'); if (c) c.textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`; });
     map.on('mouseout', () => { const c = document.getElementById('coords'); if (c) c.textContent = ''; });
@@ -1248,19 +1256,89 @@
     if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run step 4 to place them.' : '');
     const sw = document.getElementById('sm-swipe');
     if (sw) { sw.disabled = !SM.top; sw.value = 100; }
-    smButtons();
+    // A draft outlives the map being drawn again. A run that finishes clears it only when it was run for these very
+    // positions: after a later drag, the finished result is for the earlier edit and the newer one stays a draft.
+    if (full) {                                  // the small map on a step's page leaves the draft alone
+      const ran = SM.runRev; SM.runRev = null;
+      if (SM.draft && (ran === null || SM.draft.rev > ran || (stepOf('layout') || {}).status !== 'done')) {
+        SM.late = ran !== null && SM.draft.rev > ran;
+        SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
+        if (SM.moved) previewNow(); else { SM.draft = null; SM.preview = null; SM.late = false; }
+      } else { SM.draft = null; SM.preview = null; SM.late = false; }
+    }
+    smButtons(); drawPreview();
     applySelection('render');
   }
+  const smPositions = () => SM.markers.map(m => ({ id: m.id, lat: m.marker.getLatLng().lat, lon: m.marker.getLatLng().lng }));
+  function smDragged() {
+    SM.moved = true; SM.rev += 1;
+    SM.draft = { rev: SM.rev, pos: Object.fromEntries(SM.markers.map(m => [m.id, [m.marker.getLatLng().lat, m.marker.getLatLng().lng]])) };
+    if (lastError && lastError.kind === 'cancelled') lastError = null;
+    smButtons(); previewNow();
+  }
+  async function previewNow() {
+    const rev = SM.rev, t0 = performance.now();
+    let r;
+    try { r = await api('/api/preview', { turbines: smPositions(), rev }); } catch (e) { if (rev === SM.rev) { SM.preview = { error: e.message }; drawPreview(); } return; }
+    if (r.rev !== SM.rev || !SM.draft) return;          // an answer to an earlier edit never replaces a newer one
+    r.shown_ms = Math.round(performance.now() - t0);
+    SM.preview = r;
+    SM.markers.forEach(m => { const q = r.turbines.find(x => x.id === m.id); if (q && q.moved_m >= 1) m.marker.setTooltipContent(`${m.id}: preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'} (completed run: ${num(q.completed_mwh, 0)})`); });
+    drawPreview();
+  }
+  function drawPreview() {
+    const el = document.getElementById('sm-preview');
+    if (!el) return;
+    const busy = !!(job && job.status === 'running'), P = SM.preview;
+    let h = '';
+    if (lastError && lastError.kind === 'cancelled' && !busy) {
+      const had = !!((stepOf('layout') || {}).result);
+      h += `<section class="card alert recover" role="alert"><h2>${ICON.warn}This run didn’t finish.</h2>
+        <p class="note">You cancelled it before anything was written. ${had ? 'Your last completed result is unchanged and is still the one every screen, export and report uses.' : ''} The turbines stay where you dragged them, as a draft. Step 4 is marked out of date for the positions you sent, until you retry or return to the original.</p>
+        <div class="links"><button class="btn primary" type="button" data-sm="save">Retry</button><button class="btn" type="button" data-sm="undo">Return to original</button></div></section>`;
+    }
+    if (P && P.error) h += `<section class="card alert" role="alert"><p class="note">No preview: ${esc(P.error)}</p></section>`;
+    else if (P && SM.moved) {
+      const moved = P.turbines.filter(t => t.moved_m >= 1);
+      const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), Math.abs(v) < 10 ? 2 : 1);
+      h += `<section class="card smpreview"><h2><span class="chip prelim">Preliminary</span> Draft: ${moved.length} turbine${moved.length === 1 ? '' : 's'} moved, not yet calculated</h2>
+        <div class="tiles">
+          ${tile('Energy, preliminary', P.total_gwh === null ? 'not available' : `about ${num(P.total_gwh, 1)} <small>GWh a year</small>`, P.total_gwh === null ? 'a turbine is off the wind map' : `${sign(P.change_gwh)} GWh against the completed run (${num(P.completed_gwh, 1)})`, true)}
+          ${tile('Capacity', `${num(P.capacity_mw, 1)} <small>MW</small>`, `${P.turbines.length} turbines, unchanged`)}
+          ${tile('Completed run', `${num(P.completed_gwh, 1)} <small>GWh a year</small>`, `of ${esc(when(P.based_on_run) || 'the last run')}; still the result in use`)}
+        </div>
+        ${SM.late ? '<p class="note warn"><b>The run that just finished was for your earlier positions.</b> Its result is kept as the completed run. These later moves are still a draft.</p>' : ''}
+        ${busy ? '<p class="note">A run is going on for the positions you sent. Moves made since then stay a draft and will not be replaced by its result. It can be cancelled until it starts writing its results.</p>' : ''}
+        ${table(['Turbine', 'Moved, m', 'Preliminary, MWh a year', 'Completed run', 'Change'], moved.map(t => [esc(t.id), num(t.moved_m, 0), t.preliminary_mwh === null ? 'not available' : num(t.preliminary_mwh, 0), num(t.completed_mwh, 0), t.change_mwh === null ? '' : sign(t.change_mwh)]), [1, 2, 3, 4])}
+        ${(P.warnings || []).length ? `<ul class="plain warn">${P.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+        <p class="note"><b>Out of date for this draft:</b> ${P.out_of_date_for_draft.map(esc).join(', ')}. They show the completed run until you run the updated layout; noise and shadow flicker then need their own run.</p>
+        <p class="hint">A preview is a screening aid, never a result: it is not saved, and no export, report or decision record reads it. ${esc(P.not_checked)} ${esc(P.method)} Shown in ${num(P.shown_ms, 0)} ms.</p></section>`;
+    }
+    el.innerHTML = h;
+    const line = document.getElementById('sm-line');       // one line above the map, so the map does not jump while it is being worked on
+    if (line) line.innerHTML = lastError && lastError.kind === 'cancelled' && !busy ? '<b class="warn">The run was cancelled: nothing was replaced.</b> Retry or return to the original, below the map.'
+      : P && !P.error && SM.moved ? `<span class="chip prelim">Preliminary</span> ${P.total_gwh === null ? 'No estimate: a turbine is off the wind map.' : `about <b>${num(P.total_gwh, 1)} GWh a year</b>, ${P.change_gwh > 0 ? '+' : P.change_gwh < 0 ? '−' : '±'}${num(Math.abs(P.change_gwh), 2)} against the completed run.`} ${SM.late ? 'The run that just finished was for your earlier positions. ' : ''}Details below the map.`
+      : busy ? 'A run is going on.' : 'Drag a turbine: a preliminary estimate shows here at once.';
+  }
   function smButtons() {
-    const q = k => main.querySelector(`[data-sm="${k}"]`);
+    const q = k => main.querySelector(`.smbar [data-sm="${k}"]`);
     if (!q('save')) return;
     const busy = !!(job && job.status === 'running');
-    q('save').disabled = busy || !SM.moved; q('undo').disabled = !SM.moved;
+    q('save').disabled = busy || !SM.moved; q('undo').disabled = busy || !SM.moved;
+    q('stoprun').hidden = !(busy && !job.tool && (job.steps || []).includes('layout') && !(job.done || []).includes('layout'));
     q('draw').hidden = !!SM.drawing; q('finish').hidden = !SM.drawing; q('cancel').hidden = !SM.drawing;
     q('finish').disabled = !SM.drawing || SM.drawing.pts.length < 3;
   }
   async function smAct(act) {
-    if (act === 'undo') { SM.markers.forEach(m => { m.marker.setLatLng([m.lat, m.lon]); m.marker.getElement().classList.remove('moved'); }); SM.moved = false; smButtons(); return; }
+    if (act === 'stoprun') { try { await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); } catch (e) { toast(e.message, true); } return; }
+    if (act === 'undo') {      // back to the completed run: the draft goes, and a move already saved for a run is taken back
+      SM.markers.forEach(m => { m.marker.setLatLng([m.lat, m.lon]); m.marker.getElement().classList.remove('moved'); m.marker.setTooltipContent(m.tip || m.id); });
+      SM.moved = false; SM.draft = null; SM.preview = null; SM.late = false; SM.rev += 1;
+      if (lastError && lastError.kind === 'cancelled') lastError = null;
+      try { const r = await api('/api/sitemap', { action: 'restore' }); S = r.state || S; toast('Back to the original positions: the completed result is up to date again.'); render(true); }
+      catch (e) { smButtons(); drawPreview(); }       // nothing had been saved: only the draft was put back
+      return;
+    }
     if (act === 'draw') { SM.drawing = { pts: [], line: L.polygon([], { color: '#b7791f', weight: 2, dashArray: '6 4' }).addTo(SM.map) }; SM.map.getContainer().classList.add('drawing'); toast('Click the corners of the boundary on the map, then finish.'); smButtons(); return; }
     if (act === 'cancel') { SM.drawing.line.remove(); SM.drawing = null; SM.map.getContainer().classList.remove('drawing'); smButtons(); return; }
     try {
@@ -1270,10 +1348,10 @@
         toast(`Boundary of ${r.saved.corners} corners saved as the site boundary. Run step 4 to place turbines inside it.`);
         render(true);
       } else if (act === 'save') {
-        const r = await api('/api/sitemap', { action: 'turbines', turbines: SM.markers.map(m => ({ id: m.id, lat: m.marker.getLatLng().lat, lon: m.marker.getLatLng().lng })) });
-        S = r.state || S; SM.moved = false;
-        if (!r.saved.moved.length) { toast('No turbine was moved.'); smButtons(); return; }
-        toast(`${r.saved.moved.length} turbine${r.saved.moved.length > 1 ? 's' : ''} moved. Running the layout again ...`);
+        const r = await api('/api/sitemap', { action: 'turbines', turbines: smPositions() });
+        S = r.state || S; SM.runRev = SM.rev; lastError = null;
+        if (!r.saved.moved.length) { toast('No turbine was moved.'); SM.moved = false; SM.draft = null; SM.preview = null; SM.runRev = null; smButtons(); drawPreview(); return; }
+        toast(`${r.saved.moved.length} turbine${r.saved.moved.length > 1 ? 's' : ''} moved. Running the full calculation ...`);
         runSteps(['layout']);
       }
     } catch (e) { toast(e.message, true); }
@@ -1402,8 +1480,9 @@
     if (j.status === 'error') {
       const failed = j.steps[j.done.length] || j.steps[0];
       lastError = { step: failed, steps: j.steps.slice(j.done.length), message: j.error, kind: j.kind || '', log: logLines.slice(-14) };
-      toast(`${STEP[failed].title} did not finish.`, true);
-    } else toast(j.steps.length > 1 ? `All ${j.steps.length} steps finished in ${num(j.seconds, 0)} s.` : `${STEP[j.steps[0]].title} finished.`);
+      toast(j.kind === 'cancelled' ? 'The run was cancelled. Your last completed result is unchanged.' : `${STEP[failed].title} did not finish.`, j.kind !== 'cancelled');
+    } else toast(SM.cancelAsked ? 'Too late to cancel: the step was already writing its results, and it has finished. Its result is the completed one now.' : j.steps.length > 1 ? `All ${j.steps.length} steps finished in ${num(j.seconds, 0)} s.` : `${STEP[j.steps[0]].title} finished.`, !!SM.cancelAsked);
+    SM.cancelAsked = false;
     job = null;
     render(true);
   }
@@ -1614,6 +1693,7 @@
     }
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
+    else if (what === 'cancel-run') act(async () => { a.disabled = true; await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); });
     else if (what === 'halt') act(async () => { a.disabled = true; await api('/api/stop', {}); toast('Stopping the CFD run.'); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));
     else if (what === 'detach') act(async () => { S = await api('/api/settings', { section: 'layout', values: { [a.dataset.kind + '_file']: '' } }); render(true); });

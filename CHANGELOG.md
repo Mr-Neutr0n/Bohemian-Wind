@@ -7,6 +7,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Drag a turbine on the site map and a preliminary estimate of the energy shows at once, beside the completed run it is measured against. It is marked Preliminary, is never saved and never reaches a report; the full calculation runs when you ask, and only its result is kept.
+- A run of step 4 can be cancelled until it starts writing its results, and the last completed result then stays exactly as it was. Return to original takes a move back without a rerun. Turbines dragged while a run is going on stay a draft and are not replaced by its result.
+- The site map opens on the turbines, so each can be told apart and dragged.
 - The site check says what every setting is: a provisional assumption, a rule you entered, or your own value, on the screen, in the decision record and in the saved run. Homes and other buildings, roads and power lines each have their own distance; steep ground is marked rather than ruled out unless you ask; slopes show in percent and degrees; give a rotor diameter and a rated power and the capacity is counted from turbine spacing. Screening profiles keep your values for a country, a stage or a turbine class.
 - A map that shows nothing is never taken as an empty site: the site check no longer judges how complete the map is from a count, and shows when the map was last edited instead.
 - A new frame for the program. The home screen asks what you would like to do and offers six tasks; a task that needs no project opens at once. Four workspaces (Explore, Measure, Design, Decide) sit in a top bar, with undo for the last changed setting and an export list that holds back anything out of date. The panels left and right fold away and can be dragged wider.
@@ -42,6 +45,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - The README says who develops and supports the program, and how the Store publisher and the copyright holder relate.
 
 ### Fixed
+- A project last left on the site map no longer breaks the start screen the next time the program is opened.
 - A PDF copy that is not made now says what Microsoft Word or LibreOffice reported (Word not installed for other programs to use, access refused, a report open in Word, or the converter's own message), where it used to suggest an open report whatever the cause. A Word that cannot be used is asked once, not at every step.
 
 ## [0.3.10-dev] - 2026-12-17
