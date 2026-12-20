@@ -173,7 +173,8 @@ def installer(out: Path) -> None:
                 state = json.loads(st.read())
             if state["app"]["version"] != version:
                 raise CheckError(f"the page answers as version {state['app']['version']}, the package is {version}.")
-            for asset in ("/static/app.js", "/static/app.css", "/static/img/icon.png", "/static/fonts/lato-latin-400-normal.woff2"):
+            for asset in ("/static/app.js", "/static/app.css", "/static/img/icon.png", "/static/fonts/lato-latin-400-normal.woff2",
+                          "/static/fonts/inter-latin-wght-normal.woff2"):
                 with LOCAL.open(f"http://127.0.0.1:{port}{asset}", timeout=10) as a:
                     if a.status != 200 or not a.read(16):
                         raise CheckError(f"{asset} is not served by the installed copy.")

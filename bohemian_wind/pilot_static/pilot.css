@@ -1,4 +1,4 @@
-:root { --ink: #1b1f24; --ink-2: #4b5563; --line: #d5d9de; --signal: #0f766e; --paper: #f6f7f8; }
+:root { --ink: #14202F; --ink-2: #3C4959; --line: #d5d9de; --signal: #007A74; --paper: #F6F5F1; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.5 system-ui, "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--paper); }
 header, .notice, main, footer { max-width: 1240px; margin: 0 auto; padding: 0 18px; }

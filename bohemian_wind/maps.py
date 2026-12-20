@@ -24,8 +24,8 @@ from . import ORG
 from .terrain import Grid
 
 THEMES = {
-    "dark": {"plane": "#0A1210", "surface": "#101A17", "ink": "#EAF2EE", "ink2": "#B4C4BC", "muted": "#7E928A",
-             "line": "#223530", "veil": "#0A1210", "marker": "#FFFFFF",
+    "dark": {"plane": "#0A1322", "surface": "#101C2F", "ink": "#EAF0F7", "ink2": "#B5C2D3", "muted": "#8696AC",
+             "line": "#22344D", "veil": "#0A1322", "marker": "#FFFFFF",
              # one hue each, dark (near the surface) to light
              "wind": ["#0E2A25", "#14463B", "#1A6652", "#21886B", "#31AC87", "#62CDA6", "#A5E8CC", "#DDF8EC"],
              "noise": ["#3A2416", "#6B3A1C", "#9C5222", "#CC6D2B", "#EC8E4A", "#F8B886"],
