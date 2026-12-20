@@ -121,7 +121,7 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
 def test_every_tool_stays_reachable_from_the_screen_the_command_line_and_the_assistant():
     from bohemian_wind import mcp
     keys = [t["key"] for t in toolbox.listing()]
-    assert len(keys) == 16
+    assert len(keys) == 17      # screening profiles joined the sixteen
     assert 'data-go="tool:${esc(t.key)}"' in JS                                 # the toolbox, the workspace screens and the left panel list every tool
     assert {"list_tools", "run_tool", "list_models"} <= {t["name"] for t in mcp.TOOLS}
     assert toolbox.main(["list"]) == 0
