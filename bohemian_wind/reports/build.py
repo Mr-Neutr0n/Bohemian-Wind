@@ -1150,6 +1150,8 @@ def write_all(project, log=print, date: datetime | None = None) -> dict:
     for label, fn, fname in (("Wind resource analysis", wind_resource, f"Wind_Resource_Analysis_{slug}.docx"),
                              ("Micrositing report", micrositing, f"Micrositing_{slug}.docx"),
                              ("Project wind summary", summary, f"Project_Wind_Summary_{slug}.docx")):
+        if hasattr(project, "check_cancelled"):      # between two reports is a place to stop
+            project.check_cancelled()
         try:
             p = fn(project, project.path("reports", fname), date)
             out["files"].append({"file": project.rel(p), "what": label})

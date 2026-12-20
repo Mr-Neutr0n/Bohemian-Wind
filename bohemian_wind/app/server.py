@@ -267,8 +267,9 @@ class App:
     # ---------- runs ----------
 
     def halt(self) -> dict:
-        """Ask the running step to stop. The CFD runs look at each check; step 4 looks until it starts writing its
-        results, so a cancelled layout run leaves the last completed result as it was. The other steps finish."""
+        """Ask the running step to stop. The CFD runs look at each check; step 4 looks all the way through and puts
+        back what it had written, so a cancelled layout run leaves the last completed result and its files as they
+        were. The other steps finish."""
         job = next((j for j in self.jobs.values() if j.status == "running"), None)
         if job is None:
             raise ProjectError("Nothing is running.")
