@@ -570,3 +570,14 @@ tr[data-sel]:focus-visible { outline: 2px solid var(--signal); outline-offset: -
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 #alerts:empty { display: none; }
 .leaflet-control-layers { font-size: 13px; }
+
+/* ---------- the live preview on the site map: a draft, said as one ---------- */
+.smpreview { display: grid; gap: 12px; margin-bottom: 12px; border: 1px dashed var(--warning); }
+.smpreview h2 { font-size: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+.chip.prelim { border-color: var(--warning); color: var(--warning); border-style: dashed; }
+.smpreview .tiles { margin: 0; }
+.smpreview ul.plain { margin: 0; padding-left: 18px; }
+#sm-preview .recover { margin-bottom: 12px; }
+.sm-turbine.moved { background: #b7791f; }
+.smline { min-height: 24px; margin: 0; font-size: 14px; }
+#sm-preview { margin-top: 12px; }

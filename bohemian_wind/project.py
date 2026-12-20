@@ -171,6 +171,10 @@ class ProjectError(RuntimeError):
     """A problem the user can fix; the message says how."""
 
 
+class RunCancelled(ProjectError):
+    """The user stopped the run before it wrote anything: the last completed result stands as it was."""
+
+
 def defaults() -> dict:
     from .energy import budget  # noqa: PLC0415
     return {
@@ -552,6 +556,12 @@ class Project:
         return out
 
     # ---------- results and state ----------
+
+    def check_cancelled(self) -> None:
+        """Stop here if the user asked. Called only where nothing of the step has been written yet, so that a
+        cancelled run leaves the last completed result and its files exactly as they were."""
+        if self.halt and self.halt():
+            raise RunCancelled("The run was cancelled before it wrote anything.")
 
     def result(self, step: str) -> dict | None:
         return self.s["results"].get(step)
@@ -1483,6 +1493,10 @@ class Project:
                 "the mast: the layout is taken as it is."
                 + (f" {len(beyond)} more {'lies' if len(beyond) == 1 else 'lie'} farther out ({max(g['dist_km'] for g in beyond):.1f} km "
                    f"at most) and {'is' if len(beyond) == 1 else 'are'} left out." if beyond else ""))
+        def cancellable(m):                      # the energy calculation says where it is: each time, look for a stop
+            self.check_cancelled()
+            log(m)
+        self.check_cancelled()
         try:
             costs = cost.read(L.get("costs"))
         except cost.CostError as e:
@@ -1500,9 +1514,10 @@ class Project:
                                 losses=L.get("losses"), top_m=clim.get("height_m"),
                                 profile_clean=not (clim.get("shear") or {}).get("warning"),
                                 long_term=self.long_term_uncertainty(clim), costs=costs,
-                                objective=str(L.get("objective") or "energy"), power_table=True, log=log)
+                                objective=str(L.get("objective") or "energy"), power_table=True, log=cancellable)
         except EnergyError as e:
             raise ProjectError(str(e)) from e
+        self.check_cancelled()                   # the last moment: nothing has been written yet
         table, other_factor = res.pop("_power_table", None), res.pop("_other_loss_factor", None)
         if not self.measured(clim):                # nobody measured this wind: a range, and no exceedance level
             from . import resource  # noqa: PLC0415
