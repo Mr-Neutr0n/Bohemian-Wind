@@ -547,7 +547,7 @@
       more: '<p class="note">Nothing is asked of the internet until you run the step again. The mast analysis, the boundary and every tool that needs no terrain stay available.</p>',
       acts: '<button class="btn primary" type="button" data-act="load-terrain">Load local terrain</button>' }),
     cancelled: () => ({ head: 'This run didn’t finish.',
-      more: '<p class="note">You cancelled it before anything was written, so nothing was replaced.</p>', acts: '' }),
+      more: '<p class="note">You cancelled it. What it had written was put back, so nothing was replaced.</p>', acts: '' }),
     noise_input: () => ({ head: 'The turbines have no sound power data. Add it to calculate noise.',
       more: '<p class="note">No noise result is shown: a missing input is never counted as no homes over the level. Shadow flicker does not need it and can run on its own.</p>',
       acts: '<button class="btn primary" type="button" data-act="review-noise">Review the sound power</button><button class="btn" type="button" data-go="tool:flicker">Run shadow flicker on its own</button>' }),
@@ -1294,7 +1294,7 @@
     if (lastError && lastError.kind === 'cancelled' && !busy) {
       const had = !!((stepOf('layout') || {}).result);
       h += `<section class="card alert recover" role="alert"><h2>${ICON.warn}This run didn’t finish.</h2>
-        <p class="note">You cancelled it before anything was written. ${had ? 'Your last completed result is unchanged and is still the one every screen, export and report uses.' : ''} The turbines stay where you dragged them, as a draft. Step 4 is marked out of date for the positions you sent, until you retry or return to the original.</p>
+        <p class="note">You cancelled it, and what it had written was put back. ${had ? 'Your last completed result and its files are as they were, and are still what every screen, export and report uses.' : ''} The turbines stay where you dragged them, as a draft. Step 4 is marked out of date for the positions you sent, until you retry or return to the original.</p>
         <div class="links"><button class="btn primary" type="button" data-sm="save">Retry</button><button class="btn" type="button" data-sm="undo">Return to original</button></div></section>`;
     }
     if (P && P.error) h += `<section class="card alert" role="alert"><p class="note">No preview: ${esc(P.error)}</p></section>`;
@@ -1308,7 +1308,7 @@
           ${tile('Completed run', `${num(P.completed_gwh, 1)} <small>GWh a year</small>`, `of ${esc(when(P.based_on_run) || 'the last run')}; still the result in use`)}
         </div>
         ${SM.late ? '<p class="note warn"><b>The run that just finished was for your earlier positions.</b> Its result is kept as the completed run. These later moves are still a draft.</p>' : ''}
-        ${busy ? '<p class="note">A run is going on for the positions you sent. Moves made since then stay a draft and will not be replaced by its result. It can be cancelled until it starts writing its results.</p>' : ''}
+        ${busy ? '<p class="note">A run is going on for the positions you sent. Moves made since then stay a draft and will not be replaced by its result. It can be cancelled at any point: what it has written is put back.</p>' : ''}
         ${table(['Turbine', 'Moved, m', 'Preliminary, MWh a year', 'Completed run', 'Change'], moved.map(t => [esc(t.id), num(t.moved_m, 0), t.preliminary_mwh === null ? 'not available' : num(t.preliminary_mwh, 0), num(t.completed_mwh, 0), t.change_mwh === null ? '' : sign(t.change_mwh)]), [1, 2, 3, 4])}
         ${(P.warnings || []).length ? `<ul class="plain warn">${P.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
         <p class="note"><b>Out of date for this draft:</b> ${P.out_of_date_for_draft.map(esc).join(', ')}. They show the completed run until you run the updated layout; noise and shadow flicker then need their own run.</p>
@@ -1481,7 +1481,7 @@
       const failed = j.steps[j.done.length] || j.steps[0];
       lastError = { step: failed, steps: j.steps.slice(j.done.length), message: j.error, kind: j.kind || '', log: logLines.slice(-14) };
       toast(j.kind === 'cancelled' ? 'The run was cancelled. Your last completed result is unchanged.' : `${STEP[failed].title} did not finish.`, j.kind !== 'cancelled');
-    } else toast(SM.cancelAsked ? 'Too late to cancel: the step was already writing its results, and it has finished. Its result is the completed one now.' : j.steps.length > 1 ? `All ${j.steps.length} steps finished in ${num(j.seconds, 0)} s.` : `${STEP[j.steps[0]].title} finished.`, !!SM.cancelAsked);
+    } else toast(SM.cancelAsked ? 'Too late to cancel: the step had already finished. Its result is the completed one now.' : j.steps.length > 1 ? `All ${j.steps.length} steps finished in ${num(j.seconds, 0)} s.` : `${STEP[j.steps[0]].title} finished.`, !!SM.cancelAsked);
     SM.cancelAsked = false;
     job = null;
     render(true);

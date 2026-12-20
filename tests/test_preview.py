@@ -8,7 +8,9 @@ What the preview must do was fixed before it was first run against the full calc
   4. it answers in under a second, for ten turbines and for a hundred;
   5. it writes nothing: no file, no result, no change of any step's state;
   6. a cancelled run of step 4 leaves the last completed result as it was, and taking the move back brings the
-     step back up to date without a rerun.
+     step back up to date without a rerun;
+  7. that holds wherever the cancel falls: before the calculation, while the step's files are being written, and
+     after the new result has been stored while the reports are written. Every file is then as it was before.
 Run: python -m pytest tests/test_preview.py -q"""
 import json
 import sys
@@ -196,3 +198,49 @@ def test_the_screen_keeps_a_preview_apart_from_a_result():
         assert words in js, words
     # a project left on the site map must not break the start screen when the program is opened again
     assert "v === 'sitemap' ? 'Site map' : STEP[v] ?" in js and "sitemap" in srv.App.VIEWS
+
+
+def test_a_run_cancelled_while_it_writes_puts_every_file_back(project):
+    base = sitemap.data(project)["turbines"]
+    if project.status("layout") != "done":                        # an earlier test may have left a saved move behind
+        project.run("layout", log=quiet)
+        base = sitemap.data(project)["turbines"]
+    sitemap.save_turbines(project, shifted(base, {6: (0.0, 280.0)}))
+    assert project.status("layout") == "stale"
+    lay = project.result("layout")
+    at, energy = lay["at"], lay["p50_gwh"]
+    watched = lambda: {k: v for k, v in files_of(project).items() if k.split("/")[0] in ("layout", "reports", "project.json", "provenance.json")}  # noqa: E731
+    settings = json.dumps(project.s, sort_keys=True, default=str)
+    before = watched()
+
+    def cancel_when(trigger):
+        seen = {"go": False, "said": []}
+
+        def log(m):
+            seen["said"].append(m)
+            if trigger(m):
+                seen["go"] = True
+        project.halt = lambda: seen["go"] or trigger("")
+        with pytest.raises(RunCancelled):
+            project.run("layout", log=log)
+        project.halt = None
+        return seen["said"]
+
+    # while the step's own files are being written: the maps and the hourly file are done, the result is not yet stored
+    said = cancel_when(lambda m: m.startswith("Hourly output"))
+    assert any(m.startswith("Hourly output") for m in said) and not any(m.startswith("Reports:") for m in said)
+    after = watched()
+    assert {k: v for k, v in after.items() if k != "project.json"} == {k: v for k, v in before.items() if k != "project.json"}
+    assert project.result("layout")["at"] == at and project.result("layout")["p50_gwh"] == energy and project.status("layout") == "stale"
+    assert json.dumps(project.s, sort_keys=True, default=str) == settings and not (project.folder / ".set-aside").exists()
+    # after the new result was stored, while the reports are written: the stored result goes back too
+    said = cancel_when(lambda m: project.result("layout")["at"] != at)
+    assert any("P50" in m or "GWh a year" in m for m in said)                      # it had got as far as its summary line
+    after = watched()
+    assert {k: v for k, v in after.items() if k != "project.json"} == {k: v for k, v in before.items() if k != "project.json"}
+    assert project.result("layout")["at"] == at and project.result("layout")["p50_gwh"] == energy and project.status("layout") == "stale"
+    assert json.loads((project.folder / "project.json").read_text(encoding="utf-8"))["results"]["layout"]["at"] == at
+    assert json.dumps(project.s, sort_keys=True, default=str) == settings
+    # with no way to stop it (the command line), nothing is set aside and the step runs as before
+    project.run("layout", log=quiet)
+    assert project.result("layout")["at"] != at and project.status("layout") == "done" and not (project.folder / ".set-aside").exists()

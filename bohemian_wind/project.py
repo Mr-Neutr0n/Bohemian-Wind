@@ -21,6 +21,8 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import contextlib
+import copy
 import shutil
 import time
 import zipfile
@@ -172,7 +174,7 @@ class ProjectError(RuntimeError):
 
 
 class RunCancelled(ProjectError):
-    """The user stopped the run before it wrote anything: the last completed result stands as it was."""
+    """The user stopped the run: the last completed result and its files stand as they were."""
 
 
 def defaults() -> dict:
@@ -558,10 +560,68 @@ class Project:
     # ---------- results and state ----------
 
     def check_cancelled(self) -> None:
-        """Stop here if the user asked. Called only where nothing of the step has been written yet, so that a
-        cancelled run leaves the last completed result and its files exactly as they were."""
+        """Stop here if the user asked. Step 4 looks here all the way through; what it had written by then is put
+        back by put_back_on_cancel, so a cancelled run leaves the last completed result and its files as they were."""
         if self.halt and self.halt():
-            raise RunCancelled("The run was cancelled before it wrote anything.")
+            raise RunCancelled("The run was cancelled. The last completed result and its files are as they were.")
+
+    @contextlib.contextmanager
+    def put_back_on_cancel(self, *names):
+        """While a step that can be cancelled runs: the folders and files it writes are set aside first, and if the
+        run is cancelled they are put back exactly (their contents and their times), files the run added are taken
+        away, and the settings and results in memory go back to what they were. Nothing is done for a run that
+        finishes or fails in another way. names: folders and files of the project, by their names."""
+        side = self.folder / ".set-aside"
+        shutil.rmtree(side, ignore_errors=True)
+        kept = copy.deepcopy(self.s)
+        was = {}
+        for name in names:
+            src = self.folder / name
+            if src.is_dir():
+                shutil.copytree(src, side / name)
+                was[name] = "folder"
+            elif src.is_file():
+                (side / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, side / name)
+                was[name] = "file"
+            else:
+                was[name] = None
+        try:
+            yield
+        except RunCancelled:
+            failed = []
+            for name, kind in was.items():
+                here, there = self.folder / name, side / name
+                try:
+                    if kind is None:                               # the run made it: take it away
+                        if here.is_dir():
+                            shutil.rmtree(here)
+                        elif here.exists():
+                            here.unlink()
+                    elif kind == "file":
+                        shutil.copy2(there, here)
+                    else:
+                        old = {f.relative_to(there) for f in there.rglob("*") if f.is_file()}
+                        for f in [f for f in here.rglob("*") if f.is_file() and f.relative_to(here) not in old]:
+                            f.unlink()
+                        for rel in old:
+                            a, b = there / rel, here / rel
+                            if not b.is_file() or (b.stat().st_size, b.stat().st_mtime_ns) != (a.stat().st_size, a.stat().st_mtime_ns):
+                                b.parent.mkdir(parents=True, exist_ok=True)
+                                shutil.copy2(a, b)
+                except OSError as e:                               # a report open in Word, for one
+                    failed.append(f"{name} ({getattr(e, 'filename', None) or e})")
+            self.s.clear()
+            self.s.update(kept)
+            self.save()
+            if failed:
+                raise RunCancelled("The run was cancelled, but some files could not be put back as they were, most likely because "
+                                   "another program has them open: " + "; ".join(failed) + f". The copies set aside are kept in {side}. "
+                                   "Close the files and run the step again.") from None
+            shutil.rmtree(side, ignore_errors=True)
+            raise
+        else:
+            shutil.rmtree(side, ignore_errors=True)
 
     def result(self, step: str) -> dict | None:
         return self.s["results"].get(step)
@@ -1136,6 +1196,8 @@ class Project:
                 return
             from .reports import build  # noqa: PLC0415
             out = build.write_all(self, log=log)
+        except RunCancelled:
+            raise
         except Exception as e:  # noqa: BLE001
             log(f"Reports not written: {e}")
             return
@@ -1405,6 +1467,18 @@ class Project:
     # ---------- step 4: constraints, layout, energy ----------
 
     def run_layout(self, log=print) -> dict:
+        """Step 4. When the application may stop it (halt is set), it can be cancelled at any point: what it wrote
+        is put back and the last completed result stands."""
+        if not self.halt:
+            return self._run_layout(log)
+
+        def cancellable(m):                      # every message of the step is a place to look for a stop
+            self.check_cancelled()
+            log(m)
+        with self.put_back_on_cancel("layout", "reports", "provenance.json"):
+            return self._run_layout(cancellable)
+
+    def _run_layout(self, log=print) -> dict:
         from . import maps  # noqa: PLC0415
         from .energy import EnergyError, assess, cost  # noqa: PLC0415
         from .energy.turbine import air_density  # noqa: PLC0415
@@ -1517,7 +1591,7 @@ class Project:
                                 objective=str(L.get("objective") or "energy"), power_table=True, log=cancellable)
         except EnergyError as e:
             raise ProjectError(str(e)) from e
-        self.check_cancelled()                   # the last moment: nothing has been written yet
+        self.check_cancelled()
         table, other_factor = res.pop("_power_table", None), res.pop("_other_loss_factor", None)
         if not self.measured(clim):                # nobody measured this wind: a range, and no exceedance level
             from . import resource  # noqa: PLC0415
