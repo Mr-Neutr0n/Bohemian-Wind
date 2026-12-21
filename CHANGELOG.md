@@ -7,6 +7,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Five demonstrations on real, public wind measurements: Sujawal (Pakistan), Mpika (Zambia), Adigala (Ethiopia), Kagbeni (Nepal) and Launakalana (Papua New Guinea), each on a different kind of ground and ready to run every step offline.
 - Scenarios: keep a layout, make a new one from it with turbines removed or moved, compare them, rename them and restore any of them without running it again; each remembers the one it came from.
 - Choose a turbine and remove it in a new scenario: a preliminary figure shows at once, and the original stays as it was.
 - A project now opens on its overview: layout, energy, the measurement campaign, land, homes, data gaps, recent changes and the next thing to investigate, with its reason.
@@ -60,12 +61,16 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - The build server can check that an ordinary Windows user without administrator rights installs the setup program where Setup proposes, runs the demo and removes it (`check.py standard-user`; it reports and does not yet stop a build), and a workflow runs the same on a released setup program on two generations of Windows. On the 0.3.10-dev setup program it passed on both: installed in 48 and 35 seconds, the demo in 42 and 31 seconds, nothing left behind.
 
 ### Changed
+- A new look: a light top bar with Explore, Measure, Design and Decide menus, the project explorer with its scenarios on the left, the inspector and the guided workflow on the right, four headline figures on the overview, and a switch between light and dark.
+- The screening notice can be read in full from the status line with one click.
+- `demo` on the command line makes a demonstration on public data; `--invented` makes the invented Demo Ridge.
 - With no project open, the left panel no longer lists six steps that cannot be used yet: the home screen's tasks lead the way. With a project open, the guided path is plainer and each step name fits on one line.
 - Step 1 names both means of the top height: the mean of all valid records and the mean of monthly means, which the later steps carry. They differ when some calendar months were measured more often than others (6.06 and 6.11 m/s at Mpika).
 - The README no longer says the demo runs in about ten seconds: it gives the times measured, from about half a minute to a few minutes.
 - The README says who develops and supports the program, and how the Store publisher and the copyright holder relate.
 
 ### Fixed
+- Opening the site map from the map of step 4 or 5 shows the site map.
 - A project last left on the site map no longer breaks the start screen the next time the program is opened.
 - A PDF copy that is not made now says what Microsoft Word or LibreOffice reported (Word not installed for other programs to use, access refused, a report open in Word, or the converter's own message), where it used to suggest an open report whatever the cause. A Word that cannot be used is asked once, not at every step.
 

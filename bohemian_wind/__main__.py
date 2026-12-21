@@ -82,8 +82,11 @@ def main(argv=None) -> int:
     a.add_argument("--port", type=int, default=8765)
     a.add_argument("--no-browser", action="store_true")
     a.add_argument("--project", help="project folder to open")
-    d = sub.add_parser("demo", help="create the demo project and run every step")
+    d = sub.add_parser("demo", help="create a demonstration on public data and run every step")
     d.add_argument("folder")
+    d.add_argument("--site", default="pakistan-sujawal",
+                   help="which demonstration: pakistan-sujawal, zambia-mpika, ethiopia-adigala, nepal-kagbeni or png-launakalana")
+    d.add_argument("--invented", action="store_true", help="the invented site of earlier versions (Demo Ridge) instead")
     r = sub.add_parser("run", help="run steps of a project")
     r.add_argument("folder")
     r.add_argument("steps", nargs="*")
@@ -109,8 +112,8 @@ def main(argv=None) -> int:
                 print("Stopped.")
             return 0
         if args.cmd == "demo":
-            from . import demo
-            project = demo.open_or_create(args.folder, log=say)
+            from . import demo, demos
+            project = demo.open_or_create(args.folder, log=say) if args.invented else demos.open_or_create(args.site, args.folder, log=say)
             for step in STEPS:
                 say(f"--- {step} ---")
                 project.run(step, log=say)

@@ -1,5 +1,6 @@
-"""The adaptive workspace, first part: the design system (teal, navy, Inter, line icons, light and dark), the frame
-(top bar, panels, status line), the home screen with its six tasks, the canvas with one selection across map, chart
+"""The adaptive workspace, first part: the design system (doc 60: the Studio look, teal on a soft grey plane, the
+computer's own typeface, line icons, light and dark), the frame (top bar, panels, status line), the home screen with
+its six tasks, the canvas with one selection across map, chart
 and table, and the ways on when something is missing or a run does not finish.
 The interface is plain JavaScript and CSS: these tests read them, and run the application's own code behind them.
 Run: python -m pytest tests/test_workspace.py -q"""
@@ -48,10 +49,14 @@ def _contrast(a: str, b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
-def test_the_look_is_navy_with_a_teal_accent_in_light_and_in_dark():
+def test_the_look_is_the_studio_look_with_a_teal_accent_in_light_and_in_dark():
+    """Doc 60, A2: Studio's tokens exactly, light and dark; no navy top bar; the switch in the top bar can choose either."""
     light, dark = _light_dark()
-    assert light["--navy"] == "#0F2742" and light["--signal"] == "#007A74" and dark["--signal"] == "#2EC4B6"
-    assert "color-scheme: light dark" in CSS and "#topbar {" in CSS and "background: var(--navy)" in CSS
+    want = {"--plane": "#F5F5F7", "--surface": "#FFFFFF", "--ink": "#1D1D1F", "--muted": "#6E6E73", "--signal": "#007A74",
+            "--good": "#0a7d0a", "--warning": "#B25E00", "--critical": "#C4302B", "--radius": "14px", "--rail": "230px"}
+    assert {k: light[k] for k in want} == want and dark["--signal"] == "#34C77B" and dark["--plane"] == "#0A1210"
+    assert "--navy" not in CSS and "#topbar {" in CSS and "background: var(--surface)" in CSS[CSS.index("#topbar {"):]
+    assert ':root[data-theme="dark"]' in CSS and ':root:not([data-theme="light"])' in CSS and "applyTheme()" in JS
 
 
 def test_text_and_controls_are_readable_in_both_looks():
@@ -59,7 +64,7 @@ def test_text_and_controls_are_readable_in_both_looks():
     for name, t in zip(("light", "dark"), _light_dark()):
         text = [("--ink", "--plane"), ("--ink", "--surface"), ("--ink", "--raised"), ("--ink-2", "--plane"), ("--ink-2", "--surface"),
                 ("--muted", "--plane"), ("--muted", "--surface"), ("--signal-ink", "--signal"), ("--teal-light", "--surface"),
-                ("--teal-light", "--plane"), ("--navy-ink", "--navy"), ("--navy-muted", "--navy"), ("--float-ink", "--float" if name == "dark" else "--navy")]
+                ("--teal-light", "--plane"), ("--ink-2", "--raised"), ("--muted", "--raised")]
         marks = [("--signal", "--surface"), ("--signal", "--plane"), ("--warning", "--surface"), ("--critical", "--surface"), ("--good", "--surface"),
                  ("--series-1", "--surface"), ("--series-2", "--surface"), ("--series-3", "--surface")]
         for pairs, least in ((text, 4.5), (marks, 3.0)):
@@ -68,14 +73,11 @@ def test_text_and_controls_are_readable_in_both_looks():
                 assert _contrast(t[fg], t[bg]) >= least, f"{name}: {fg} {t[fg]} on {bg} {t[bg]} is {_contrast(t[fg], t[bg]):.2f} to 1"
 
 
-def test_the_typeface_is_inter_carried_with_the_program():
-    assert '"Inter Variable"' in CSS[CSS.index(":root {"):] and CSS.count("@font-face") == 2
-    for f in re.findall(r"url\(([^)]+)\)", CSS):
-        assert f.startswith("/static/fonts/") and (STATIC / "fonts" / Path(f).name).stat().st_size > 30_000      # nothing fetched from outside
+def test_the_typeface_is_the_computers_own():
+    """Doc 60, A2: Studio's font stack, the computer's own typeface (Segoe UI on Windows); nothing fetched from outside."""
+    root = CSS[CSS.index(":root {"):CSS.index("@media (prefers-color-scheme: dark)")]
+    assert '"Segoe UI"' in root and "-apple-system" in root and "Inter" not in root and CSS.count("@font-face") == 0
     assert "http" not in CSS.replace("http-equiv", "")
-    assert "SIL Open Font License" in (STATIC / "fonts" / "OFL-Inter.txt").read_text("utf-8")
-    notices = Path(__file__).resolve().parents[1] / "THIRD_PARTY_NOTICES.md"       # beside the tests in the source tree; not in an installed bundle
-    assert not notices.is_file() or "Inter" in notices.read_text(encoding="utf-8")
 
 
 def test_line_icons_take_the_place_of_emoji_and_stray_glyphs():
@@ -92,8 +94,13 @@ def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_li
     for part in ('id="topbar"', 'id="rail"', 'id="main"', 'id="inspector"', 'id="foot"', 'data-split="left"', 'data-split="right"'):
         assert part in PAGE
     top = JS[JS.index("function renderTop"):JS.index("function applyUI")]
-    for part in ('data-ws="${w}"', 'data-top="undo"', 'data-top="export"', 'data-top="left"', 'data-top="right"', 'data-top="settings"', "Saved"):
+    # doc 60, A3: the four workspaces are menus; all tools, the guided workflow, undo, saved, export, the panels, the look
+    for part in ('data-top="ws:${w}"', 'data-go="toolbox">All tools', 'data-top="guide"', 'data-top="undo"', 'data-top="export"', 'data-top="left"',
+                 'data-top="right"', 'data-top="theme"', 'data-top="settings"', "Saved"):
         assert part in top
+    menus = JS[JS.index("const MENU_SCREENS"):JS.index("function placeMenu")]
+    assert "TB.tools.filter(t => t.workspace === w)" in menus and 'data-ws="${w}"' in menus      # built from the tool registry
+    assert 'class="itabs"' in JS and "function guidePanel" in JS and "data-run=" in JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
     assert "const WSS = ['Explore', 'Measure', 'Design', 'Decide'];" in JS and tuple(toolbox.WORKSPACES) == ("Explore", "Measure", "Design", "Decide")
     assert "avatar" not in JS and "Sign in" not in JS                           # no accounts: a settings control, not a person
     foot = JS[JS.index("function renderFoot"):JS.index("function renderTop")]
@@ -107,7 +114,7 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
     home = JS[JS.index("const TASKS = ["):JS.index("function viewWorkspace")]
     assert "What would you like to do today?" in home
     titles = re.findall(r"title: '([^']+)'", home)
-    assert titles == ["Explore a site", "Analyse wind data", "Model wind flow", "Design a wind farm", "Assess environmental impacts", "Compare scenarios"]
+    assert titles == ["Explore a site", "Analyse wind data", "Compare wind flow", "Design a wind farm", "Noise and flicker", "Compare scenarios"]      # doc 60, Part B
     tools = {t["key"] for t in toolbox.listing()}
     for go in re.findall(r"'tool:([a-z_]+)'", home):
         assert go in tools, go                                                  # a task never points at a tool that is not there

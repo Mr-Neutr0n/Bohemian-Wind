@@ -10,8 +10,8 @@ Numbers are from **Bohemian Wind 0.3.7-dev**; 0.3.8-dev, 0.3.9-dev and 0.3.10-de
 
 ## Make the same run yourself
 
-- **Windows:** install Bohemian Wind ([download](https://github.com/MugambiD/bohemian-wind/releases)), select **Try the demo project**, then **Run all six steps**. It takes a few minutes.
-- **Python:** from a copy of this repository, `python main.py demo demo-project` builds the demo in the folder `demo-project` and runs every step.
+- **Windows:** install Bohemian Wind ([download](https://github.com/MugambiD/bohemian-wind/releases)), select **Try a demonstration**, then **Demo Ridge** at the foot of the list, then **Run all six steps**. It takes a few minutes. (The five demonstrations above it use real public measurements.)
+- **Python:** from a copy of this repository, `python main.py demo demo-project --invented` builds Demo Ridge in the folder `demo-project` and runs every step.
 
 The demo needs no internet connection: its reference series and terrain come with it.
 

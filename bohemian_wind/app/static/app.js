@@ -1,7 +1,9 @@
 /* Bohemian Wind: the interface. Plain JavaScript; the only library is the map (Leaflet), carried with the program.
-   The frame: a top bar (project, the four workspaces, undo, export), a left panel (the guided path and the tools of
-   the workspace), the canvas in the middle (a map, a chart or a table of the same result), a right panel (what is
-   selected, with its evidence) and one status line. Panels fold away; what is selected stays selected everywhere.
+   The frame (doc 60): a light top bar (the name, the Explore, Measure, Design and Decide menus, All tools, the guided
+   workflow, undo, saved, export, the panels, light or dark, settings), a left panel (the project explorer with its
+   scenarios), the canvas in the middle (a map, a chart or a table of the same result), a right panel (the inspector:
+   what is selected, with its evidence; the guided workflow as its second tab) and one status line. Panels fold away;
+   what is selected stays selected everywhere.
    One step per screen: where the step stands and its run button stay in view at the top, the settings are folded
    into one line once the step has run, and what it found fills the page. */
 (() => {
@@ -27,15 +29,22 @@
   const DRAFT = {};        // what was typed into a field and not yet saved, per screen: kept while moving about
   const UNDO = [];         // settings as they were before each change, newest last
   const WSS = ['Explore', 'Measure', 'Design', 'Decide'];
-  const WS_OF = { data: 'Measure', longterm: 'Measure', map: 'Design', layout: 'Design', environment: 'Design', sitemap: 'Design', pack: 'Decide', scenarios: 'Decide', compare: 'Design' };
+  const WS_OF = { data: 'Measure', longterm: 'Measure', map: 'Design', layout: 'Design', environment: 'Design', sitemap: 'Explore', pack: 'Decide', scenarios: 'Decide', compare: 'Design' };
   const WS_WHY = { Explore: 'Find a site and see what is known about it: wind, land, constraints and what is missing.',
     Measure: 'Plan a campaign, check what the mast recorded and put the measured months in proportion to the long term.',
     Design: 'Map the wind over the terrain, place turbines, estimate energy and screen the homes for noise and shadow flicker.',
     Decide: 'Set the options side by side, review each stage and write the record and the reports.' };
   const UI = (() => { let u = {}; try { u = JSON.parse(localStorage.getItem('bw-ui') || '{}') || {}; } catch (e) { u = {}; }
-    return { left: u.left !== false, right: u.right !== false, lw: Number(u.lw) || 0, rw: Number(u.rw) || 0, ask: u.ask !== false }; })();
-  if (window.innerWidth <= 980) { UI.left = false; UI.right = false; }       // a narrow window opens with the canvas alone
+    return { left: u.left !== false, right: u.right !== false, lw: Number(u.lw) || 0, rw: Number(u.rw) || 0, ask: u.ask !== false,
+      tab: u.tab === 'guide' ? 'guide' : 'inspect', theme: ['light', 'dark'].includes(u.theme) ? u.theme : 'auto' }; })();
+  if (window.innerWidth <= 1100) UI.right = false;                          // a laptop window opens with the explorer and the canvas
+  if (window.innerWidth <= 900) UI.left = false;                            // a narrow one with the canvas alone
   const keepUI = () => { try { localStorage.setItem('bw-ui', JSON.stringify(UI)); } catch (e) { /* the choice lasts for this window only */ } };
+  // light or dark: the computer's own setting unless the switch in the top bar chose one
+  const DARK_Q = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const isDark = () => UI.theme === 'dark' || (UI.theme !== 'light' && !!(DARK_Q && DARK_Q.matches));
+  const applyTheme = () => { if (UI.theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', UI.theme); };
+  applyTheme();
 
   const STEP = {
     data: { n: 1, title: 'Mast data', verb: 'Check the mast data', short: 'Quality checks and statistics', photo: 'mast.jpg',
@@ -75,7 +84,7 @@
     compare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="15" rx="1.5"/><rect x="13.5" y="4.5" width="7" height="15" rx="1.5"/><path d="M6 9h2M6 12h2M16 9h2M16 12h2M16 15h2"/></svg>',
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5L4 9l4 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
     out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M4.5 13v5.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V13"/></svg>',
-    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
     panelL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9 4.5v15"/></svg>',
     panelR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M15 4.5v15"/></svg>',
     map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5l-5.5 2v13l5.5-2 6 2 5.5-2v-13l-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/></svg>',
@@ -83,6 +92,13 @@
     table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></svg>',
     tools: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
     play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg>',
+    mark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5h11a3 3 0 1 0-2.9-3.7"/><path d="M3 12.5h15.5a3 3 0 1 1-2.9 3.7"/><path d="M3 16.5h7"/></svg>',
+    guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><path d="M6 8v8"/><path d="M11 6h9M11 12h9M11 18h9"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/></svg>',
+    swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 4.5-9 4.5-9-4.5z"/><path d="M3 13l9 4.5 9-4.5"/></svg>',
     cups: '<svg class="cups" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none"/><path d="M16 16V6.5M16 16l8.2 4.8M16 16l-8.2 4.8"/><circle cx="16" cy="4.6" r="2.8"/><circle cx="26.2" cy="22" r="2.8"/><circle cx="5.8" cy="22" r="2.8"/></svg>',
   };
 
@@ -291,27 +307,34 @@
     return `<div class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(yLabel)} by month">${g}</svg></div>`;
   }
 
-  // ---------- rail ----------
+  // ---------- the left panel: the project explorer (doc 60, A3) ----------
+  // The project and everything in it, by what it is about, each step with where it stands; the scenarios kept, the
+  // one in use marked; the tools and the way to another project. With no project open the panel is not shown: the
+  // home screen's six tasks are the way in.
+  const EXPLORER = [['Measurements', ['data', 'longterm']], ['Wind resource', ['map', 'compare']], ['Turbines', ['layout']],
+    ['Homes and impacts', ['environment']], ['Permitting', ['pack']]];
+  const STATUS_WORD = { done: 'Complete', stale: 'Out of date', ready: 'Ready to run', blocked: 'Waiting for inputs', running: 'Calculating' };
+  const stepState = key => (job && job.status === 'running' && (job.current || job.steps[0]) === key) ? 'running' : stepOf(key).status;
   function renderRail() {
-    const p = S.project, working = !!(job && job.status === 'running');
-    let h = '';
-    // with no project open the home screen's six tasks are the guided path (doc 47, A2): six steps that cannot be used are not shown
-    if (p) {
-      h += `<h2 class="sec">Guided path</h2><div class="mast${working ? ' busy' : ''}"><ol>`;
-      h += `<li class="${view === 'home' ? 'current ' : ''}done"><button type="button" data-go="home"><span class="node"></span><span class="label"><b>Overview</b><small>Where the project stands</small></span></button></li>`;
-      ORDER.forEach(key => {
-        const m = STEP[key], st = stepOf(key);
-        const running = working && job.current === key;
-        h += `<li class="${view === key ? 'current ' : ''}${running ? 'running' : st.status}"><button type="button" data-go="${key}"><span class="node"></span><span class="label"><b>${m.n}. ${m.rail || m.title}</b><small>${m.short}</small></span></button></li>`;
-      });
-      h += '</ol></div>';
-    } else if (view !== 'home') {
-      h += `<div class="tasks"><button type="button" data-go="home">Home: what would you like to do today?</button></div>`;
-    }
-    const mine = TB ? TB.tools.filter(t => t.workspace === ws) : [];
-    h += `<h2 class="sec">${esc(ws)} tools</h2><div class="tasks">${mine.map(t => `<button type="button" data-go="tool:${esc(t.key)}"${view === 'tool:' + t.key ? ' class="current"' : ''}>${esc(t.title)}</button>`).join('') || '<button type="button" data-go="toolbox">Opening the tools ...</button>'}</div>`;
-    h += `<button type="button" class="toolbox-door${view === 'toolbox' ? ' current' : ''}" data-go="toolbox"><b>Explore all tools</b><small>Every tool on its own</small></button>`;
-    if (p) h += `<div class="project"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(p.folder.length > 34 ? '…' + p.folder.slice(-33) : p.folder)}</small><div class="proj-acts"><button class="btn quiet" type="button" data-go="sitemap" title="The site on one map: terrain, wind, boundary, zones, homes and turbines you can drag">Site map</button><button class="btn quiet" type="button" data-act="close">Switch project</button></div></div>`;
+    const p = S.project;
+    if (!p) { rail.innerHTML = ''; return; }
+    const here = go => view === go ? ' aria-current="page"' : '';
+    const row = (go, icon, label, more = '') => `<button type="button" data-go="${go}"${here(go)}>${icon}<span class="lbl">${label}</span>${more}</button>`;
+    const stepRow = k => { const s = stepState(k); return `<button type="button" data-go="${k}"${here(k)} title="${esc(STATUS_WORD[s] || '')}"><span class="dot ${s}" aria-hidden="true"></span><span class="lbl">${STEP[k].n}. ${esc(STEP[k].rail || STEP[k].title)}</span><span class="sr">, ${esc(STATUS_WORD[s] || '')}</span></button>`; };
+    const kind = p.demo_site ? 'Demonstration on public data' : p.demo ? 'Invented demonstration' : shortPath(p.folder, 34);
+    let h = `<div class="ex-head"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.folder)}">${esc(kind)}</small></div>
+      <div class="ex">${row('home', ICON.home, 'Overview')}${row('sitemap', ICON.map, 'Site map')}</div>`;
+    EXPLORER.forEach(([sec, keys]) => {
+      h += `<h2 class="ex-sec">${sec}</h2><div class="ex">${keys.map(k => k === 'compare' ? row('compare', '<span class="dot none" aria-hidden="true"></span>', 'Model comparison') : stepRow(k)).join('')}</div>`;
+    });
+    const T = p.scenarios || {}, R = T.scenarios || [], D = T.drafts || [];
+    h += `<h2 class="ex-sec">Scenarios</h2><div class="ex">`
+      + (R.length || D.length
+        ? R.map(r => `<button type="button" data-go="scenarios" class="${r.current ? 'cur' : ''}" title="${r.current ? 'In use' : 'Kept: restore it in Scenarios, without running it again'}"><span class="dot ${r.current ? 'done' : 'none'}" aria-hidden="true"></span><span class="lbl">${esc(r.name)}</span>${r.current ? '<span class="tag">In use</span>' : ''}</button>`).join('')
+          + D.map(d => `<button type="button" data-go="scenarios"><span class="dot draft" aria-hidden="true"></span><span class="lbl">${esc(d.name)}</span><span class="tag">Draft</span></button>`).join('')
+        : '<p class="ex-empty">None kept yet. Step 4 keeps its layout here.</p>')
+      + row('scenarios', ICON.layers, 'Manage scenarios') + '</div>';
+    h += `<div class="ex ex-foot">${row('toolbox', ICON.tools, 'All tools')}<button type="button" data-act="close">${ICON.swap}<span class="lbl">Switch project</span></button></div>`;
     rail.innerHTML = h;
   }
 
@@ -349,40 +372,55 @@
   const evidenceLine = e => e ? e.models.map(m => `${labelChip(m.label)} <b>${esc(m.name)}</b>`).concat([stateHtml(e.state)]).concat(e.source ? [`<span>${esc(e.source)}</span>`] : []).join(' ') : '';
 
   // The status line: one line, on every screen. Where the work is kept, whether anything goes out to the internet,
-  // what the screen's results rest on, what is running, and the notice that never leaves the screen.
+  // what the screen's results rest on, what is running, and the notice that never leaves the screen: its short form
+  // here, the full text one click away, never cut mid-word (doc 60, A8).
+  let noticeOpen = false;
   function renderFoot() {
     const p = S.project, e = evidenceFor(view), working = job && job.status === 'running';
     const st = p && STEP[view] && view !== 'buildings' ? stepOf(view) : null;
     const warns = st && st.result ? ((st.result.warnings || []).length + (st.result.cautions || []).length) : 0;
     const bits = [`<span class="st">${ICON.check}Saved locally</span>`, `<span class="st">${SM.online ? 'Online street map on' : 'Offline'}</span>`];
     if (p && p.demo) bits.push('<span class="st">Demo data</span>');
-    bits.push('<b>Screening estimates</b>');
+    if (p && p.demo_site) bits.push('<span class="st">Public demonstration data</span>');
     if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(job.tool ? 'a tool' : STEP[job.current || job.steps[0]].title.toLowerCase())}</span>`);
     if (e && e.models.length) bits.push(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`);
     else if (e) bits.push(`<span class="st">${esc(e.state.text)}</span>`);
     if (warns) bits.push(`<span class="st warn">${ICON.warn}${warns} to check</span>`);
-    $('#foot').innerHTML = bits.join('<i class="sep"></i>') + `<i class="sep"></i><span class="st" id="coords"></span><span class="grow" title="${esc(S.app.notice)}">Not for financing decisions. ${esc(S.app.notice)}</span>`;
+    $('#foot').innerHTML = bits.join('<i class="sep"></i>') + `<i class="sep"></i><span class="st" id="coords"></span><span class="grow"></span>`
+      + `<span class="notice-s">Screening estimates · Not for financing decisions</span><button type="button" class="foot-btn" data-notice aria-expanded="${noticeOpen}" aria-controls="notice">Read the notice</button>`;
+    const box = $('#notice');
+    if (box) {
+      box.hidden = !noticeOpen;
+      box.innerHTML = noticeOpen ? `<h2>Screening notice</h2><p>${esc(S.app.notice)}</p>
+        <p>Every report the program writes carries the same notice.</p><button class="btn" type="button" data-notice>Close</button>` : '';
+    }
   }
 
-  // ---------- the top bar: project, workspaces, undo, saved, export, panels, settings ----------
+  // ---------- the top bar: the name, the four workspace menus, all tools, the guided workflow and the actions ----------
   function renderTop() {
     const p = S.project, busy = !!(job && job.status === 'running');
     const canUndo = !!(p && UNDO.length && UNDO[UNDO.length - 1].folder === p.folder) && !busy;
     const onWs = view !== 'home' && view !== 'toolbox';
-    topbar.innerHTML = `<a class="brand" href="#" data-go="home" title="${p ? 'Project overview' : 'Home'}"><img src="/static/img/bohemian-logo-white.png" alt="Bohemian Renewables"></a>
-      <div class="proj"><b title="${esc(p ? p.name : 'Bohemian Wind')}">${esc(p ? p.name : 'Bohemian Wind')}</b><small>${p ? (p.demo ? 'Demonstration project' : 'Project') : 'No project open'} · ${esc(S.app.version)}</small></div>
-      <div class="ws" role="tablist" aria-label="Workspaces">${WSS.map(w => `<button type="button" role="tab" aria-selected="${onWs && ws === w}" data-ws="${w}" title="${esc(WS_WHY[w])}">${w}</button>`).join('')}</div>
+    const guideOn = !!(p && UI.right && UI.tab === 'guide');
+    const look = UI.theme === 'auto' ? 'Light or dark as this computer is set' : UI.theme === 'dark' ? 'Dark' : 'Light';
+    topbar.innerHTML = `<a class="brand" href="#" data-go="home" title="${p ? 'Project overview' : 'Home'}">${ICON.mark}<span>Bohemian Wind</span></a>
+      <nav class="wsm" aria-label="Workspaces">${WSS.map(w => `<button type="button" data-top="ws:${w}" aria-haspopup="true" aria-expanded="${menuOpen === 'ws:' + w}" class="${onWs && ws === w ? 'active' : ''}" title="${esc(WS_WHY[w])}">${w}</button>`).join('')}
+        <button type="button" class="alltools${view === 'toolbox' ? ' active' : ''}" data-go="toolbox">All tools</button></nav>
       <div class="tb-acts">
-        <button class="tb" type="button" data-top="undo"${canUndo ? '' : ' disabled'} title="Undo the last change to a setting" aria-label="Undo the last change to a setting">${ICON.undo}</button>
+        ${p ? `<button class="tb guide" type="button" data-top="guide" aria-pressed="${guideOn}" title="The six development stages, with where each stands and what to do next">${ICON.guide}<span>Guided workflow</span></button>` : ''}
+        <button class="tb" type="button" data-top="undo"${canUndo ? '' : ' disabled'} title="Undo the last change to a setting" aria-label="Undo the last change to a setting">${ICON.undo}<span class="tl">Undo</span></button>
         <span class="tb saved" title="Every change is written to the project folder on this computer as it is made">${ICON.check}<span>Saved</span></span>
         <button class="tb" type="button" data-top="export" aria-haspopup="true" aria-expanded="${menuOpen === 'export'}" title="Files of the finished, up-to-date steps">${ICON.out}<span>Export</span></button>
-        <button class="tb" type="button" data-top="left" aria-pressed="${UI.left}" title="Show or hide the left panel" aria-label="Left panel">${ICON.panelL}</button>
-        <button class="tb" type="button" data-top="right" aria-pressed="${UI.right}" title="Show or hide the right panel" aria-label="Right panel">${ICON.panelR}</button>
+        <i class="tb-sep" aria-hidden="true"></i>
+        <button class="tb" type="button" data-top="left" aria-pressed="${UI.left}" title="Show or hide the project explorer" aria-label="Project explorer">${ICON.panelL}</button>
+        <button class="tb" type="button" data-top="right" aria-pressed="${UI.right}" title="Show or hide the inspector" aria-label="Inspector">${ICON.panelR}</button>
+        <button class="tb" type="button" data-top="theme" title="Look: ${esc(look)}. Click to change." aria-label="Look: ${esc(look)}">${isDark() ? ICON.moon : ICON.sun}</button>
         <button class="tb" type="button" data-top="settings" aria-haspopup="true" aria-expanded="${menuOpen === 'settings'}" title="Settings" aria-label="Settings">${ICON.gear}</button>
       </div>`;
   }
   function applyUI() {
-    shell.classList.toggle('no-left', !UI.left); shell.classList.toggle('no-right', !UI.right);
+    const bare = !S || !S.project;
+    shell.classList.toggle('no-left', !UI.left || bare); shell.classList.toggle('no-right', !UI.right || (bare && view === 'home'));
     if (UI.lw) shell.style.setProperty('--rail', UI.lw + 'px'); else shell.style.removeProperty('--rail');
     if (UI.rw) shell.style.setProperty('--side', UI.rw + 'px'); else shell.style.removeProperty('--side');
   }
@@ -402,9 +440,28 @@
       return f.length ? { key: k, stale: st.status !== 'done', at: r.at, files: f } : null;
     }).filter(Boolean);
   }
+  const MENU_SCREENS = { Explore: [['sitemap', 'Interactive site map']], Measure: [['data', '1. Mast data'], ['longterm', '2. Long-term correction']],
+    Design: [['map', '3. Wind map'], ['layout', '4. Layout and energy'], ['environment', '5. Noise and shadow flicker'], ['compare', 'Compare wind maps and wake models']],
+    Decide: [['scenarios', 'Compare scenarios'], ['pack', '6. Permitting pack']] };
+  function wsMenu(w) {
+    const p = S.project, mine = TB ? TB.tools.filter(t => t.workspace === w) : [];
+    const screens = MENU_SCREENS[w].map(([go, label]) => p ? `<button class="mi" type="button" data-go="${go}">${esc(label)}${STEP[go] ? `<small>${esc(STATUS_WORD[stepState(go)] || '')}</small>` : ''}</button>`
+      : `<div class="off"><span>${esc(label)}<small>Opens with a project</small></span></div>`).join('');
+    return `<h3>${p ? 'In this project' : 'In a project'}</h3>${screens}<h3>Tools</h3>`
+      + (mine.length ? mine.map(t => `<button class="mi" type="button" data-go="tool:${esc(t.key)}">${esc(t.title)}<small>${esc(t.label || '')}</small></button>`).join('') : '<p>Opening the tools ...</p>')
+      + `<h3>All of ${esc(w)}</h3><button class="mi" type="button" data-ws="${w}">Everything in ${esc(w)}<small>${esc(WS_WHY[w])}</small></button>`;
+  }
+  function placeMenu() {
+    const b = menuOpen && menuOpen.startsWith('ws:') ? topbar.querySelector(`[data-top="${menuOpen}"]`) : null;
+    if (!b) { menu.style.left = ''; menu.style.right = ''; menu.style.width = ''; return; }
+    const r = b.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 20);
+    menu.style.width = w + 'px'; menu.style.right = 'auto'; menu.style.left = Math.max(10, Math.min(r.left, window.innerWidth - w - 10)) + 'px';
+  }
   function renderMenu() {
     menu.hidden = !menuOpen;
+    placeMenu();
     if (!menuOpen) return;
+    if (menuOpen.startsWith('ws:')) { menu.innerHTML = wsMenu(menuOpen.slice(3)); return; }
     if (menuOpen === 'export') {
       const items = S.project ? exportItems() : [];
       menu.innerHTML = !S.project ? '<p>Open a project to export its results. A tool run on its own lists its files under its result.</p>'
@@ -416,14 +473,14 @@
           + `<p>${esc(S.app.estimate_note || S.app.notice)}</p>`;
     } else {
       menu.innerHTML = `<h3>Panels</h3>
-        <button class="mi" type="button" data-top="left">${UI.left ? 'Hide' : 'Show'} the left panel<small>Guided path and tools</small></button>
-        <button class="mi" type="button" data-top="right">${UI.right ? 'Hide' : 'Show'} the right panel<small>Selected object, results and evidence</small></button>
+        <button class="mi" type="button" data-top="left">${UI.left ? 'Hide' : 'Show'} the project explorer<small>The project's screens, steps and scenarios</small></button>
+        <button class="mi" type="button" data-top="right">${UI.right ? 'Hide' : 'Show'} the inspector<small>Selected object, results, evidence and the guided workflow</small></button>
         <button class="mi" type="button" data-top="reset-ui">Put the panels back as they were</button>
         <h3>Ask Bohemian</h3><button class="mi" type="button" data-top="ask">${UI.ask ? 'Switch off' : 'Switch on'} Ask Bohemian<small>The assistant in the right panel. It reads the project's completed runs and changes nothing.</small></button>
         <div class="mi-form"><label for="ask-url">Local model (optional)</label><input id="ask-url" type="text" placeholder="http://localhost:11434/v1" value="${esc(((S.app.assistant_model || {}).url) || '')}" spellcheck="false" autocomplete="off">
           <label for="ask-model">Model name</label><input id="ask-model" type="text" placeholder="llama3.2" value="${esc(((S.app.assistant_model || {}).name) || '')}" spellcheck="false" autocomplete="off">
           <button class="mi" type="button" data-top="ask-model">Save the local model<small>Only an address on this computer. Without one, questions are recognised by their words.</small></button></div>
-        <h3>Look</h3><p>Light and dark follow this computer's own setting. Typeface: Inter, carried with the program.</p>
+        <h3>Look</h3><button class="mi" type="button" data-top="theme">${UI.theme === 'auto' ? 'As this computer is set' : UI.theme === 'dark' ? 'Dark' : 'Light'}<small>Click to change: as this computer is set, light, or dark. The typeface is the computer's own.</small></button>
         <h3>About</h3><p>Bohemian Wind ${esc(S.app.version)}. Free for every user, every tool included: no account, and nothing is sent anywhere unless you ask for a download or switch on an online map.</p><p>${esc(S.app.notice)}</p>`;
     }
   }
@@ -439,9 +496,30 @@
     const n = r && r.noise.receptors.find(x => x.name === SEL.id), f = r && r.flicker.receptors.find(x => x.name === SEL.id);
     return n || f ? { st, r, n, f } : null;
   }
+  // The guided workflow: the six stages, each with a numbered circle and where it stands, and the next thing to do
+  function guidePanel() {
+    const busy = !!(job && job.status === 'running');
+    const rows = ORDER.map(k => {
+      const st = stepState(k), m = STEP[k], mark = st === 'done' ? ICON.check : st === 'stale' ? '!' : st === 'running' ? '' : m.n;
+      return `<li class="${st}"><button type="button" data-go="${k}"${view === k ? ' aria-current="step"' : ''}><span class="gn" aria-hidden="true">${mark}</span><span class="gt"><b>${m.n}. ${esc(m.title)}</b><small>${esc(STATUS_WORD[st] || '')}</small></span></button></li>`;
+    }).join('');
+    const k = ORDER.find(x => stepOf(x).status !== 'done');
+    let next;
+    if (!k) next = '<section class="gw-next"><h3>Next</h3><p><b>All six steps are complete</b></p><p class="note">Change a setting or a layout and the steps it affects are marked out of date here.</p></section>';
+    else {
+      const st = stepOf(k), m = STEP[k];
+      const why = st.status === 'stale' ? (st.why || 'Its inputs changed since it ran.') : st.status === 'blocked' ? `Needs ${st.needs.join(' and ')} first.` : m.why;
+      const btn = st.status === 'blocked' ? '' : `<button class="btn primary" type="button" data-run="${k}"${busy ? ' disabled' : ''}>${esc(m.verb)}</button>`;
+      next = `<section class="gw-next"><h3>Next</h3><p><b>${m.n}. ${esc(m.title)}</b></p><p class="note">${esc(why)}</p><div class="links">${btn}<button class="btn quiet" type="button" data-go="${k}">Open the step</button></div></section>`;
+    }
+    return `<p class="gw-intro">The six development stages, in order. Close this panel at any time and carry on from the menus.</p><ol class="gw">${rows}</ol>${next}
+      <button class="btn wide" type="button" data-act="runall"${busy ? ' disabled' : ''}>Run all six steps</button>`;
+  }
   function renderInspector() {
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    let h = '';
+    const tabs = S.project ? `<div class="itabs" role="tablist" aria-label="Right panel"><button type="button" role="tab" data-tab="inspect" aria-selected="${UI.tab !== 'guide'}">Inspector</button><button type="button" role="tab" data-tab="guide" aria-selected="${UI.tab === 'guide'}">Guided workflow</button></div>` : '';
+    if (S.project && UI.tab === 'guide') { side.innerHTML = tabs + guidePanel(); return; }
+    let h = tabs;
     const x = selected();
     if (x && SEL.kind === 'turbine') {
       const t = x.t, hub = (x.r.turbine || {}).hub_m, state = runState(x.st);
@@ -528,47 +606,57 @@
         <div class="links" style="margin-top:14px"><button class="btn primary" type="button" data-act="open">Open project</button><button class="btn quiet" type="button" data-act="start-panel" data-panel="">Cancel</button></div>`) + '</div>';
     return '';
   }
-  // Home: one question and six tasks. A task that runs on its own opens its tool at once; one that works on a site
-  // says so and offers the demonstration, a new project or an existing one. Nothing has to be created to start.
+  // Home (doc 60, A9): one question, six task cards, and one row of actions: continue, the demonstrations, create,
+  // open and all tools. A task that runs on its own opens its tool at once; one that works on a site says so and
+  // offers the demonstrations, a new project or an existing one. No account, and no project to set up first.
   const TASKS = [
-    { key: 'explore', icon: 'explore', ws: 'Explore', title: 'Explore a site', text: 'Check a site from its boundary: wind indication, slope, buildings, roads, protected areas and the grid nearby.', go: 'tool:site_check' },
-    { key: 'measure', icon: 'measure', ws: 'Measure', title: 'Analyse wind data', text: 'Read mast files, flag the records that cannot be trusted and describe the wind that was measured.', go: 'tool:mast' },
-    { key: 'flow', icon: 'flow', ws: 'Design', title: 'Model wind flow', text: 'Carry the wind across the terrain: the linear model, the Global Wind Atlas pattern or CFD.', step: 'map',
-      needs: 'A wind map is drawn over a site, so it works in a project: a mast, or the Global Wind Atlas for a site without one, gives it its wind.' },
-    { key: 'farm', icon: 'farm', ws: 'Design', title: 'Design a wind farm', text: 'Place turbines inside your constraints and estimate wakes, losses and yearly energy.', step: 'layout',
-      needs: 'A layout stands on a wind map, so it works in a project that has one.' },
-    { key: 'impact', icon: 'impact', ws: 'Design', title: 'Assess environmental impacts', text: 'Screen homes for turbine noise and shadow flicker, from turbines and homes alone.',
+    { key: 'explore', icon: 'explore', ws: 'Explore', title: 'Explore a site', text: 'Screen land, slopes and access', go: 'tool:site_check' },
+    { key: 'measure', icon: 'measure', ws: 'Measure', title: 'Analyse wind data', text: 'Import logger data and assess measurement quality', go: 'tool:mast' },
+    { key: 'flow', icon: 'flow', ws: 'Design', title: 'Compare wind flow', text: 'Compare wind maps and modelling methods', step: 'compare',
+      needs: 'Wind maps are compared over a site, so this works in a project with a wind map. Open a demonstration to see every model side by side on a real site.' },
+    { key: 'farm', icon: 'farm', ws: 'Design', title: 'Design a wind farm', text: 'Start or open a complete wind project', step: 'layout',
+      needs: 'A wind farm is designed in a project: the wind, the terrain, the turbines and the homes round them. Create one, open one, or open a demonstration on public data.' },
+    { key: 'impact', icon: 'impact', ws: 'Design', title: 'Noise and flicker', text: 'Assess environmental impacts',
       choose: [['tool:noise', 'Noise at homes'], ['tool:flicker', 'Shadow flicker at homes']], needs: 'Each runs on its own from a file of turbines and a file of homes. No mast and no project needed.' },
-    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Set layouts and land side by side: energy, wakes, homes affected, lengths and cost.', step: 'scenarios',
+    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Compare alternative development configurations', step: 'scenarios',
       needs: 'Scenarios are layouts kept in a project, so the comparison works in a project that has run its layout.' },
   ];
   function needPanel() {
     const t = TASKS.find(x => x.key === need);
     if (!t) return '';
     const acts = t.choose ? t.choose.map(([go, label]) => `<button class="btn primary" type="button" data-go="${go}">${esc(label)}</button>`).join('')
-      : `<button class="btn primary" type="button" data-act="demo">Try the demonstration project</button><button class="btn" type="button" data-act="start-panel" data-panel="new">Create project</button><button class="btn" type="button" data-act="start-panel" data-panel="open">Open project</button>`;
+      : `<button class="btn primary" type="button" data-act="demos-open">Open a demonstration</button><button class="btn" type="button" data-act="start-panel" data-panel="new">Create project</button><button class="btn" type="button" data-act="start-panel" data-panel="open">Open project</button>`;
     return `<div class="need">${card(esc(t.title), `<p class="note">${esc(t.needs)}</p><div class="links" style="margin-top:12px">${acts}<button class="btn quiet" type="button" data-task="">Cancel</button></div>`)}</div>`;
   }
+  // The demonstrations: five public met masts, each on a different kind of ground, with all a project needs to run offline
+  let demoPicker = false;
+  // month names: MONTHS, defined with the charts
+  function demoPickerHtml() {
+    const D = S.app.demos || [];
+    if (!D.length) return `<section class="demos" id="demos">${card('Demonstrations', '<p class="note">The demonstration files are not in this copy of the program.</p>')}</section>`;
+    return `<section class="demos" id="demos" aria-labelledby="demos-h"><div class="demos-head"><h2 id="demos-h">Five demonstrations on real measurements</h2>
+        <p class="note">Each is a public met mast from the World Bank's wind measurement campaigns, with its terrain, the buildings round it and a long-term reference, so every step runs without the internet. The figures are screening estimates for learning the program, not assessments of these sites.</p></div>
+      <div class="demo-grid">${D.map(d => `<article class="demo"><p class="demo-tags"><span class="chip terrain">${esc(d.terrain)}</span>${d.cfd ? '<span class="chip">CFD map included</span>' : ''}</p>
+        <h3>${esc(d.name)}</h3><p>${esc(d.about)}</p><p><b>Shows:</b> ${esc(d.shows)}</p>
+        <p class="demo-meta">${d.window ? `12 months, ${esc(monthName(d.window[0]))} to ${esc(monthName(d.window[1]))}` : ''}${d.top_height_m ? ` · ${num(d.top_height_m, 0)} m mast` : ''}</p>
+        <button class="btn" type="button" data-act="demo" data-site="${esc(d.key)}">Open ${esc(d.name.split(',')[0])}</button></article>`).join('')}</div>
+      <p class="hint">Sources: World Bank via ENERGYDATA.info, under a project funded by ESMAP (CC BY 4.0); NASA POWER; SRTM terrain (USGS); Microsoft building footprints and OpenStreetMap contributors (ODbL).</p>
+      <p class="hint">The invented site of earlier versions, which the worked example follows: <button class="btn quiet" type="button" data-act="demo" data-site="">Demo Ridge</button></p></section>`;
+  }
   function viewStart() {
-    const R = S.recent || [], last = R[0], others = R.slice(1);
-    const pic = last && (last.preview ? `<img src="/preview/${TOKEN}/0?v=${encodeURIComponent(last.opened || '')}" alt="Map of ${esc(last.name)}">` : '<img src="/static/img/hero.jpg" alt="">');
+    const R = S.recent || [], last = R[0];
     return `<div class="home"><h1>What would you like to do today?</h1>
-      <p class="lede">Free wind-project software that runs on your own laptop, offline. Pick a task: it asks only for what that task needs. No account, and no project to set up first.</p>
-      <div class="taskgrid">${TASKS.map(t => `<button type="button" class="task" data-task="${t.key}" aria-expanded="${need === t.key}"><span class="tic">${ICON[t.icon]}</span><b>${esc(t.title)}</b><span>${esc(t.text)}</span><em>${esc(t.ws)}</em></button>`).join('')}</div>
+      <div class="taskgrid">${TASKS.map(t => `<button type="button" class="task" data-task="${t.key}" aria-expanded="${need === t.key}"><span class="tic">${ICON[t.icon]}</span><b>${esc(t.title)}</b><span>${esc(t.text)}</span></button>`).join('')}</div>
       ${needPanel()}
-      <div class="home-acts">${last ? `<button class="btn primary" type="button" data-act="resume" data-folder="${esc(last.folder)}" data-view="${esc(last.last_view)}">Continue ${esc(last.name.length > 20 ? last.name.slice(0, 19) + '…' : last.name)}</button>` : ''}
-        <button class="btn${last ? '' : ' primary'}" type="button" data-act="demo">Try a demonstration</button>
-        <button class="btn" type="button" data-go="toolbox">Explore all tools</button>
+      <div class="home-acts">${last ? `<button class="btn primary" type="button" data-act="resume" data-folder="${esc(last.folder)}" data-view="${esc(last.last_view)}" title="${esc(last.folder)}">Continue ${esc(last.name.length > 22 ? last.name.slice(0, 21) + '…' : last.name)}</button>` : ''}
+        <button class="btn${last ? '' : ' primary'}" type="button" data-act="demos-open" aria-expanded="${demoPicker}" aria-controls="demos">Try a demonstration</button>
         <button class="btn" type="button" data-act="start-panel" data-panel="new" aria-expanded="${startPanel === 'new'}">Create project</button>
-        <button class="btn" type="button" data-act="start-panel" data-panel="open" aria-expanded="${startPanel === 'open'}">Open project</button></div>
+        <button class="btn" type="button" data-act="start-panel" data-panel="open" aria-expanded="${startPanel === 'open'}">Open project</button>
+        <button class="btn" type="button" data-go="toolbox">Explore all tools</button></div>
       ${startPanelHtml()}
-      ${last ? `<section class="resume${last.preview ? ' has-map' : ''}"><div class="resume-pic">${pic}</div>
-        <div class="resume-in"><p class="when">${last.opened ? 'Last opened ' + esc(opened(last.opened)) : 'Last opened'}</p>
-          <h1 title="${esc(last.name)}">${esc(last.name)}</h1>
-          <p class="path" title="${esc(last.folder)}">${esc(shortPath(last.folder, 46))}</p>
-          <p class="where">${last.steps_done} of 6 steps done. Opens on its overview: where it stands and what to investigate next.</p></div></section>` : '<p class="hint" style="margin-top:14px">The demonstration is an invented site, ready in a minute: find five faults planted in its mast data, see the wind map, then move three turbines and compare. No data or internet needed.</p>'}
-      ${others.length ? `<h2 class="start-h">Recent projects</h2><div class="recent">${others.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}" data-view="${esc(r.last_view)}"><b>${esc(r.name)}</b><small title="${esc(r.folder)}">${esc(shortPath(r.folder, 90))}</small><span class="meta">${r.steps_done} of 6 steps${r.opened ? ', opened ' + esc(opened(r.opened)) : ''}</span></button>`).join('')}</div>` : ''}
-      <p class="photo-credit">Field photograph supplied by Bohemian Renewables.</p></div>`;
+      ${demoPicker ? demoPickerHtml() : ''}
+      ${R.length ? `<h2 class="start-h" style="margin-top:26px">Recent projects</h2><div class="recent-list">${R.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}" data-view="${esc(r.last_view)}"><b>${esc(r.name)}</b><small class="rt">${r.opened ? esc(opened(r.opened)) : ''}</small><small title="${esc(r.folder)}">${r.steps_done} of 6 steps · ${esc(shortPath(r.folder, 70))}</small></button>`).join('')}</div>` : ''}
+      <p class="hint" style="margin-top:22px">Free wind-project software that runs on your own computer, offline. No account.</p></div>`;
   }
 
   // A workspace on its own screen: the steps of the open project that belong to it, and its tools.
@@ -576,7 +664,8 @@
     const p = S.project, steps = ORDER.filter(k => WS_OF[k] === w);
     const mine = TB ? TB.tools.filter(t => t.workspace === w) : null;
     const inProject = p ? steps.map(k => { const st = stepOf(k), m = STEP[k]; return `<button type="button" class="toolcard" data-go="${k}"><b>${m.n}. ${esc(m.title)}</b><span>${esc(sumLine(k, st.result))}</span>${pill(st)}</button>`; })
-      .concat(w === 'Design' ? ['<button type="button" class="toolcard" data-go="sitemap"><b>Site map</b><span>Terrain, wind, boundary, zones, homes and turbines you can drag. Works with no connection.</span></button>', '<button type="button" class="toolcard" data-go="compare"><b>Model comparison</b><span>Wind maps and wake models side by side on this site, with what each rests on and how far it has been tested.</span></button>'] : [])
+      .concat(w === 'Explore' ? ['<button type="button" class="toolcard" data-go="sitemap"><b>Site map</b><span>Terrain, wind, boundary, zones, homes and turbines you can drag. Works with no connection.</span></button>'] : [])
+      .concat(w === 'Design' ? ['<button type="button" class="toolcard" data-go="compare"><b>Model comparison</b><span>Wind maps and wake models side by side on this site, with what each rests on and how far it has been tested.</span></button>'] : [])
       .concat(w === 'Decide' ? [`<button type="button" class="toolcard" data-go="scenarios"><b>Scenarios</b><span>${esc(scenarioLine())}</span></button>`] : []) : [];
     return `<div class="page wsgrid"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
       ${p ? (inProject.length ? `<h2>In ${esc(p.name)}</h2><div class="toolgrid">${inProject.join('')}</div>` : '') : `<p class="note">No project is open. The tools below run on their own; the six steps of the guided path open with a project. <a href="#" data-go="home">Back to the tasks</a></p>`}
@@ -727,36 +816,60 @@
       ${E.log.length ? `<details class="more"><summary>Show the working log</summary><div class="logbox" style="font-size:13px;color:var(--ink-2);display:grid;gap:3px">${E.log.map(l => `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(l)}</div>`).join('')}</div></details>` : ''}</section>`;
   }
 
-  function viewHome() {
-    const p = S.project, d = stepOf('data').result;
-    const pos = ok(p.site.lat) && ok(p.site.lon) ? `${num(p.site.lat, 4)}, ${num(p.site.lon, 4)}` : d && ok(d.lat) ? `${num(d.lat, 4)}, ${num(d.lon, 4)}` : 'position not set yet';
-    const done = p.steps.filter(s => s.status === 'done').length;
-    const running = job && job.status === 'running';
-    let h = `<div class="hero"><img src="/static/img/hero.jpg" alt=""><div class="in"><h1>${esc(p.name)}</h1>
-      <p>Mast at ${esc(pos)}. ${done} of 6 steps done${p.steps.some(s => s.status === 'stale') ? ', some out of date' : ''}.</p>
-      <div class="acts"><button class="btn primary" type="button" data-act="runall"${running ? ' disabled' : ''}>Run all six steps</button>
-      <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></div></div><div class="page">`;
-    if (running) h += workingPanel() + '<div style="height:18px"></div>';
-    else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
-    h += overviewCards();
-    if (p.demo) {
-      const doneAll = ['data', 'longterm', 'map', 'layout', 'environment'].every(k => (stepOf(k) || {}).status === 'done');
-      const kept = ((p.layouts || {}).kept || []).length;
-      h += `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: ten minutes with the demo</b></summary><p class="note">This is the demo project. Every number in it is invented: the mast records, the terrain, the reference, the homes and the zones. No result says anything about a real site. It runs without the internet.</p>
-        <ol class="steps">
-          <li><strong>Run all six steps</strong>${doneAll ? ' (done)' : ''} with the button above. It takes a few minutes.</li>
+  // The overview (doc 60, A6): a slim header with no photograph and no coordinates, four headline figures each with
+  // its run, its evidence label and whether it is complete, then where the project stands and what to look at next.
+  function kpiCard(title, value, unit, go, st, label, src, extra = '') {
+    const rs = st ? runState(st) : null;
+    return `<button type="button" class="kpi" data-go="${go}"><span class="k">${esc(title)}</span>
+      <span class="v">${value == null ? '–' : value}${value == null || !unit ? '' : `<small>${esc(unit)}</small>`}</span>
+      <span class="src">${esc(src)}</span>${rs ? `<span class="kpi-ev">${label ? labelChip(label) : ''}${stateHtml(rs)}${extra}</span>` : ''}</button>`;
+  }
+  function headline() {
+    const d = stepOf('data'), lay = stepOf('layout'), env = stepOf('environment');
+    const dr = d.result, lr = lay.result, er = env.result, measured = !(dr && dr.measured === false);
+    const lab = (fam, key) => (model(fam, key) || {}).label;
+    const P = S.project;
+    return `<div class="kpis">`
+      + kpiCard('Data recovery', dr && dr.recovery_pct != null ? num(dr.recovery_pct, 1) : null, '%', 'data', dr ? d : null, lab('resource', 'mast'), dr ? (measured ? 'Mast analysis, 1. Mast data' : 'No mast: not measured') : 'Mast analysis not run yet')
+      + kpiCard('Installed capacity', lr ? num(lr.capacity_mw, 1) : null, 'MW', 'layout', lr ? lay : null, '', lr ? `${lr.n_placed} turbines, 4. Layout and energy` : 'Turbine layout not run yet')
+      + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', P.map.engine), lr ? `Energy calculation, wake model ${(model('wake', P.layout.wake) || {}).name || P.layout.wake}` : 'Energy calculation not run yet')
+      + kpiCard('Homes above limit', er ? num(er.noise.over_limit, 0) : null, er ? `of ${num(er.noise.n_receptors, 0)} for noise` : '', 'environment', er ? env : null, lab('noise'), er ? `Noise screening; ${num(er.flicker.over_limit, 0)} over a shadow flicker limit` : 'Noise screening not run yet')
+      + `</div>`;
+  }
+  function demoGuide() {
+    const p = S.project, doneAll = ['data', 'longterm', 'map', 'layout', 'environment'].every(k => (stepOf(k) || {}).status === 'done');
+    const kept = ((p.layouts || {}).kept || []).length;
+    const change = `<li><strong>Change the layout and see what it costs.</strong> Under <a href="#" data-go="scenarios">Scenarios</a> the designed layout is kept as “Baseline” and a draft, “Try a change”, has three turbines moved. Use its positions, run the updated layout, keep it and compare the two${kept >= 2 ? ' (you have kept ' + kept + ' layouts)' : ''}. Restore Baseline at any time: nothing is run again. Or choose a turbine on the <a href="#" data-go="sitemap">site map</a> and remove it in a new scenario.</li>`;
+    if (p.demo_site) {
+      const d = (S.app.demos || []).find(x => x.key === p.demo_site) || {};
+      return `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: this demonstration</b></summary>
+        <p class="note">${esc(d.about || '')} The mast records are real and public (World Bank / ESMAP, CC BY 4.0): twelve months of one campaign. The figures are screening estimates for learning the program, not an assessment of this site.</p>
+        <ol class="steps"><li><strong>Run all six steps</strong>${doneAll ? ' (done)' : ''} with the button above. About a minute; no internet needed.</li>
+          <li><strong>What this site shows.</strong> ${esc(d.shows || '')}</li>
+          <li><strong>Read the checks.</strong> <a href="#" data-go="data">1. Mast data</a> says which records could not be trusted and why; <a href="#" data-go="longterm">2. Long-term correction</a> says whether the reference follows the mast closely enough to correct it.</li>
+          <li><strong>Compare the models.</strong> <a href="#" data-go="compare">Model comparison</a> sets every wind map on this terrain side by side${d.cfd ? ', the CFD map included' : ''}, with how far each has been tested.</li>
+          ${change}</ol></details>`;
+    }
+    return `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: ten minutes with the demo</b></summary><p class="note">This is the invented demo project of earlier versions. Every number in it is invented: the mast records, the terrain, the reference, the homes and the zones. No result says anything about a real site. It runs without the internet.</p>
+        <ol class="steps"><li><strong>Run all six steps</strong>${doneAll ? ' (done)' : ''} with the button above. It takes a few minutes.</li>
           <li><strong>Find the planted faults.</strong> Open <a href="#" data-go="data">1. Mast data</a>: five faults were put into the records: three days with no records, a vane stuck for 30 hours, a cup dead for 20 hours, an impossible gust and an impossible standard deviation. The checks should name each with its dates.</li>
           <li><strong>Look at the wind map and the layout.</strong> <a href="#" data-go="map">3. Wind map</a> shows where the wind is; <a href="#" data-go="layout">4. Layout and energy</a> places ten turbines and gives the energy with its uncertainty.</li>
-          <li><strong>Change the layout and see what it costs.</strong> Under <a href="#" data-go="scenarios">Decide, Scenarios</a> the designed layout is kept as “Baseline” and a draft, “Try a change”, has three turbines moved. Use its positions, run the updated layout, keep it and compare the two${kept >= 2 ? ' (you have kept ' + kept + ' layouts)' : ''}. Restore Baseline at any time: nothing is run again. Or choose a turbine and remove it in a new scenario.</li>
-          <li><strong>Open a report.</strong> Each step writes Word reports; the buttons are under the results of step 4.</li>
-        </ol></details>` + '<div style="height:18px"></div>';
-    }
-    h += '<h2 class="start-h">The six steps</h2><div class="ladder">' + ORDER.map(key => {
-      const st = stepOf(key), m = STEP[key];
-      return `<button type="button" class="${st.status}" data-go="${key}"><span class="n">${st.status === 'done' ? ICON.check : m.n}</span><span><b>${m.title}</b><span class="sum">${esc(sumLine(key, st.result))}</span></span>${pill(st)}</button>`;
-    }).join('') + '</div>';
-    h += '<p class="photo-credit">Field photographs supplied by Bohemian Renewables.</p></div>';
-    return h;
+          ${change}<li><strong>Open a report.</strong> Each step writes Word reports; the buttons are under the results of step 4.</li></ol></details>`;
+  }
+  function viewHome() {
+    const p = S.project;
+    const done = p.steps.filter(s => s.status === 'done').length, stale = p.steps.some(s => s.status === 'stale');
+    const running = job && job.status === 'running';
+    const kind = p.demo_site ? 'Demonstration on public World Bank data' : p.demo ? 'Invented demonstration' : 'Project';
+    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)} · ${done} of 6 steps complete${stale ? ', some out of date' : ''}</p></div>
+      <div class="acts"><button class="btn primary" type="button" data-act="runall"${running ? ' disabled' : ''}>Run all six steps</button>
+      <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></header><div class="page" style="padding-top:0">`;
+    if (running) h += workingPanel() + '<div style="height:18px"></div>';
+    else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
+    h += headline();
+    if (p.demo || p.demo_site) h += demoGuide() + '<div style="height:18px"></div>';
+    h += overviewCards();
+    return h + '</div>';
   }
 
   // ---------- the project overview (U7): every figure with its run, the next investigation with its reason ----------
@@ -999,7 +1112,8 @@
   // the results scroll under it, so a changed setting and the way to act on it are always in view.
   function mapPic(dark, light, at, alt) {
     const d = fileUrl(dark, at), l = light ? fileUrl(light, at) : d;
-    return `<a href="${l}" target="_blank" rel="noopener"><picture>${light ? `<source media="(prefers-color-scheme: dark)" srcset="${d}">` : ''}<img class="map" src="${l}" alt="${alt}"></picture></a>`;
+    const src = light && isDark() ? d : l;          // the dark picture with the dark look, whether the computer or the switch chose it
+    return `<a href="${src}" target="_blank" rel="noopener"><img class="map" src="${src}" alt="${alt}"></a>`;
   }
   function runBarParts(key, st) {
     const m = STEP[key], running = job && job.status === 'running';
@@ -1408,7 +1522,9 @@
   const smStamp = () => S.project ? S.project.folder + '|' + ['data', 'map', 'layout'].map(k => ((stepOf(k) || {}).result || {}).at || '').join('|') + '|' + (S.project.layout.boundary_file || '') : '';
   function renderSiteMap() {
     const busy = !!(job && job.status === 'running');
-    if (!document.getElementById('sitemap')) {
+    // the canvas of steps 4 and 5 draws its map in an element of the same name: only the site map's own page is kept
+    if (!document.querySelector('.sitemap-page #sitemap')) {
+      if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
       main.innerHTML = `<div class="page step-page sitemap-page"><header><div class="step">Site map</div><h1>${esc(S.project.name)}</h1>
         <p>The site on one map: terrain, wind, boundary, zones, homes and turbines. Drag a turbine and a preliminary estimate of the energy shows at once; the full calculation runs when you ask, and only its result is kept. It works with no connection.</p></header>
         <div class="card smbar"><div class="links">
@@ -1886,9 +2002,17 @@
     // the top bar and its menus
     const tb = e.target.closest('[data-top]');
     if (!tb && menuOpen && !e.target.closest('#menu')) { menuOpen = null; renderMenu(); renderTop(); }
+    const nb = e.target.closest('[data-notice]');
+    if (nb) { noticeOpen = !noticeOpen; renderFoot(); const f = noticeOpen ? $('#notice .btn') : $('#foot [data-notice]'); if (f) f.focus(); return; }
+    if (noticeOpen && !e.target.closest('#notice')) { noticeOpen = false; renderFoot(); }
+    const tab = e.target.closest('[data-tab]');
+    if (tab) { UI.tab = tab.dataset.tab === 'guide' ? 'guide' : 'inspect'; keepUI(); renderInspector(); renderTop(); const t = side.querySelector(`[data-tab="${UI.tab}"]`); if (t) t.focus(); return; }
     if (tb) {
       const what = tb.dataset.top;
       if (what === 'undo') { act(undo); return; }
+      if (what.startsWith('ws:')) { menuOpen = menuOpen === what ? null : what; renderTop(); renderMenu(); if (menuOpen) { const f = menu.querySelector('button.mi'); if (f) f.focus(); } return; }
+      if (what === 'guide') { const on = UI.right && UI.tab === 'guide'; UI.right = true; UI.tab = on ? 'inspect' : 'guide'; renderInspector(); }
+      if (what === 'theme') { UI.theme = UI.theme === 'auto' ? (isDark() ? 'light' : 'dark') : UI.theme === 'light' ? 'dark' : 'auto'; applyTheme(); keepUI(); render(true); return; }
       if (what === 'export' || what === 'settings') { menuOpen = menuOpen === what ? null : what; renderTop(); renderMenu(); if (menuOpen) { const f = menu.querySelector('a, button'); if (f) f.focus(); } return; }
       if (what === 'ask-model') { act(async () => { const r = await api('/api/assistant', { url: $('#ask-url').value.trim(), name: $('#ask-model').value.trim() }); S.app.assistant_model = r.assistant_model; toast(r.assistant_model ? 'Ask Bohemian will use the local model to recognise questions. Every figure still comes from the project.' : 'No local model: questions are recognised by their words.'); renderMenu(); }); return; }
       if (what === 'left' || what === 'right' || what === 'ask') { UI[what] = !UI[what]; if (what === 'ask') renderInspector(); }
@@ -1897,7 +2021,7 @@
       return;
     }
     const wsb = e.target.closest('[data-ws]');
-    if (wsb) { view = 'ws:' + wsb.dataset.ws; render(); main.focus({ preventScroll: true }); return; }
+    if (wsb) { view = 'ws:' + wsb.dataset.ws; menuOpen = null; render(); main.focus({ preventScroll: true }); return; }
     const task = e.target.closest('[data-task]');
     if (task) {
       const t = TASKS.find(x => x.key === task.dataset.task);
@@ -1926,7 +2050,7 @@
     if (go) {
       e.preventDefault();
       if (go.getAttribute('aria-disabled') === 'true') { toast('Open or create a project first.'); return; }
-      view = go.dataset.go; need = null;
+      view = go.dataset.go; need = null; menuOpen = null;
       if (isToolView() && !TB) { render(); loadToolbox(); return; }
       if (view.startsWith('tool:')) toolResult = (toolResult && toolResult.tool === view.slice(5)) ? toolResult : null;
       render();
@@ -2019,7 +2143,8 @@
     if (!a) return;
     const what = a.dataset.act;
     const land = d => { const v = pendingView || d; pendingView = null; need = null; SEL = null; return v; };
-    if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demo project.'); S = await api('/api/project', { action: 'demo' }); view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
+    if (what === 'demos-open') { demoPicker = !demoPicker || need !== null; need = null; startPanel = null; if (S.project) { view = 'home'; } render(true); const d = $('#demos'); if (d) d.scrollIntoView({ block: 'nearest' }); }
+    else if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demonstration: copying its public records.'); S = await api('/api/project', { action: 'demo', site: a.dataset.site || '' }); demoPicker = false; view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
     else if (what === 'retry') { const steps = lastError ? lastError.steps || [lastError.step] : []; if (steps.length) runSteps(steps); }
     else if (what === 'lineup') act(async () => { job = await api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }); logLines = []; toolResult = null; render(true); poll(); });
     else if (what === 'dismiss-error') { lastError = null; render(true); }
@@ -2069,6 +2194,7 @@
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && menuOpen) { const was = menuOpen; menuOpen = null; renderMenu(); renderTop(); const b = topbar.querySelector(`[data-top="${was}"]`); if (b) b.focus(); return; }
+    if (e.key === 'Escape' && noticeOpen) { noticeOpen = false; renderFoot(); const b = $('#foot [data-notice]'); if (b) b.focus(); return; }
     const selEl = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-sel]');
     if (selEl && e.target === selEl) { e.preventDefault(); const [k, ...id] = selEl.dataset.sel.split(':'); select(k, id.join(':'), selEl.tagName === 'TR' ? 'table' : 'chart'); }
   });
@@ -2214,6 +2340,9 @@
   window.addEventListener('pagehide', () => {
     try { navigator.sendBeacon('/api/bye', new Blob([JSON.stringify({ token: TOKEN, page: PAGE })], { type: 'application/json' })); } catch (e) { /* nothing to tell */ }
   });
+
+  if (DARK_Q && DARK_Q.addEventListener) DARK_Q.addEventListener('change', () => { if (UI.theme === 'auto' && S) render(true); });
+  window.addEventListener('resize', () => { if (menuOpen) placeMenu(); });
 
   // ---------- start ----------
   (async () => {

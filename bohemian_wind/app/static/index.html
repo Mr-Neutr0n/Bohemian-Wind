@@ -13,17 +13,18 @@
 <body>
 <a class="skip" href="#main">Skip to the content</a>
 <div id="app">
-  <header id="topbar" aria-label="Project, workspaces and actions"></header>
+  <header id="topbar" aria-label="Workspaces and actions"></header>
   <div id="shell">
-    <nav id="rail" aria-label="Guided path and tools"></nav>
+    <nav id="rail" aria-label="Project explorer"></nav>
     <div class="split l" data-split="left" aria-hidden="true"></div>
     <main id="main" tabindex="-1"><p class="loading">Starting Bohemian Wind</p></main>
     <div class="split r" data-split="right" aria-hidden="true"></div>
-    <aside id="inspector" aria-label="Selected object, results and evidence"></aside>
+    <aside id="inspector" aria-label="Inspector and guided workflow"></aside>
   </div>
   <footer id="foot" aria-label="Status"></footer>
 </div>
 <div id="menu" class="menu" hidden></div>
+<div id="notice" class="notice-pop" role="dialog" aria-label="Screening notice" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="tip" role="tooltip" hidden></div>
 <script src="/static/vendor/leaflet/leaflet.js"></script>
