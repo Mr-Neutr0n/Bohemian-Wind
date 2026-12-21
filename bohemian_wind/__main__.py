@@ -12,6 +12,7 @@
     python -m bohemian_wind assumptions FOLDER   every assumption behind the steps, said for what it is (--mark to say one is a rule)
     python -m bohemian_wind mcp                  serve the project tools to an AI assistant on this computer (see mcp.py)
     python -m bohemian_wind validate             run the validation cases with known answers and print the table
+    python -m bohemian_wind bench                how long start-up, the demonstration's steps and the preview take here
     python -m bohemian_wind baseline ...         check a site baseline file, or make an empty one (see: baseline --help)
     python -m bohemian_wind check FOLDER         daily intake, once: re-run step 1 if new logger files arrived
     python -m bohemian_wind watch FOLDER         daily intake, continuously (every --minutes, default 60)
@@ -27,7 +28,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions")
+            "tool", "tools", "ask", "overview", "assumptions", "bench")
 
 
 def main(argv=None) -> int:
@@ -54,6 +55,9 @@ def main(argv=None) -> int:
     if argv[0] == "assumptions":
         from .assumptions import main as assumptions_main
         return assumptions_main(argv[1:])
+    if argv[0] == "bench":
+        from .bench import main as bench_main
+        return bench_main(argv[1:])
     if argv[0] == "mcp":
         from .mcp import main as mcp_main
         return mcp_main()

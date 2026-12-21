@@ -42,7 +42,12 @@ PROFILE_MIN_RATIO = 1.15      # only cups this far apart in height are compared 
 PROFILE_MIN_WS = 3.0          # m/s at both cups
 PROFILE_DAYS = 7              # days in the moving median
 PROFILE_MIN_DAY_RECORDS = 12  # records in a day for its median to count
-FLAG_ORDER = ("missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile")
+# v0.3.11: a LiDAR rates each ten minutes itself: the share of the time its line of sight returned a valid measurement
+# (fog, rain, clean air and obstacles lower it). A record below LIDAR_MIN_AVAILABILITY_PCT at a height is left out at that
+# height, as a cup's record in a flagged spell is. A provisional working value: no record of the device's own advice.
+LIDAR_MIN_AVAILABILITY_PCT = 80.0
+FLAG_ORDER = ("missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile",
+              "availability")
 FLAG_TEXT = {
     "missing": "No value recorded",
     "conflict": "Overlapping logger files hold different records for this timestamp (part-interval records "
@@ -57,6 +62,8 @@ FLAG_TEXT = {
     "spike": "Sudden jump away from neighbouring records",
     "profile": "Disagrees grossly with the cups at other heights over a week: the shear it implies lies outside "
                "-0.3 to 1.0, which wind does not do (a scaling, wiring or height-label fault)",
+    "availability": f"LiDAR: valid data for less than {LIDAR_MIN_AVAILABILITY_PCT:g} % of the ten minutes at this height, as the "
+                    "instrument itself reports",
 }
 
 
@@ -240,6 +247,11 @@ def run_qc(ds: Dataset, sensors: list[Sensor]) -> dict:
         else:
             f["spike"] = pd.Series(False, index=x.index)
         f["profile"] = pd.Series(False, index=x.index)          # set below, once every cup has its other flags
+        av = s.cols.get("Avail")
+        if av is not None and av in data:
+            f["availability"] = x.notna() & (data[av] < LIDAR_MIN_AVAILABILITY_PCT)
+        else:
+            f["availability"] = pd.Series(False, index=x.index)
         for k in f:
             f[k] = f[k].fillna(False).astype(bool)
         bad = pd.Series(False, index=x.index)

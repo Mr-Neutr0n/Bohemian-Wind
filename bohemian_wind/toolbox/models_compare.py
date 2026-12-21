@@ -122,7 +122,7 @@ def run_wake(a: dict, out: Path, log) -> dict:
 
     from .. import climate as _climate  # noqa: PLC0415
     from .. import models  # noqa: PLC0415
-    from ..energy import EnergyError, floris_engine, wakes  # noqa: PLC0415
+    from ..energy import EnergyError, floris_engine, foxes_engine, wakes  # noqa: PLC0415
     from ..energy.turbine import Turbine, generic_model  # noqa: PLC0415
     from ..project import Project, ProjectError  # noqa: PLC0415
     try:
@@ -155,6 +155,8 @@ def run_wake(a: dict, out: Path, log) -> dict:
         try:
             if key in floris_engine.FLORIS_MODELS:
                 return floris_engine.simulate(wt, turbine.hub_m, turbine.rotor_m, x, y, centres, f, A, k, float(lay["ti"]), key)
+            if key in foxes_engine.FOXES_MODELS:
+                return foxes_engine.simulate(wt, turbine.hub_m, turbine.rotor_m, x, y, centres, f, A, k, float(lay["ti"]), key)
             site = wakes.site_for(np.ones((len(x), len(centres))), centres, f, A, k, float(lay["ti"]))
             return wakes.simulate(site, wt, x, y, key)
         except EnergyError as e:
@@ -336,7 +338,7 @@ def run_lineup(a: dict, out: Path, log) -> dict:
     wake_rows = []
     if lay:
         from .. import climate as _climate  # noqa: PLC0415
-        from ..energy import EnergyError, floris_engine, wakes  # noqa: PLC0415
+        from ..energy import EnergyError, floris_engine, foxes_engine, wakes  # noqa: PLC0415
         from ..energy.turbine import Turbine, generic_model  # noqa: PLC0415
         t = lay["turbine"]
         turbine = Turbine(t["name"], t["rated_kw"], t["rotor_m"], t["hub_m"])
@@ -355,6 +357,8 @@ def run_lineup(a: dict, out: Path, log) -> dict:
             try:
                 if key in floris_engine.FLORIS_MODELS:
                     g, n = floris_engine.simulate(wt, turbine.hub_m, turbine.rotor_m, x, y, centres, f, A, k, float(lay["ti"]), key)
+                elif key in foxes_engine.FOXES_MODELS:
+                    g, n = foxes_engine.simulate(wt, turbine.hub_m, turbine.rotor_m, x, y, centres, f, A, k, float(lay["ti"]), key)
                 else:
                     site = wakes.site_for(np.ones((len(x), len(centres))), centres, f, A, k, float(lay["ti"]))
                     g, n = wakes.simulate(site, wt, x, y, key)

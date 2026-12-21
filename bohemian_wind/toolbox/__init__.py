@@ -70,7 +70,7 @@ class Tool:
 
 _REGISTRY: dict = {}
 _MODULES = ("mast", "screening", "sitecheck", "models_compare", "infrastructure", "demand", "campaign", "baseline_compare",
-            "scenarios", "review", "resource", "diagnostics", "rights")
+            "scenarios", "review", "resource", "correction", "diagnostics", "rights")
 
 
 def register(tool: Tool) -> Tool:
@@ -188,6 +188,12 @@ def _versions() -> dict:
         mod = sys.modules.get(name)
         if mod is not None and getattr(mod, "__version__", None):
             out[name] = str(mod.__version__)
+        elif mod is not None:                             # FOXES gives its version only through its package record
+            try:
+                import importlib.metadata  # noqa: PLC0415
+                out[name] = importlib.metadata.version(name)
+            except Exception:  # noqa: BLE001
+                pass
     return out
 
 
