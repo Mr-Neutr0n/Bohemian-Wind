@@ -567,7 +567,7 @@
     }).join('');
     return `<details class="ask"${ASK.open ? ' open' : ''}><summary><h2>Ask Bohemian</h2></summary>
       ${items || '<p class="hint">Ask about this project: why a turbine yields less, what removing one would do, what is missing. Answers quote the completed runs; nothing is changed without your approval.</p>'}
-      <form class="ask-form" data-ask-form="1"><label class="sr" for="ask-in">Question</label><input id="ask-in" type="text" placeholder="Why is T07 producing less?" spellcheck="false" autocomplete="off"${ASK.busy ? ' disabled' : ''}><button class="btn" type="submit"${ASK.busy ? ' disabled' : ''}>Ask</button></form></details>`;
+      <form class="ask-form" data-ask-form="1"><label class="sr" for="ask-in">Question</label><input id="ask-in" type="text" placeholder="Why is T07 lower?" spellcheck="false" autocomplete="off"${ASK.busy ? ' disabled' : ''}><button class="btn" type="submit"${ASK.busy ? ' disabled' : ''}>Ask</button></form></details>`;
   }
   async function askNow(q) {
     if (!q) return;
@@ -754,14 +754,14 @@
     const r = rec.result, d = r.data || {}, F = d.flow || [], W = d.wake || [];
     h += card('Wind flow', `<div class="evhead"><b>Run ${esc(rec.at)}</b><span>Wind at ${num(d.height_m, 0)} m · energy preliminary (step 4's turbines scaled by each method's wind) · developer screening estimates</span></div>
       ${stale ? '<p class="note warn">Step 3 or 4 has run again since: run the comparison again to bring it up to date.</p>' : ''}
-      <div class="tablewrap"><table><thead><tr><th>Method</th><th class="num">Mean wind, m/s</th><th class="num">At turbines, m/s</th><th class="num">Energy, GWh a year <span class="chip prelim">Preliminary</span></th><th>Evidence</th></tr></thead>
-      <tbody>${F.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${num(x.seconds, 1)} s · ${x.against_reference ? `against the map in use: ${num(x.against_reference.agree_share_pct, 0)} % close, ${num(x.against_reference.review_share_pct, 0)} % review, ${num(x.against_reference.look_share_pct, 0)} % investigate` : 'the reference: zero difference with itself'}</small></td>
+      <div class="tablewrap"><table class="fitcols"><thead><tr><th>Method</th><th class="num">Mean wind, m/s</th><th class="num">At turbines, m/s</th><th class="num">Energy, GWh a year<br><span class="chip prelim">Preliminary</span></th><th>Evidence</th></tr></thead>
+      <tbody>${F.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${x.stored_run_s != null ? `stored run, computed in ${num(x.stored_run_s / 60, 0)} min` : num(x.seconds, 1) + ' s'} · ${x.against_reference ? `against the map in use: ${num(x.against_reference.agree_share_pct, 0)} % close, ${num(x.against_reference.review_share_pct, 0)} % review, ${num(x.against_reference.look_share_pct, 0)} % investigate` : 'the reference: zero difference with itself'}</small></td>
         <td class="num">${num(x.mean_ms, 2)}</td><td class="num">${num(x.mean_at_turbines_ms, 2)}</td><td class="num">${x.energy_gwh == null ? '–' : num(x.energy_gwh, 1)}</td><td>${labelChip(x.label)}</td></tr>`).join('')}</tbody></table></div>
       ${(d.skipped || []).filter(s => !W.find(w => w.model === s.model)).length ? `<p class="hint">Not run here: ${esc(d.skipped.map(s => `${s.model} (${s.why})`).join('; '))}.</p>` : ''}`);
     h += card('Is one of them right?', `<p class="note">${esc(d.withheld)}</p><p class="note">${esc((r.cautions || [])[1] || '')}</p>`, 'warnbox');
     (r.images || []).forEach(im => { h += `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a><figcaption>${esc(im.alt || '')}</figcaption></figure>`; });
     if (W.length) h += card('Wake models on this layout', `<div class="evhead"><span>Same wind at every turbine, same generic curve and turbulence for every model: the losses are for comparing models, not step 4's figures</span></div>
-      <div class="tablewrap"><table><thead><tr><th>Model</th><th class="num">Wake loss, %</th><th class="num">After wakes, GWh a year</th><th>Evidence</th></tr></thead>
+      <div class="tablewrap"><table class="fitcols"><thead><tr><th>Model</th><th class="num">Wake loss, %</th><th class="num">After wakes, GWh a year</th><th>Evidence</th></tr></thead>
       <tbody>${W.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${num(x.seconds, 2)} s</small></td><td class="num">${num(x.wake_loss_pct, 2)}</td><td class="num">${num(x.after_wakes_gwh, 1)}</td><td>${labelChip(x.label)}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint">Spread between the models: ${num(Math.min(...W.map(w => w.wake_loss_pct)), 2)} to ${num(Math.max(...W.map(w => w.wake_loss_pct)), 2)} %. The spread is a measure of what is not known about this layout's wake loss.</p>`);
     const T = Object.entries(d.turbines || {});

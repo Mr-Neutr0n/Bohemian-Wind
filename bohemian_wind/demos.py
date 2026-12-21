@@ -110,10 +110,15 @@ def create(key: str, folder, log=lambda m: None) -> Project:
     grid = folder / "terrain" / "grid.npz"
     kfile = folder / "cfd" / "cfd_key.json"
     if grid.is_file() and kfile.is_file():
-        # the stored CFD run belongs to this terrain: its key names the grid by the time it was written
-        stamp = int(json.loads(kfile.read_text(encoding="utf-8")).get("terrain") or 0)
+        # The stored CFD run belongs to this terrain: its key names the grid by the time the file was written. That
+        # time is set on the copy, then read back and written into the key, because a file system may keep file times
+        # less finely than the one the run was made on (Windows to the 100 ns), and the key must match the copy here.
+        cfd_key = json.loads(kfile.read_text(encoding="utf-8"))
+        stamp = int(cfd_key.get("terrain") or 0)
         if stamp:
             os.utime(grid, ns=(stamp, stamp))
+            cfd_key["terrain"] = grid.stat().st_mtime_ns
+            kfile.write_text(json.dumps(cfd_key), encoding="utf-8")
     s = project.s
     for section, values in (m.get("settings") or {}).items():
         if isinstance(values, dict) and isinstance(s.get(section), dict):

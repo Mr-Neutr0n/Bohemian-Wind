@@ -772,3 +772,12 @@ ol.gw li.running .gn { border-color: var(--signal); border-top-color: transparen
 #foot .st:first-child { flex: none; }
 #foot .notice-s, #foot .foot-btn { flex: none; overflow: visible; text-overflow: clip; }
 @media (max-width: 1100px) { #foot .st.ev-bit, #foot .sep.ev-sep { display: none; } }
+
+/* Comparison tables: the model's name wraps, so the figures and the evidence stay in view beside both panels */
+table.fitcols td:first-child { white-space: normal; min-width: 13em; }
+table.fitcols th .chip { margin-top: 3px; }
+/* Ask Bohemian keeps the same space above it as the other headings of the inspector */
+details.ask { margin-top: 16px; }
+/* The map's empty background and the form controls take the program's colours, light or dark */
+#main .leaflet-container { background: var(--raised); }
+input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--signal); }

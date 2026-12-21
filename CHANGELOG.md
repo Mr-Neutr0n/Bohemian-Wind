@@ -71,6 +71,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ### Fixed
 - Opening the site map from the map of step 4 or 5 shows the site map.
+- A demonstration's stored CFD map is found on Windows too, so step 3 and the model comparison use it without OpenFOAM.
+- The model comparison keeps every column in view beside both panels, and says how long a stored CFD run took rather than how long reading it took.
 - A project last left on the site map no longer breaks the start screen the next time the program is opened.
 - A PDF copy that is not made now says what Microsoft Word or LibreOffice reported (Word not installed for other programs to use, access refused, a report open in Word, or the converter's own message), where it used to suggest an open report whatever the cause. A Word that cannot be used is asked once, not at every step.
 

@@ -3,7 +3,7 @@
     python -m bohemian_wind                      open the application in the browser
     python -m bohemian_wind app --port 8765      the same, with options (--no-browser, --project FOLDER)
     python -m bohemian_wind desktop              as an installed program: no console, one copy, its own window (--quit stops it)
-    python -m bohemian_wind demo FOLDER          create the demo project in FOLDER and run every step
+    python -m bohemian_wind demo FOLDER          a demonstration on public data in FOLDER, every step run (--site, --invented)
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
     python -m bohemian_wind results FOLDER       what the project holds, as JSON: status and main figures of every step
     python -m bohemian_wind layout ...           scenarios: keep, make from another, restore, rename, compare (see: layout --help)
