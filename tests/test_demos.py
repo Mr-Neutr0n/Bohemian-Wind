@@ -92,7 +92,9 @@ def test_a_demonstration_runs_its_first_steps_with_no_internet_and_reads_the_win
     assert 0.9 < lt["factor"] < 1.1
 
 
-def test_a_demonstration_runs_all_six_steps_offline_and_keeps_two_scenarios_to_compare(tmp_path, offline):
+def test_a_demonstration_runs_all_six_steps_offline_and_keeps_two_scenarios_to_compare(tmp_path, offline, monkeypatch):
+    from bohemian_wind.flow import cfd
+    monkeypatch.setattr(cfd, "find_openfoam", lambda: None)                          # as on a computer without OpenFOAM
     p = demos.create("png-launakalana", tmp_path / "Launakalana", log=quiet)
     for step in STEPS:
         p.run(step, log=quiet)
@@ -100,8 +102,8 @@ def test_a_demonstration_runs_all_six_steps_offline_and_keeps_two_scenarios_to_c
     from bohemian_wind import layouts
     names = [k["name"] for k in layouts.listing(p)]
     assert layouts.DEMO_BASE in names                                                  # "Baseline", with "Try a change" beside it
-    # The model comparison sets the stored CFD map beside the linear one, and says how long that CFD run took,
-    # not how long reading it did.
+    # The model comparison sets the stored CFD map beside the linear one, with no OpenFOAM on the computer, and says
+    # how long that CFD run took, not how long reading it did.
     import json
 
     from bohemian_wind import toolbox
