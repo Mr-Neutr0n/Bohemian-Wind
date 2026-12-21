@@ -1,0 +1,95 @@
+{
+ "key": "pakistan-sujawal",
+ "name": "Sujawal, Pakistan",
+ "folder_name": "Sujawal, Pakistan",
+ "selection": {
+  "window": [
+   "2016-12",
+   "2017-11"
+  ],
+  "rows": 52560,
+  "valid_top_records": 52560,
+  "top_height_m": 80.0,
+  "dropped_columns": [
+   "a20_turbulence_intensity",
+   "a40_turbulence_intensity",
+   "a60_turbulence_intensity",
+   "a80T_turbulence_intensity",
+   "a80V_turbulence_intensity"
+  ],
+  "source_sha256": "b81f5e242c7a72c3e5dc6a1423265e23fc715516c74565e64011fb47c9604c05",
+  "trimmed_sha256": "899d0d3f67bc7ad0b0c2e6de8a782af8644192ac389577138756ae6b723b3f9e",
+  "qc_file": "wind-measurements_pakistan_sujawal_wb-esmap_qc.csv",
+  "header_file": "wind-measurements_pakistan_sujawal_wb-esmap_header.csv",
+  "source": "https://energydata.info (World Bank / ESMAP wind measurement campaign), file wind-measurements_pakistan_sujawal_wb-esmap_qc.csv"
+ },
+ "settings": {
+  "data": {
+   "folder": "data"
+  },
+  "longterm": {
+   "source": "file",
+   "monthly_file": "longterm/power_monthly.json",
+   "daily_file": "longterm/power_daily.json",
+   "measured_file": "longterm/power_daily_measured.json"
+  },
+  "map": {
+   "half_km": 4.0,
+   "res_m": 50.0
+  },
+  "layout": {
+   "buildings_file": "constraints/buildings.csv",
+   "rules": {
+    "radius_km": 4.0
+   }
+  }
+ },
+ "buildings": {
+  "file": "constraints/buildings.csv",
+  "half_km": 6.0,
+  "fetched": "2026-12-22",
+  "n": 2675,
+  "n_osm": 88,
+  "n_microsoft": 2661,
+  "n_added_from_microsoft": 2587,
+  "n_osm_only": 0,
+  "sources": {
+   "microsoft": {
+    "ok": true,
+    "n": 2661,
+    "release": "2026-11-12",
+    "tiles": 8,
+    "megabytes": 46.6,
+    "list": "https://bfppub.blob.core.windows.net/%24web/2026-11-12/dataset-links.csv"
+   },
+   "osm": {
+    "ok": true,
+    "n": 88,
+    "server": "overpass.openstreetmap.fr"
+   }
+  },
+  "compared": {
+   "cell_km": 1.5,
+   "osm": {
+    "km2": 78.8,
+    "buildings": 2238,
+    "where": "on several sides of the site",
+    "share_of_area_pct": 55.0
+   }
+  },
+  "warnings": [
+   "OpenStreetMap is incomplete here. Over about 79 km\u00b2, on several sides of the site, Microsoft's footprints show 2,238 buildings that OpenStreetMap does not have."
+  ],
+  "attribution": [
+   "OpenStreetMap: \u00a9 OpenStreetMap contributors, Open Database License 1.0 (openstreetmap.org/copyright).",
+   "Microsoft Global ML Building Footprints: Microsoft, Community Data License Agreement \u2013 Permissive 2.0 (cdla.dev/permissive-2-0)."
+  ],
+  "centre": {
+   "lat": 24.515563,
+   "lon": 68.18865
+  },
+  "map": "constraints/buildings_map.png",
+  "at": "2026-12-22 00:16:11"
+ },
+ "built_with": "0.3.10-dev"
+}
