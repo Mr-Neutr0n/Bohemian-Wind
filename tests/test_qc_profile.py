@@ -1,9 +1,9 @@
 """The profile check (v0.3.11): a cup that disagrees grossly with the cups at other heights is flagged for the weeks it
 does, and only that cup.
 
-Fixed before the first run, from a public mast seen in the open benchmark (BW-04): one of two top cups read ten times its
-twin for months, and the program, preferring the cup that reads higher as the one outside the mast's wake, took it as
-the top-height wind. Here, on invented data with a known shear of 0.2: the cup reading ten times is flagged on the days
+Fixed before the first run. The fault: one of two top cups reads ten times its twin for months, and the program, preferring
+the cup that reads higher as the one outside the mast's wake, takes it as the top-height wind. Here, on invented data
+with a known shear of 0.2: the cup reading ten times is flagged on the days
 it does and on no day after; its twin and the cups below are flagged on no day; the combined top-height series keeps the
 true mean within 1 % over the records it holds; a cup reading 3 % low (a calibration drift, which the drift check reports) is not flagged."""
 import sys

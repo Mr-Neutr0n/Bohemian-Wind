@@ -35,8 +35,8 @@ STUCK_RECORDS = {"wind_speed": 6, "wind_direction": 6, "temperature": 36, "press
 REF_WS_MOVING = 3.0  # m/s: other cups say the wind is blowing
 # v0.3.11: a cup is set against the cups at other heights. Over a week, the median of the speed ratios gives the shear
 # exponent the cup implies; one far outside what wind does (PROFILE_ALPHA) is a scaling, wiring or labelling fault, not
-# weather. Found on a public mast whose second top cup read ten times its twin for eleven months: as the cup that reads
-# higher it was taken as the one outside the mast's wake, and the mast's top-height wind came out near 25 m/s.
+# weather. Without it, a top cup reading ten times its twin would be taken, as the cup that reads higher, for the one
+# outside the mast's wake, and the top-height wind would come out several times too high.
 PROFILE_ALPHA = (-0.3, 1.0)   # implied power-law exponent, median over the cups at other heights
 PROFILE_MIN_RATIO = 1.15      # only cups this far apart in height are compared (two cups 2 m apart say nothing of shear)
 PROFILE_MIN_WS = 3.0          # m/s at both cups
