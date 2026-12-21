@@ -50,7 +50,7 @@
     layout: { n: 4, title: 'Layout and energy', verb: 'Place turbines and estimate energy', short: 'Constraints, turbines, P50 and P90', photo: 'hero.jpg',
       why: 'Applies your exclusion zones and buffers, places turbines where the wind is best, and estimates wakes, losses and yearly energy.',
       empty: ['No layout yet', 'Add your exclusion zones and homes if you have them, choose a turbine size and a number, then place the turbines.'] },
-    environment: { n: 5, title: 'Noise and shadow flicker', verb: 'Check noise and shadow flicker', short: 'Screening at homes', photo: 'land.jpg',
+    environment: { n: 5, title: 'Noise and shadow flicker', rail: 'Noise and flicker', verb: 'Check noise and shadow flicker', short: 'Screening at homes', photo: 'land.jpg',
       why: 'Screens every home for turbine noise and for worst-case shadow flicker, against the limits you set.',
       empty: ['Not screened yet', 'This step needs a layout and the homes round the site: get the buildings from open data in step 4, or give a file of your own.'] },
     pack: { n: 6, title: 'Permitting pack', verb: 'Build the permitting pack', short: 'Tables, maps and GIS files', photo: 'mast.jpg',
@@ -294,14 +294,20 @@
   // ---------- rail ----------
   function renderRail() {
     const p = S.project, working = !!(job && job.status === 'running');
-    let h = `<h2 class="sec">Guided path</h2><div class="mast${working ? ' busy' : ''}">${ICON.cups}<ol>`;
-    h += `<li class="${view === 'home' ? 'current ' : ''}${p ? 'done' : 'ready'}"><button type="button" data-go="home"><span class="node"></span><span class="label"><b>${p ? 'Overview' : 'Home'}</b><small>${p ? 'Where the project stands' : 'Start here'}</small></span></button></li>`;
-    ORDER.forEach(key => {
-      const m = STEP[key], st = p ? stepOf(key) : { status: 'blocked' };
-      const running = working && job.current === key;
-      h += `<li class="${view === key ? 'current ' : ''}${running ? 'running' : st.status}"><button type="button" data-go="${key}"${p ? '' : ' aria-disabled="true"'}><span class="node"></span><span class="label"><b>${m.n}. ${m.title}</b><small>${m.short}</small></span></button></li>`;
-    });
-    h += '</ol></div>';
+    let h = '';
+    // with no project open the home screen's six tasks are the guided path (doc 47, A2): six steps that cannot be used are not shown
+    if (p) {
+      h += `<h2 class="sec">Guided path</h2><div class="mast${working ? ' busy' : ''}"><ol>`;
+      h += `<li class="${view === 'home' ? 'current ' : ''}done"><button type="button" data-go="home"><span class="node"></span><span class="label"><b>Overview</b><small>Where the project stands</small></span></button></li>`;
+      ORDER.forEach(key => {
+        const m = STEP[key], st = stepOf(key);
+        const running = working && job.current === key;
+        h += `<li class="${view === key ? 'current ' : ''}${running ? 'running' : st.status}"><button type="button" data-go="${key}"><span class="node"></span><span class="label"><b>${m.n}. ${m.rail || m.title}</b><small>${m.short}</small></span></button></li>`;
+      });
+      h += '</ol></div>';
+    } else if (view !== 'home') {
+      h += `<div class="tasks"><button type="button" data-go="home">Home: what would you like to do today?</button></div>`;
+    }
     const mine = TB ? TB.tools.filter(t => t.workspace === ws) : [];
     h += `<h2 class="sec">${esc(ws)} tools</h2><div class="tasks">${mine.map(t => `<button type="button" data-go="tool:${esc(t.key)}"${view === 'tool:' + t.key ? ' class="current"' : ''}>${esc(t.title)}</button>`).join('') || '<button type="button" data-go="toolbox">Opening the tools ...</button>'}</div>`;
     h += `<button type="button" class="toolbox-door${view === 'toolbox' ? ' current' : ''}" data-go="toolbox"><b>Explore all tools</b><small>Every tool on its own</small></button>`;

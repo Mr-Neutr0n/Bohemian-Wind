@@ -60,6 +60,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - The build server can check that an ordinary Windows user without administrator rights installs the setup program where Setup proposes, runs the demo and removes it (`check.py standard-user`; it reports and does not yet stop a build), and a workflow runs the same on a released setup program on two generations of Windows. On the 0.3.10-dev setup program it passed on both: installed in 48 and 35 seconds, the demo in 42 and 31 seconds, nothing left behind.
 
 ### Changed
+- With no project open, the left panel no longer lists six steps that cannot be used yet: the home screen's tasks lead the way. With a project open, the guided path is plainer and each step name fits on one line.
 - Step 1 names both means of the top height: the mean of all valid records and the mean of monthly means, which the later steps carry. They differ when some calendar months were measured more often than others (6.06 and 6.11 m/s at Mpika).
 - The README no longer says the demo runs in about ten seconds: it gives the times measured, from about half a minute to a few minutes.
 - The README says who develops and supports the program, and how the Store publisher and the copyright holder relate.
