@@ -125,10 +125,32 @@
   const list = (items, cls = '') => `<ul class="plain ${cls}">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
   const state = (kind, text) => `<span class="state ${kind}">${kind === 'ok' ? ICON.check : kind === 'over' ? ICON.cross : ICON.warn}${esc(text)}</span>`;
 
+  // a table of more than three rows sorts by any column: click its heading (again for the other way)
+  const sortHead = (head, numeric, n) => head.map((h, i) => `<th${numeric.includes(i) ? ' class="num"' : ''}>${n > 3 && h ? `<button type="button" class="th-sort" data-sort-col="${i}">${h}</button>` : h}</th>`).join('');
   function table(head, rows, numeric = []) {
-    const th = head.map((h, i) => `<th${numeric.includes(i) ? ' class="num"' : ''}>${h}</th>`).join('');
     const tr = rows.map(r => '<tr>' + r.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}>${c}</td>`).join('') + '</tr>').join('');
-    return `<div class="tw"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+    return `<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${tr}</tbody></table></div>`;
+  }
+  function sortKey(td) {
+    const t = (td ? td.textContent : '').trim();
+    const n = t.replace(/[\u2212\u2013]/g, '-').replace(/[,\s]/g, '').match(/^[+-]?\d+(?:\.\d+)?/);
+    return n ? { n: parseFloat(n[0]) } : { s: t.toLowerCase() };
+  }
+  function sortTable(btn) {
+    const th = btn.closest('th'), tbl = btn.closest('table'), body = tbl.tBodies[0], col = Number(btn.dataset.sortCol);
+    const dir = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+    tbl.querySelectorAll('th[aria-sort]').forEach(x => x.removeAttribute('aria-sort'));
+    th.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
+    const rows = [...body.rows].map((r, i) => ({ r, i, k: sortKey(r.cells[col]) }));
+    rows.sort((a, b) => {
+      const ea = a.k.n === undefined && !a.k.s, eb = b.k.n === undefined && !b.k.s;
+      if (ea !== eb) return ea ? 1 : -1;                                    // empty cells last, either way
+      if (a.k.n !== undefined && b.k.n !== undefined) return (a.k.n - b.k.n) * dir || a.i - b.i;
+      if (a.k.n !== undefined) return -1 * dir;
+      if (b.k.n !== undefined) return 1 * dir;
+      return a.k.s.localeCompare(b.k.s) * dir || a.i - b.i;
+    });
+    rows.forEach(x => body.appendChild(x.r));
   }
 
   function pill(st) {
@@ -1273,7 +1295,7 @@
   const MODE_NAME = { map: 'Map', chart: 'Chart', table: 'Table' };
   const selRow = (sel, cells, numeric) => `<tr data-sel="${esc(sel)}" tabindex="0" aria-selected="false">${cells.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`;
   function selTable(head, rows, numeric) {      // rows: [selection, cells]
-    return `<div class="tw"><table><thead><tr>${head.map((h, i) => `<th${numeric.includes(i) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(([sel, cells]) => selRow(sel, cells, numeric)).join('')}</tbody></table></div>`;
+    return `<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${rows.map(([sel, cells]) => selRow(sel, cells, numeric)).join('')}</tbody></table></div>`;
   }
   function barChart(items, yLabel, limit) {       // items: [{sel, label, value, tip, over}]
     const W = 760, H = 250, L = 70, T = 12, B = 40, pw = W - L - 14, ph = H - T - B;
@@ -1535,7 +1557,11 @@
     if (r.rev !== SM.rev || !SM.draft) return;          // an answer to an earlier edit never replaces a newer one
     r.shown_ms = Math.round(performance.now() - t0);
     SM.preview = r;
-    SM.markers.forEach(m => { const q = r.turbines.find(x => x.id === m.id); if (q && q.moved_m >= 1) m.marker.setTooltipContent(`${m.id}: preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'} (completed run: ${num(q.completed_mwh, 0)})`); });
+    SM.markers.forEach(m => {
+      const q = r.turbines.find(x => x.id === m.id), off = (r.ruled_out || []).includes(m.id), el = m.marker.getElement();
+      if (el) el.classList.toggle('ruled', off);
+      if (q && q.moved_m >= 1) m.marker.setTooltipContent(`${m.id}: preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'} (completed run: ${num(q.completed_mwh, 0)})${off ? '. On land the last run\'s siting rules leave out' : ''}`);
+    });
     drawPreview();
   }
   function drawPreview() {
@@ -1813,6 +1839,7 @@
     if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open;
     if (e.target.matches && e.target.matches('[data-asm]')) { ASM.open = e.target.open; if (e.target.open) { const box = e.target.querySelector('.asm-body'); if (ASM.rows) box.innerHTML = assumptionTable(); else loadAssumptions(box); } }
   }, true);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.th-sort'); if (b) { e.preventDefault(); sortTable(b); } });
   document.addEventListener('click', e => {
     // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
     const fold = e.target.closest('details.settings > summary');

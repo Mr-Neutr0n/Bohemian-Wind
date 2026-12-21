@@ -49,6 +49,13 @@ class Context:
         clim = project.climate()
         wf = project.wind_field(turbine.hub_m)
         grid = self.grid = wf.grid
+        self.buildable = None                       # the last run's buildable area on this grid, when it is there
+        try:
+            m = np.load(project.folder / "layout" / "buildable.npz")["mask"]
+            if m.shape == grid.shape:
+                self.buildable = m.astype(bool)
+        except (OSError, KeyError, ValueError):
+            self.buildable = None
         site = project.site()
         elev = site.get("elevation_m") if site.get("elevation_m") is not None else float(grid.sample(0.0, 0.0))
         d = clim.get("density") or {}
@@ -133,6 +140,15 @@ def estimate(ctx: Context, turbines: list) -> dict:
         warnings.append(f"{', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the edge of the wind map: no preview for "
                         f"{'it' if len(out) == 1 else 'them'}, and step 4 would refuse the position.")
     moved_m = np.where(keep, moved_m, 0.0)
+    ruled_out = []
+    if ctx.buildable is not None:                       # a moved turbine on land the last run's rules left out
+        r_, c_ = ctx.grid.index(x, y)
+        on = ctx.buildable[r_, c_]
+        ruled_out = [ctx.base[i]["id"] for i in range(len(ctx.base)) if keep[i] and inside[i] and moved_m[i] >= 1.0 and not on[i]]
+        if ruled_out:
+            warnings.append(f"{', '.join(ruled_out)} now {'stands' if len(ruled_out) == 1 else 'stand'} on land the siting rules of the "
+                            "last run leave out (an excluded area, a setback, steep ground or outside the boundary). Step 4 keeps "
+                            "a given position there, with a warning.")
     inside = inside | ~keep                                                 # a removed turbine needs no place on the map
     xs, ys = np.where(inside, x, ctx.bx), np.where(inside, y, ctx.by)
     factor = np.ones(len(ctx.base))
@@ -169,7 +185,10 @@ def estimate(ctx: Context, turbines: list) -> dict:
             "capacity_mw": round(n * ctx.rated_mw, 1), "turbines_left": n, "warnings": warnings, "method": METHOD,
             "completed_wake_model": ctx.wake_name,
             "out_of_date_for_draft": ["energy", "wakes", "noise", "shadow flicker", "lengths", "cost", "permitting pack"],
-            "not_checked": "Zones, setbacks and the boundary are not checked by the preview: the full run applies them.",
+            "ruled_out": ruled_out,
+            "not_checked": ("A moved turbine is checked against the buildable area of the last completed run (zones, setbacks, "
+                            "slope, boundary); rules changed since then are not checked." if ctx.buildable is not None else
+                            "Zones, setbacks and the boundary are not checked by the preview: the full run applies them."),
             "ms": round(1000.0 * (time.perf_counter() - t0), 1)}
 
 
