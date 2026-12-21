@@ -17,6 +17,17 @@ energy and homes affected, as amounts and as percentages; which turbines moved a
 yields in the two. It warns when the two layouts did not rest on the same wind, turbine, wake model or losses,
 because a difference between them is then not the difference the positions make.
 
+Scenarios (the scenario manager of the Decide workspace). A kept layout is a scenario: it records the scenario it was
+made from (its parent) and what was changed (turbines removed or moved). Keeping it also sets aside a copy of the
+completed run itself: the step 4 and 5 results, their settings and their files, in layouts/.runs/NAME/. Restoring a
+scenario puts that run back as the project's current result, without running anything again, and keeps the layout
+that was there first (if it was not kept already). A scenario can be renamed; its files keep their first name.
+
+    bohemian-wind layout new FOLDER BASE NEW --remove T07 --move T02:300:-150     a new scenario from a kept one
+    bohemian-wind layout restore FOLDER NAME             make a kept scenario the project's current result again
+    bohemian-wind layout rename FOLDER NAME NEW
+    bohemian-wind layout scenarios FOLDER                every scenario side by side
+
 [COMPLIANCE] Developer estimates. A comparison ranks alternatives; it is not an energy yield assessment.
 """
 from __future__ import annotations
@@ -24,6 +35,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -33,6 +45,9 @@ from . import APP_NOTICE, __version__
 
 FOLDER = "layouts"
 MOVED_M = 1.0              # a turbine counts as moved beyond this
+RUNS = ".runs"             # layouts/.runs/NAME/: the completed run a scenario was kept with, to restore it
+REGISTRY = "scenarios.json"
+RUN_PARTS = ("layout", "environment", "reports", "provenance.json")
 
 
 class LayoutError(ValueError):
@@ -46,8 +61,29 @@ def _slug(name: str) -> str:
     return s[:60]
 
 
+def _registry(project) -> dict:
+    f = project.folder / FOLDER / REGISTRY
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    except ValueError:
+        return {}
+
+
+def _write_registry(project, reg: dict) -> None:
+    project.path(FOLDER, REGISTRY).write_text(json.dumps(reg, indent=1), encoding="utf-8")
+
+
+def _key(project, name: str) -> str:
+    """The file name a scenario is kept under. A renamed scenario keeps its first file name."""
+    name = str(name).strip()
+    for key, r in _registry(project).items():
+        if r.get("name") == name:
+            return key
+    return _slug(name)
+
+
 def _path(project, name: str, ext: str) -> Path:
-    return project.path(FOLDER, f"{_slug(name)}.{ext}")
+    return project.path(FOLDER, f"{_key(project, name)}.{ext}")
 
 
 def _geojson(positions: list) -> dict:
@@ -57,12 +93,20 @@ def _geojson(positions: list) -> dict:
 
 
 def save(project, name: str) -> dict:
-    """Keep the project's present layout, with the screening when it belongs to this layout."""
+    """Keep the project's present layout, with the screening when it belongs to this layout, as a scenario: its
+    parent and changes come from the registry (set when it was made from another), and the completed run is set
+    aside so that it can be restored."""
     lay = project.result("layout")
     if not lay or project.status("layout") != "done":
         raise LayoutError("There is no up-to-date layout to keep: run step 4 first.")
     env = project.result("environment") if project.status("environment") == "done" else None
+    key = _key(project, name)
+    reg = _registry(project)
+    used = str(project.s["layout"].get("positions_file") or "")
+    made_from = next((k for k in reg if used == f"{FOLDER}/{k}.geojson"), None)   # the positions it ran on were a scenario's draft
+    rec = dict(reg.get(key) or reg.get(made_from) or {})
     kept = {"name": str(name).strip(), "saved": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "program_version": __version__,
+            "parent": rec.get("parent"), "changes": rec.get("changes") or [],
             "figures": {k: lay.get(k) for k in ("n_placed", "capacity_mw", "gross_gwh", "wake_loss_pct", "other_loss_pct", "p50_gwh",
                                                  "capacity_factor")},
             "cost": ({k: lay["cost"][k] for k in ("cost_of_energy_per_mwh", "currency", "link_m")} if lay.get("cost") else None),
@@ -82,9 +126,42 @@ def save(project, name: str) -> dict:
             "flicker_budget_loss_pct": (fl.get("budget") or {}).get("shutdown_loss_pct"),
             "quiet_modes_loss_pct": (nz.get("quiet_modes") or {}).get("energy_loss_pct"),
             "homes_with_any_flicker": fl.get("with_any_flicker"), "homes_assessed": nz.get("n_receptors")}
-    _path(project, name, "json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
-    _path(project, name, "geojson").write_text(json.dumps(_geojson(lay["positions"]), indent=1), encoding="utf-8")
+    kept["restorable"] = _set_aside_run(project, key, env is not None)
+    (project.folder / FOLDER).mkdir(parents=True, exist_ok=True)
+    project.path(FOLDER, f"{key}.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
+    gj = project.path(FOLDER, f"{key}.geojson")
+    if not (used == f"{FOLDER}/{key}.geojson" and gj.is_file()):       # the positions a run used are never rewritten under it
+        gj.write_text(json.dumps(_geojson(lay["positions"]), indent=1), encoding="utf-8")
+    reg = _registry(project)
+    reg[key] = {"name": kept["name"], "parent": kept["parent"], "changes": kept["changes"], "kept": True}
+    if made_from and made_from != key and not reg.get(made_from, {}).get("kept"):
+        reg[made_from] = dict(reg.get(made_from) or {}, absorbed_into=key)  # the draft became this scenario: no longer a draft
+    _write_registry(project, reg)
     return kept
+
+
+def _set_aside_run(project, key: str, with_screening: bool) -> bool:
+    """Copy the completed run of steps 4 (and 5) aside: results, settings and files. Returns whether it worked."""
+    dest = project.folder / FOLDER / RUNS / key
+    shutil.rmtree(dest, ignore_errors=True)
+    try:
+        dest.mkdir(parents=True)
+        for part in RUN_PARTS:
+            src = project.folder / part
+            if part == "environment" and not with_screening:
+                continue
+            if src.is_dir():
+                shutil.copytree(src, dest / part)
+            elif src.is_file():
+                shutil.copy2(src, dest / part)
+        state = {"settings": {k: project.s.get(k) for k in ("layout", "environment")},
+                 "results": {k: project.result(k) for k in (("layout", "environment") if with_screening else ("layout",))},
+                 "upstream": {k: (project.result(k) or {}).get("at") for k in ("data", "longterm", "map", "buildings")}}
+        (dest / "run.json").write_text(json.dumps(state, indent=1), encoding="utf-8")
+        return True
+    except OSError:
+        shutil.rmtree(dest, ignore_errors=True)
+        return False
 
 
 def kept(project, name: str) -> dict:
@@ -101,7 +178,8 @@ def listing(project) -> list:
         try:
             k = json.loads(f.read_text(encoding="utf-8"))
             out.append({"name": k["name"], "saved": k["saved"], "turbines": k["figures"]["n_placed"], "p50_gwh": k["figures"]["p50_gwh"],
-                        "screened": k["screening"] is not None})
+                        "screened": k["screening"] is not None, "parent": k.get("parent"), "key": f.stem,
+                        "restorable": bool(k.get("restorable")) and (project.folder / FOLDER / RUNS / f.stem / "run.json").is_file()})
         except (ValueError, KeyError):
             continue
     return out
@@ -110,7 +188,8 @@ def listing(project) -> list:
 def sets(project) -> list:
     """Every set of positions in layouts/: those kept with results and the copies still being changed."""
     folder = project.folder / FOLDER
-    names = {_slug(x["name"]): x["name"] for x in listing(project)}
+    names = {x["key"]: x["name"] for x in listing(project)}
+    reg = _registry(project)
     used = str(project.s["layout"].get("positions_file") or "")
     out = []
     for f in sorted(folder.glob("*.geojson")) if folder.is_dir() else []:
@@ -118,8 +197,9 @@ def sets(project) -> list:
             ids = [str(ft["properties"].get("name")) for ft in json.loads(f.read_text(encoding="utf-8"))["features"]]
         except (ValueError, KeyError, TypeError):
             continue
-        out.append({"key": f.stem, "name": names.get(f.stem, f.stem), "kept": f.stem in names, "turbines": ids,
-                    "in_use": used == f"{FOLDER}/{f.name}"})
+        out.append({"key": f.stem, "name": names.get(f.stem) or (reg.get(f.stem) or {}).get("name") or f.stem, "kept": f.stem in names,
+                    "turbines": ids, "in_use": used == f"{FOLDER}/{f.name}", "parent": (reg.get(f.stem) or {}).get("parent"),
+                    "changes": (reg.get(f.stem) or {}).get("changes") or []})
     return out
 
 
@@ -133,11 +213,177 @@ def _points(project, name: str) -> tuple:
 def duplicate(project, name: str, new: str) -> str:
     """Copy a layout's positions under a new name, to be changed. Returns the file, relative to the project."""
     _, gj = _points(project, name)
-    target = _path(project, new, "geojson")
-    if target.exists():
+    target = project.path(FOLDER, f"{_slug(new)}.geojson")
+    if target.exists() or _key(project, new) != _slug(new):
         raise LayoutError(f"Positions named '{new}' exist already: choose another name.")
     target.write_text(json.dumps(gj, indent=1), encoding="utf-8")
+    reg = _registry(project)
+    reg[_slug(new)] = {"name": str(new).strip(), "parent": _display(project, name), "changes": [], "kept": False}
+    _write_registry(project, reg)
     return project.rel(target)
+
+
+def _display(project, name: str) -> str:
+    key = _key(project, name)
+    f = project.folder / FOLDER / f"{key}.json"
+    if f.is_file():
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))["name"]
+        except (ValueError, KeyError):
+            pass
+    return (_registry(project).get(key) or {}).get("name") or str(name).strip()
+
+
+def _note_change(project, name: str, text: str) -> None:
+    reg = _registry(project)
+    key = _key(project, name)
+    r = reg.setdefault(key, {"name": _display(project, name), "parent": None, "changes": [], "kept": False})
+    r.setdefault("changes", []).append(text)
+    _write_registry(project, reg)
+
+
+def remove(project, name: str, turbine: str) -> dict:
+    """Take one turbine out of a set of positions that is still being changed."""
+    f, gj = _points(project, name)
+    if _key(project, name) in {x["key"] for x in listing(project)}:
+        raise LayoutError(f"'{_display(project, name)}' is a kept scenario and stays as it is: make a new scenario from it first.")
+    keep = [ft for ft in gj["features"] if str(ft["properties"].get("name")) != str(turbine)]
+    if len(keep) == len(gj["features"]):
+        raise LayoutError(f"'{_display(project, name)}' has no turbine {turbine}.")
+    if not keep:
+        raise LayoutError("A scenario needs at least one turbine.")
+    gj["features"] = keep
+    f.write_text(json.dumps(gj, indent=1), encoding="utf-8")
+    _note_change(project, name, f"{turbine} removed")
+    return {"turbine": turbine, "left": len(keep)}
+
+
+def new_scenario(project, base: str, new: str, remove_ids=(), moves=()) -> dict:
+    """A new scenario from a kept one: its positions copied, turbines removed or moved, and made the positions
+    step 4 takes as given. The base stays as it was. moves: [(turbine, east_m, north_m)]."""
+    kept(project, base)                                     # the base must be a kept scenario
+    rel = duplicate(project, base, new)
+    for t in remove_ids:
+        remove(project, new, str(t))
+    for t, east, north in moves:
+        r = move(project, new, str(t), float(east), float(north))
+        _note_change(project, new, f"{t} moved {r['east_m']:+.0f} m east, {r['north_m']:+.0f} m north")
+    use(project, new)
+    return {"name": str(new).strip(), "parent": _display(project, base), "positions": rel,
+            "changes": (_registry(project).get(_slug(new)) or {}).get("changes") or []}
+
+
+def rename(project, name: str, new: str) -> str:
+    """A new name for a scenario or a draft. Its files keep their first name, so no result goes out of date."""
+    new = str(new).strip()
+    if not new:
+        raise LayoutError("Give the scenario a name.")
+    key = _key(project, name)
+    if not (project.folder / FOLDER / f"{key}.geojson").is_file() and not (project.folder / FOLDER / f"{key}.json").is_file():
+        raise LayoutError(f"There is no scenario named '{name}'.")
+    if _key(project, new) != _slug(new) or ((project.folder / FOLDER / f"{_slug(new)}.geojson").exists() and _slug(new) != key):
+        raise LayoutError(f"A scenario named '{new}' exists already: choose another name.")
+    old = _display(project, name)
+    reg = _registry(project)
+    f = project.folder / FOLDER / f"{key}.json"
+    if f.is_file():
+        k = json.loads(f.read_text(encoding="utf-8"))
+        k["name"] = new
+        f.write_text(json.dumps(k, indent=1), encoding="utf-8")
+    r = reg.setdefault(key, {"parent": None, "changes": [], "kept": f.is_file()})
+    r["name"] = new
+    for other in reg.values():                                  # children keep pointing at it
+        if other.get("parent") == old:
+            other["parent"] = new
+    _write_registry(project, reg)
+    for g in (project.folder / FOLDER).glob("*.json"):
+        if g.name == REGISTRY or g == f:
+            continue
+        try:
+            k = json.loads(g.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if k.get("parent") == old:
+            k["parent"] = new
+            g.write_text(json.dumps(k, indent=1), encoding="utf-8")
+    return new
+
+
+def current(project) -> str | None:
+    """The kept scenario whose completed run the project holds now, if any."""
+    lay = project.result("layout")
+    if not lay:
+        return None
+    for x in listing(project):
+        k = kept(project, x["name"])
+        if (k.get("basis") or {}).get("layout_ran_at") == lay.get("at"):
+            return x["name"]
+    return None
+
+
+def restore(project, name: str) -> dict:
+    """Make a kept scenario's completed run the project's current result again, without a rerun. The layout the
+    project held first is kept as a scenario of its own if it was up to date and not kept already."""
+    k = kept(project, name)
+    key = _key(project, name)
+    src = project.folder / FOLDER / RUNS / key
+    if not (src / "run.json").is_file():
+        raise LayoutError(f"'{k['name']}' was kept without its run (by an earlier version, or the copy failed): use its positions "
+                          "and run steps 4 and 5 again instead.")
+    state = json.loads((src / "run.json").read_text(encoding="utf-8"))
+    kept_first = None
+    if project.result("layout") and project.status("layout") == "done" and current(project) is None:
+        kept_first = f"Before restoring {k['name']}, {datetime.now():%d %b %H.%M}"
+        save(project, kept_first)
+    upstream_same = all((project.result(n) or {}).get("at") == at for n, at in (state.get("upstream") or {}).items())
+    parts = [p for p in RUN_PARTS if not (p == "reports" and not upstream_same)]   # reports of other steps are never put back older
+    for part in parts:
+        here, there = project.folder / part, src / part
+        if part == "environment" and "environment" not in state["results"]:
+            continue
+        if here.is_dir():
+            shutil.rmtree(here)
+        elif here.is_file():
+            here.unlink()
+        if there.is_dir():
+            shutil.copytree(there, here)
+        elif there.is_file():
+            shutil.copy2(there, here)
+    for sec, values in (state.get("settings") or {}).items():
+        if values is not None:
+            project.s[sec] = values
+    for step, res in state["results"].items():
+        project.s["results"][step] = res
+    project.save()
+    return {"restored": k["name"], "kept_first": kept_first, "reports_put_back": "reports" in parts,
+            "layout": project.status("layout"), "environment": project.status("environment"),
+            "why": project.stale_reason("layout")}
+
+
+def table(project) -> dict:
+    """Every scenario side by side (the scenario manager): capacity, energy, homes over the noise level and over a
+    flicker limit, with the change against the first kept scenario, and which one the project holds now."""
+    rows = []
+    now = current(project)
+    for x in listing(project):
+        k = kept(project, x["name"])
+        f, sc = k["figures"], k.get("screening") or {}
+        rows.append({"name": k["name"], "parent": k.get("parent"), "changes": k.get("changes") or [], "saved": k["saved"],
+                     "turbines": f["n_placed"], "capacity_mw": f["capacity_mw"], "p50_gwh": f["p50_gwh"],
+                     "wake_loss_pct": f["wake_loss_pct"],
+                     "noise_limit_dba": sc.get("noise_limit_dba"), "noise_homes_over": sc.get("noise_homes_over"),
+                     "flicker_homes_over": sc.get("flicker_homes_over"), "screened": bool(k.get("screening")),
+                     "current": k["name"] == now, "restorable": x["restorable"],
+                     "wake_model": (k.get("basis") or {}).get("wake_model"), "ran_at": (k.get("basis") or {}).get("layout_ran_at")})
+    base = rows[0] if rows else None
+    for r in rows:
+        for q in ("turbines", "capacity_mw", "p50_gwh", "noise_homes_over", "flicker_homes_over"):
+            a, b = (base or {}).get(q), r.get(q)
+            r[q + "_change"] = None if a is None or b is None or r is base else round(b - a, 2)
+    reg = _registry(project)
+    drafts = [x for x in sets(project) if not x["kept"] and not (reg.get(x["key"]) or {}).get("absorbed_into")]
+    return {"scenarios": rows, "base": base["name"] if base else None, "current": now, "drafts": drafts,
+            "notice": APP_NOTICE, "units": {"capacity_mw": "MW", "p50_gwh": "GWh a year, net P50", "noise": "homes above the noise limit"}}
 
 
 def move(project, name: str, turbine: str, east_m: float = 0.0, north_m: float = 0.0) -> dict:
@@ -292,7 +538,7 @@ def main(argv, say=print) -> int:
     ap = argparse.ArgumentParser(prog="bohemian-wind layout", description="Keep alternative layouts of a project and compare them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for cmd, extra in (("save", ["name"]), ("list", []), ("duplicate", ["name", "new"]), ("use", ["name"]), ("compare", ["a", "b"]),
-                       ("design", [])):
+                       ("design", []), ("restore", ["name"]), ("rename", ["name", "new"]), ("scenarios", [])):
         p = sub.add_parser(cmd)
         p.add_argument("folder")
         for e in extra:
@@ -302,6 +548,11 @@ def main(argv, say=print) -> int:
         m.add_argument(e)
     m.add_argument("--east", type=float, default=0.0)
     m.add_argument("--north", type=float, default=0.0)
+    n = sub.add_parser("new")
+    for e in ("folder", "base", "new"):
+        n.add_argument(e)
+    n.add_argument("--remove", action="append", default=[], metavar="TURBINE")
+    n.add_argument("--move", action="append", default=[], metavar="TURBINE:EAST:NORTH")
     args = ap.parse_args(argv)
     try:
         project = Project.open(args.folder)
@@ -320,6 +571,31 @@ def main(argv, say=print) -> int:
             say(f"{r['turbine']} of '{args.name}' moved {r['east_m']:+.0f} m east, {r['north_m']:+.0f} m north.")
         elif args.cmd == "use":
             say(f"Step 4 now takes the positions of {use(project, args.name)} as given. Run steps 4 and 5.")
+        elif args.cmd == "new":
+            mv = []
+            for m_ in args.move:
+                t, e_, n_ = m_.split(":")
+                mv.append((t, float(e_), float(n_)))
+            r = new_scenario(project, args.base, args.new, args.remove, mv)
+            say(f"New scenario '{r['name']}' from '{r['parent']}': {'; '.join(r['changes']) or 'no change yet'}. "
+                "Step 4 now takes its positions as given: run steps 4 and 5, then keep it (layout save).")
+        elif args.cmd == "restore":
+            r = restore(project, args.name)
+            say(f"'{r['restored']}' is the project's result again (layout {r['layout']}, screening {r['environment']})."
+                + (f" The layout held before was kept as '{r['kept_first']}'." if r["kept_first"] else "")
+                + ("" if r["reports_put_back"] else " Its reports were not put back: an earlier step has run again since, so "
+                   "the step is out of date and its reports are written again when it reruns."))
+        elif args.cmd == "rename":
+            say(f"Renamed to '{rename(project, args.name, args.new)}'.")
+        elif args.cmd == "scenarios":
+            t = table(project)
+            for r in t["scenarios"]:
+                say(f"{'* ' if r['current'] else '  '}{r['name']}{' (from ' + r['parent'] + ')' if r['parent'] else ''}: "
+                    f"{r['turbines']} turbines, {r['capacity_mw']:.1f} MW, net P50 {r['p50_gwh']:.1f} GWh a year"
+                    + (f", {r['noise_homes_over']} homes over {r['noise_limit_dba']:g} dB(A)" if r["screened"] else ", not screened"))
+            for d in t["drafts"]:
+                say(f"  draft: {d['name']} ({len(d['turbines'])} turbines) {'; '.join(d['changes'])}")
+            say(APP_NOTICE)
         elif args.cmd == "design":
             design_again(project)
             say("Step 4 places the turbines itself again. Run steps 4 and 5.")

@@ -145,3 +145,176 @@ inputs are unchanged gives the same figures when run again: bohemian-wind run "{
     path = project.path("reports", "consolidated_report.html")
     path.write_text(html, encoding="utf-8")
     return {"file": project.rel(path), "stages": st, "figures": figs, "lines": lines}
+
+
+# ---------- the project overview (doc 47 section 2a, U7) ----------
+
+# The rules for the next investigation, in the order they are tried. Each names what it rests on and the evidence
+# that would change it. Fixed rules, never a guess: the first that applies is the answer, and the others that apply
+# are listed after it.
+NEXT_RULES = (
+    ("no_wind", "Find out what wind the site has",
+     "Nothing about the wind has been run: no mast data, no atlas, no table (step 1).",
+     "A mast file, or the Global Wind Atlas for a site without a mast."),
+    ("not_measured", "Measure the wind at the site",
+     "The wind is modelled, not measured: every energy figure downstream is an indication with a range, and no P90 is given.",
+     "Twelve months or more of mast or LiDAR data near hub height. The campaign planner compares candidate positions."),
+    ("short_record", "Keep measuring until the record covers every month of the year",
+     "The record covers {months} of the 12 calendar months: the seasons it misses are not in the mean.",
+     "Twelve calendar months of valid data."),
+    ("no_longterm", "Correct the measured wind to the long term",
+     "The measured mean stands for its own months only: no long-term correction has been made or applied.",
+     "A long-term reference (MERRA-2 or ERA5) that follows the mast closely (r² of 0.80 or more on monthly means)."),
+    ("conflicting", "Settle where the sources disagree: {topics}",
+     "Two sources say different things about {topics}.", "A check on the ground or in the register."),
+    ("homes", "Map the homes round the site",
+     "No homes are mapped: noise and shadow flicker cannot be screened, and \"none mapped\" is not \"none there\".",
+     "Buildings from open data (step 4, Get buildings) checked against imagery, or a survey."),
+    ("stale", "Run the out-of-date steps again: {steps}",
+     "These results no longer match their settings or the steps before them, so the overview leaves their figures out.",
+     "A completed run of each."),
+    ("no_layout", "Place a first layout", "There is a wind map but no layout: energy, noise and flicker are unknown.",
+     "A run of step 4."),
+    ("no_screening", "Screen noise and shadow flicker for the layout", "The layout has not been screened (step 5).",
+     "A run of step 5."),
+    ("noise_over", "Reduce the homes over the noise level",
+     "{n} homes stand over the {limit:g} dB(A) level used for screening.",
+     "A layout with fewer homes over the level (the scenario manager compares them), or the real limit for this site."),
+    ("unknown", "Answer what nobody has checked yet: {topics}",
+     "Nobody has recorded a check on {topics}.", "A person's recorded check, with who and when."),
+    ("decision", "Write the decision record", "Nothing open stops a decision: the record has not been written yet.",
+     "The one-page decision record (Decide workspace)."),
+)
+
+
+LABEL_ORDER = ("Experimental", "Calculation-verified", "Measurement-validated", "Recommended")
+
+
+def _weakest_label(labels: list):
+    """A figure is only as far tested as the least tested model it rests on."""
+    known = [x for x in labels if x in LABEL_ORDER]
+    return min(known, key=LABEL_ORDER.index) if known else None
+
+
+def overview(project) -> dict:
+    """What the developer sees each time the project is reopened: boundary and layout, capacity and energy with
+    their evidence label and run, the measurement campaign, land, environmental constraints and homes affected, the
+    data gaps, recent changes from the run record, and the next investigation with its reason. Drawn from the
+    decision record's lines (decide) and the stage reviews (this module); nothing is kept twice."""
+    from . import layouts, models  # noqa: PLC0415
+    lines = decide.lines(project)
+    figs = figures(project)
+    stg = stages(project, lines, figs)
+    res = {s: project.result(s) for s in ("data", "longterm", "map", "layout", "environment", "pack")}
+    stale = [s for s in res if res[s] and project.stale_reason(s)]
+    by = {(f["step"], f["label"]): f for f in figs}
+
+    def fig(step, label):
+        f = by.get((step, label))
+        return None if not f else dict(f, run=f"{step} run {f['ran_at']}")
+    lay, env, d = res["layout"], res["environment"], res["data"]
+    wake = models.get("wake", lay["wake_model"]) if lay and lay.get("wake_model") in models.keys("wake") else None
+    flow = models.get("flow", project.s["map"]["engine"]) if res["map"] else None
+    energy = None
+    if lay:
+        energy = fig("layout", "Net energy, P50") or fig("layout", "Net energy, indication (no wind measured)")
+    campaign = None
+    if d:
+        clim = project.climate()
+        from .intake import watch  # noqa: PLC0415
+        st = watch.load_status(project)
+        flagged = [f["sensor"] for f in d.get("flags") or [] if any((f.get(k) or 0) > 0 for k in ("stuck", "spike", "range", "inconsistent", "no_signal"))]
+        campaign = {"measured": project.measured(clim), "recovery_pct": d.get("recovery_pct"), "period": d.get("period"),
+                    "months": int(clim.get("calendar_months") or 0), "last_data": (d.get("period") or [None, None])[1],
+                    "last_checked": (st.get("history") or [{}])[-1].get("at") if st.get("history") else None,
+                    "sensors_flagged": flagged, "source": (clim.get("source") or {}).get("name") if not project.measured(clim) else None}
+    line = {x["key"]: x for x in lines}
+    land = line.get("land_rights")
+    constraints = [x for x in lines if x["key"] in ("exclusions", "boundary", "protected", "heritage", "aviation", "telecom")]
+    homes = None
+    if env:
+        homes = {"noise_over": env["noise"]["over_limit"], "noise_limit_dba": env["noise"].get("limit_dba"),
+                 "flicker_over": env["flicker"]["over_limit"], "assessed": env["noise"]["n_receptors"],
+                 "stale": project.stale_reason("environment") or "", "ran_at": env.get("at")}
+    gaps = [f"{x['topic']}: {x['state']}" for x in ev.weakest(lines)]
+    changes = sorted(((r.get("at") or "", f"{s} ran") for s, r in res.items() if r), reverse=True)[:6]
+    sc = layouts.table(project)
+    changes += [(r["saved"], f"scenario '{r['name']}' kept" + (f" (from {r['parent']}: {'; '.join(r['changes'])})" if r["parent"] else ""))
+                for r in sc["scenarios"]]
+    changes = sorted(changes, reverse=True)[:8]
+
+    applies = []
+    if not d:
+        applies.append(("no_wind", {}))
+    elif campaign and not campaign["measured"]:
+        applies.append(("not_measured", {}))
+    else:
+        if campaign["months"] < 12:
+            applies.append(("short_record", {"months": campaign["months"]}))
+        lt = res["longterm"] or {}
+        if not lt.get("long_term") or lt.get("applied") is False:
+            applies.append(("no_longterm", {}))
+    conflicting = [x["topic"] for x in lines if x["state"] == ev.CONFLICTING]
+    if conflicting:
+        applies.append(("conflicting", {"topics": ", ".join(conflicting)}))
+    if (line.get("homes") or {}).get("state") == ev.NONE_MAPPED:
+        applies.append(("homes", {}))
+    if stale:
+        applies.append(("stale", {"steps": ", ".join(stale)}))
+    if res["map"] and not lay:
+        applies.append(("no_layout", {}))
+    if lay and not env:
+        applies.append(("no_screening", {}))
+    if homes and homes["noise_over"] and not homes["stale"]:
+        applies.append(("noise_over", {"n": homes["noise_over"], "limit": float(homes["noise_limit_dba"] or 0)}))
+    unknown = [x["topic"] for x in lines if x["state"] == ev.UNKNOWN and x["key"] != "wind"]
+    if unknown:
+        applies.append(("unknown", {"topics": ", ".join(unknown)}))
+    if not applies and not (project.folder / "decision" / "decision_record.html").is_file():
+        applies.append(("decision", {}))
+    rules = {r[0]: r for r in NEXT_RULES}
+    order = [r[0] for r in NEXT_RULES]
+    applies.sort(key=lambda a: order.index(a[0]))
+    nxt = []
+    for key, v in applies:
+        _, what, why, would = rules[key]
+        nxt.append({"rule": key, "what": what.format(**v), "why": why.format(**v), "would_change_it": would, "rule_number": order.index(key) + 1})
+    return {"name": project.s.get("name"), "boundary": line.get("boundary"),
+            "layout": None if not lay else {"turbines": lay["n_placed"], "capacity": fig("layout", "Installed capacity"),
+                                            "picture": lay.get("map_print") or lay.get("map"), "turbine": (lay.get("turbine") or {}).get("name")},
+            "energy": energy, "energy_label": _weakest_label([m.label for m in (wake, flow) if m]),     # the figure rests on both
+            "energy_model": wake.name if wake else None,
+            "flow_label": flow.label if flow else None, "flow_model": flow.name if flow else None,
+            "scenario": sc["current"], "campaign": campaign, "land": land, "constraints": constraints, "homes": homes,
+            "gaps": gaps, "stale": {s: project.stale_reason(s) for s in stale}, "changes": [{"at": a, "what": w} for a, w in changes],
+            "next": nxt[0] if nxt else None, "also": nxt[1:4], "stages": [{"title": s["title"], "state": s["state"], "open": s["open"][:4]} for s in stg],
+            "notice": "Developer-prepared screening estimates. Not for financing decisions."}
+
+
+def overview_main(argv, say=print) -> int:
+    from .project import Project, ProjectError  # noqa: PLC0415
+    if not argv:
+        say("Usage: bohemian-wind overview FOLDER")
+        return 2
+    try:
+        o = overview(Project.open(argv[0]))
+    except ProjectError as e:
+        say(f"ERROR: {e}")
+        return 2
+    say(o["name"] or "")
+    for k in ("layout", "energy"):
+        f = (o["layout"] or {}).get("capacity") if k == "layout" else o["energy"]
+        if f:
+            say(f"  {f['label']}: {f['text']}  [{f['step']} run {f['ran_at']}{'; OUT OF DATE: ' + f['stale'] if f['stale'] else ''}]")
+    if o["energy_label"]:
+        say(f"  Evidence label of the energy figure (its least tested model): {o['energy_label']}")
+    if o["homes"]:
+        h = o["homes"]
+        say(f"  Homes over {h['noise_limit_dba']:g} dB(A): {h['noise_over']} of {h['assessed']}; over a flicker limit: {h['flicker_over']}  [environment run {h['ran_at']}]")
+    for g in o["gaps"]:
+        say(f"  Gap: {g}")
+    if o["next"]:
+        n = o["next"]
+        say(f"Next investigation (rule {n['rule_number']}): {n['what']}\n  Why: {n['why']}\n  What would change it: {n['would_change_it']}")
+    say(o["notice"])
+    return 0

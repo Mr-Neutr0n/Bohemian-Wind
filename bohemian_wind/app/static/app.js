@@ -27,13 +27,13 @@
   const DRAFT = {};        // what was typed into a field and not yet saved, per screen: kept while moving about
   const UNDO = [];         // settings as they were before each change, newest last
   const WSS = ['Explore', 'Measure', 'Design', 'Decide'];
-  const WS_OF = { data: 'Measure', longterm: 'Measure', map: 'Design', layout: 'Design', environment: 'Design', sitemap: 'Design', pack: 'Decide' };
+  const WS_OF = { data: 'Measure', longterm: 'Measure', map: 'Design', layout: 'Design', environment: 'Design', sitemap: 'Design', pack: 'Decide', scenarios: 'Decide', compare: 'Design' };
   const WS_WHY = { Explore: 'Find a site and see what is known about it: wind, land, constraints and what is missing.',
     Measure: 'Plan a campaign, check what the mast recorded and put the measured months in proportion to the long term.',
     Design: 'Map the wind over the terrain, place turbines, estimate energy and screen the homes for noise and shadow flicker.',
     Decide: 'Set the options side by side, review each stage and write the record and the reports.' };
   const UI = (() => { let u = {}; try { u = JSON.parse(localStorage.getItem('bw-ui') || '{}') || {}; } catch (e) { u = {}; }
-    return { left: u.left !== false, right: u.right !== false, lw: Number(u.lw) || 0, rw: Number(u.rw) || 0 }; })();
+    return { left: u.left !== false, right: u.right !== false, lw: Number(u.lw) || 0, rw: Number(u.rw) || 0, ask: u.ask !== false }; })();
   if (window.innerWidth <= 980) { UI.left = false; UI.right = false; }       // a narrow window opens with the canvas alone
   const keepUI = () => { try { localStorage.setItem('bw-ui', JSON.stringify(UI)); } catch (e) { /* the choice lasts for this window only */ } };
 
@@ -381,6 +381,10 @@
         <button class="mi" type="button" data-top="left">${UI.left ? 'Hide' : 'Show'} the left panel<small>Guided path and tools</small></button>
         <button class="mi" type="button" data-top="right">${UI.right ? 'Hide' : 'Show'} the right panel<small>Selected object, results and evidence</small></button>
         <button class="mi" type="button" data-top="reset-ui">Put the panels back as they were</button>
+        <h3>Ask Bohemian</h3><button class="mi" type="button" data-top="ask">${UI.ask ? 'Switch off' : 'Switch on'} Ask Bohemian<small>The assistant in the right panel. It reads the project's completed runs and changes nothing.</small></button>
+        <div class="mi-form"><label for="ask-url">Local model (optional)</label><input id="ask-url" type="text" placeholder="http://localhost:11434/v1" value="${esc(((S.app.assistant_model || {}).url) || '')}" spellcheck="false" autocomplete="off">
+          <label for="ask-model">Model name</label><input id="ask-model" type="text" placeholder="llama3.2" value="${esc(((S.app.assistant_model || {}).name) || '')}" spellcheck="false" autocomplete="off">
+          <button class="mi" type="button" data-top="ask-model">Save the local model<small>Only an address on this computer. Without one, questions are recognised by their words.</small></button></div>
         <h3>Look</h3><p>Light and dark follow this computer's own setting. Typeface: Inter, carried with the program.</p>
         <h3>About</h3><p>Bohemian Wind ${esc(S.app.version)}. Free for every user, every tool included: no account, and nothing is sent anywhere unless you ask for a download or switch on an online map.</p><p>${esc(S.app.notice)}</p>`;
     }
@@ -408,7 +412,8 @@
         ${row('Wake loss', `${num(t.wake_loss_pct, 1)} <small>%</small>`)}${row('Capacity factor', `${num(100 * t.capacity_factor, 1)} <small>%</small>`)}
         ${t.sigma_energy_pct == null ? '' : row('Uncertainty', `${num(t.sigma_energy_pct, 1)} <small>% of energy</small>`)}
         ${row('Ground', `${num(t.ground_elev_m, 0)} <small>m</small>`)}${row('From the mast', `${num(t.dist_mast_km, 1)} <small>km</small>`)}${row('Position', `${num(t.lat, 5)}, ${num(t.lon, 5)}`)}</dl>
-        <div class="links"><button class="btn" type="button" data-show="layout:map">Show on the map</button><button class="btn" type="button" data-show="layout:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
+        <div class="links"><button class="btn" type="button" data-show="layout:map">Show on the map</button><button class="btn" type="button" data-show="layout:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>
+        ${x.st.status === 'done' && x.r.positions.length > 1 ? `<div class="links"><button class="btn" type="button" data-scn="remove-selected" data-id="${esc(t.id)}" title="The layout you have now is kept as a scenario first and stays as it is">Remove in a new scenario</button></div>` : ''}`;
     } else if (x) {
       const n = x.n, f = x.f, state = runState(x.st), lim = x.r.noise.limit_dba;
       h += `<h2>Selected</h2><h3>${esc(SEL.id)}</h3><p>Home or other receptor · ${stateHtml(state)}</p><dl class="kv" style="margin-top:10px">
@@ -418,17 +423,42 @@
         <div class="links"><button class="btn" type="button" data-show="environment:map">Show on the map</button><button class="btn" type="button" data-show="environment:table">Show in the table</button><button class="btn quiet" type="button" data-show="clear">Clear</button></div>`;
     } else if (S.project && (CANVAS[view] || view === 'sitemap')) h += '<h2>Selected</h2><p>Nothing selected. Choose a turbine or a home on the map, in the chart or in the table: it stays selected in all of them, and when you move to another workspace.</p>';
     const tool = view.startsWith('tool:') && TB ? TB.tools.find(t => t.key === view.slice(5)) : null;
-    const title = tool ? tool.title : STEP[view] ? `${STEP[view].n}. ${STEP[view].title}` : view === 'sitemap' ? 'Site map' : view === 'toolbox' ? 'All tools' : view.startsWith('ws:') ? view.slice(3) : S.project ? 'Overview' : 'Home';
-    const why = tool ? tool.summary : STEP[view] ? STEP[view].why : view.startsWith('ws:') ? WS_WHY[view.slice(3)] : view === 'toolbox' ? 'Every engineering tool on its own, with or without a project.' : view === 'sitemap' ? 'Terrain, wind, boundary, zones, homes and turbines on one map that works with no connection.' : S.project ? 'Where the project stands, step by step.' : 'Pick a task. It asks only for what that task needs.';
+    const title = tool ? tool.title : STEP[view] ? `${STEP[view].n}. ${STEP[view].title}` : view === 'sitemap' ? 'Site map' : view === 'scenarios' ? 'Scenarios' : view === 'compare' ? 'Model comparison' : view === 'toolbox' ? 'All tools' : view.startsWith('ws:') ? view.slice(3) : S.project ? 'Overview' : 'Home';
+    const why = tool ? tool.summary : STEP[view] ? STEP[view].why : view === 'scenarios' ? 'Every layout kept in this project, with the one it was made from, side by side; restore any of them without running it again.' : view === 'compare' ? 'The wind maps and wake models of this project side by side. Agreement between models is not accuracy.' : view.startsWith('ws:') ? WS_WHY[view.slice(3)] : view === 'toolbox' ? 'Every engineering tool on its own, with or without a project.' : view === 'sitemap' ? 'Terrain, wind, boundary, zones, homes and turbines on one map that works with no connection.' : S.project ? 'Where the project stands, step by step.' : 'Pick a task. It asks only for what that task needs.';
     h += `<h2>This screen</h2><h3>${esc(title)}</h3><p>${esc(why)}</p>`;
     const e = evidenceFor(view);
     if (e) h += `<h2>Evidence</h2><div class="ev">${e.models.map(m => `<div class="row">${labelChip(m.label)}<b>${esc(m.name)}</b></div>`).join('')}
         <div class="row">${stateHtml(e.state)}${e.source ? `<span>${esc(e.source)}</span>` : ''}</div></div>
       <p style="margin-top:8px">The label says how far the model has been tested. “Complete” says the run finished: it does not make the model validated.</p>`;
+    if (S.project && UI.ask) h += askPanel();
     h += `<h2>Read as</h2><p>Developer-prepared screening estimates. Not for financing decisions.</p>`;
     side.innerHTML = h;
   }
   const state_ = (kind, text) => state(kind, text);
+
+  // ---------- Ask Bohemian (U8): answers from the run record; a proposal runs nothing until it is approved ----------
+  const ASK = { items: [], for: '', open: true, busy: false };
+  function askPanel() {
+    if (ASK.for !== S.project.folder) { ASK.items = []; ASK.for = S.project.folder; }
+    const items = ASK.items.slice(-4).map((x, i, all) => {
+      const k = ASK.items.length - all.length + i, r = x.r;
+      if (!r) return `<div class="ask-q"><b>${esc(x.q)}</b><p class="loading">Reading the project ...</p></div>`;
+      return `<div class="ask-q"><b>${esc(x.q)}</b><p>${r.insufficient ? '<span class="chip prelim">Evidence insufficient</span> ' : ''}${esc(r.answer)}</p>
+        ${r.figures.length ? `<ul class="ask-figs">${r.figures.map(f => `<li>${esc(f.text)} <small>(${esc(f.run)}${f.out_of_date ? '; out of date' : ''})</small></li>`).join('')}</ul>` : ''}
+        ${r.would_settle ? `<p class="ov-src">What would settle it: ${esc(r.would_settle)}</p>` : ''}
+        ${r.proposal ? `<div class="ask-prop"><p class="note">${esc(r.proposal.says)}</p>${x.done ? '<p class="ov-src">Made. See Scenarios.</p>' : `<button class="btn" type="button" data-ask-approve="${k}">Approve: make “${esc(r.proposal.new)}”</button>`}</div>` : ''}
+        <p class="ov-src">${esc(r.how)}.</p></div>`;
+    }).join('');
+    return `<details class="ask"${ASK.open ? ' open' : ''}><summary><h2>Ask Bohemian</h2></summary>
+      ${items || '<p class="hint">Ask about this project: why a turbine yields less, what removing one would do, what is missing. Answers quote the completed runs; nothing is changed without your approval.</p>'}
+      <form class="ask-form" data-ask-form="1"><label class="sr" for="ask-in">Question</label><input id="ask-in" type="text" placeholder="Why is T07 producing less?" spellcheck="false" autocomplete="off"${ASK.busy ? ' disabled' : ''}><button class="btn" type="submit"${ASK.busy ? ' disabled' : ''}>Ask</button></form></details>`;
+  }
+  async function askNow(q) {
+    if (!q) return;
+    ASK.items.push({ q, r: null }); ASK.busy = true; renderInspector();
+    try { ASK.items[ASK.items.length - 1].r = await api('/api/ask', { question: q }); } catch (e) { ASK.items.pop(); toast(e.message, true); }
+    ASK.busy = false; renderInspector(); const f = $('#ask-in'); if (f) f.focus();
+  }
 
   // ---------- start (no project) ----------
   // First launch: the demo is the way in. Returning: the last project takes the place of honour, with a map of the
@@ -444,7 +474,7 @@
     return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
   };
   const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
-  const viewName = v => v === 'sitemap' ? 'Site map' : STEP[v] ? `${STEP[v].n}. ${STEP[v].title}` : 'Overview';      // every place a project can be left at
+  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : STEP[v] ? `${STEP[v].n}. ${STEP[v].title}` : 'Overview';      // every place a project can be left at
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
@@ -471,7 +501,7 @@
       needs: 'A layout stands on a wind map, so it works in a project that has one.' },
     { key: 'impact', icon: 'impact', ws: 'Design', title: 'Assess environmental impacts', text: 'Screen homes for turbine noise and shadow flicker, from turbines and homes alone.',
       choose: [['tool:noise', 'Noise at homes'], ['tool:flicker', 'Shadow flicker at homes']], needs: 'Each runs on its own from a file of turbines and a file of homes. No mast and no project needed.' },
-    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Set layouts and land side by side: energy, wakes, homes affected, lengths and cost.', step: 'tool:scenarios',
+    { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Set layouts and land side by side: energy, wakes, homes affected, lengths and cost.', step: 'scenarios',
       needs: 'Scenarios are layouts kept in a project, so the comparison works in a project that has run its layout.' },
   ];
   function needPanel() {
@@ -498,7 +528,7 @@
         <div class="resume-in"><p class="when">${last.opened ? 'Last opened ' + esc(opened(last.opened)) : 'Last opened'}</p>
           <h1 title="${esc(last.name)}">${esc(last.name)}</h1>
           <p class="path" title="${esc(last.folder)}">${esc(shortPath(last.folder, 46))}</p>
-          <p class="where">${last.steps_done} of 6 steps done. Opens at ${esc(viewName(last.last_view))}.</p></div></section>` : '<p class="hint" style="margin-top:14px">The demonstration is an invented site, ready in a minute: find five faults planted in its mast data, see the wind map, then move three turbines and compare. No data or internet needed.</p>'}
+          <p class="where">${last.steps_done} of 6 steps done. Opens on its overview: where it stands and what to investigate next.</p></div></section>` : '<p class="hint" style="margin-top:14px">The demonstration is an invented site, ready in a minute: find five faults planted in its mast data, see the wind map, then move three turbines and compare. No data or internet needed.</p>'}
       ${others.length ? `<h2 class="start-h">Recent projects</h2><div class="recent">${others.map(r => `<button type="button" data-act="open-recent" data-folder="${esc(r.folder)}" data-view="${esc(r.last_view)}"><b>${esc(r.name)}</b><small title="${esc(r.folder)}">${esc(shortPath(r.folder, 90))}</small><span class="meta">${r.steps_done} of 6 steps${r.opened ? ', opened ' + esc(opened(r.opened)) : ''}</span></button>`).join('')}</div>` : ''}
       <p class="photo-credit">Field photograph supplied by Bohemian Renewables.</p></div>`;
   }
@@ -508,11 +538,108 @@
     const p = S.project, steps = ORDER.filter(k => WS_OF[k] === w);
     const mine = TB ? TB.tools.filter(t => t.workspace === w) : null;
     const inProject = p ? steps.map(k => { const st = stepOf(k), m = STEP[k]; return `<button type="button" class="toolcard" data-go="${k}"><b>${m.n}. ${esc(m.title)}</b><span>${esc(sumLine(k, st.result))}</span>${pill(st)}</button>`; })
-      .concat(w === 'Design' ? ['<button type="button" class="toolcard" data-go="sitemap"><b>Site map</b><span>Terrain, wind, boundary, zones, homes and turbines you can drag. Works with no connection.</span></button>'] : []) : [];
+      .concat(w === 'Design' ? ['<button type="button" class="toolcard" data-go="sitemap"><b>Site map</b><span>Terrain, wind, boundary, zones, homes and turbines you can drag. Works with no connection.</span></button>', '<button type="button" class="toolcard" data-go="compare"><b>Model comparison</b><span>Wind maps and wake models side by side on this site, with what each rests on and how far it has been tested.</span></button>'] : [])
+      .concat(w === 'Decide' ? [`<button type="button" class="toolcard" data-go="scenarios"><b>Scenarios</b><span>${esc(scenarioLine())}</span></button>`] : []) : [];
     return `<div class="page wsgrid"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
       ${p ? (inProject.length ? `<h2>In ${esc(p.name)}</h2><div class="toolgrid">${inProject.join('')}</div>` : '') : `<p class="note">No project is open. The tools below run on their own; the six steps of the guided path open with a project. <a href="#" data-go="home">Back to the tasks</a></p>`}
       <h2>Tools</h2>${mine ? `<div class="toolgrid">${mine.map(t => `<button type="button" class="toolcard" data-go="tool:${esc(t.key)}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span>${labelChip(t.label)}</button>`).join('')}</div>` : '<p class="loading">Opening the tools ...</p>'}
       <p class="hint" style="margin-top:14px">Every tool is free to every user. A label says how far a tool's model has been tested; it never limits who may use it.</p></div>`;
+  }
+
+  // ---------- scenarios (U6): every kept layout with its parent, side by side, restorable without a rerun ----------
+  const SC = { preview: null, for: '' };     // the preliminary figures of the draft in use, while it has not been run
+  function scenarioLine() {
+    const T = (S.project || {}).scenarios || { scenarios: [] };
+    return T.scenarios.length ? `${T.scenarios.length} kept${T.current ? ', ' + T.current + ' in use' : ''}. Duplicate, rename, compare and restore without copying folders.` : 'Keep a layout as a scenario, try a change from it, and come back to it without running it again.';
+  }
+  const signed = (v, d) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), d);
+  function viewScenarios() {
+    const p = S.project, T = p.scenarios || { scenarios: [], drafts: [] }, lay = stepOf('layout'), env = stepOf('environment');
+    const R = T.scenarios, base = R[0];
+    const wakes = [...new Set(R.map(r => r.wake_model).filter(Boolean))], wm = wakes.length === 1 ? model('wake', wakes[0]) : null;
+    const head = R.length ? `<div class="evhead">${wm ? labelChip(wm.label) + `<b>${esc(wm.name)}</b>` : wakes.length > 1 ? '<b>Different wake models: each is named in its row</b>' : ''}
+        <span>Kept completed runs · net P50 in GWh a year · homes above the noise level each was screened at · developer screening estimates</span></div>` : '';
+    const rows = R.map(r => {
+      const wx = wakes.length > 1 ? `<br><small>${esc((model('wake', r.wake_model) || {}).name || r.wake_model || '')} ${labelChip((model('wake', r.wake_model) || {}).label)}</small>` : '';
+      return `<tr${r.current ? ' class="cur"' : ''}><td><b>${esc(r.name)}</b>${r.current ? ' <span class="chip cur">In use</span>' : ''}
+          ${r.parent ? `<br><small>From ${esc(r.parent)}${r.changes.length ? ': ' + esc(r.changes.join('; ')) : ''}</small>` : '<br><small>First layout</small>'}${wx}</td>
+        <td class="num">${num(r.turbines, 0)}${r === base ? '' : `<br><small>${signed(r.turbines_change, 0)}</small>`}</td>
+        <td class="num">${num(r.capacity_mw, 1)}${r === base ? '' : `<br><small>${signed(r.capacity_mw_change, 1)}</small>`}</td>
+        <td class="num">${num(r.p50_gwh, 1)}${r === base ? '' : `<br><small>${signed(r.p50_gwh_change, 1)}</small>`}</td>
+        <td class="num">${r.screened ? num(r.noise_homes_over, 0) + `<br><small>${r === base ? 'over ' + num(r.noise_limit_dba, 0) + ' dB(A)' : signed(r.noise_homes_over_change, 0)}</small>` : '<small>Not screened</small>'}</td>
+        <td><div class="links">${r.current ? '' : `<button class="btn" type="button" data-scn="restore" data-name="${esc(r.name)}"${r.restorable ? '' : ' disabled title="Kept by an earlier version without its run: use its positions and run steps 4 and 5"'}>Restore</button>`}
+          <button class="btn quiet" type="button" data-scn="rename-open" data-name="${esc(r.name)}">Rename</button></div>
+          ${SC.rename === r.name ? `<div class="with-btn"><input id="scn-rename" type="text" value="${esc(r.name)}" aria-label="New name for ${esc(r.name)}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="rename" data-name="${esc(r.name)}">Save name</button></div>` : ''}</td></tr>`;
+    }).join('');
+    const drafts = (T.drafts || []).map(d => {
+      const pv = d.in_use && SC.preview && SC.for === d.key ? SC.preview : null;
+      return `<div class="draft"><p><b>${esc(d.name)}</b> <span class="chip prelim">Draft</span> ${d.parent ? `from ${esc(d.parent)}` : ''}${d.changes.length ? ': ' + esc(d.changes.join('; ')) : ''} · ${d.turbines.length} turbines</p>
+        ${pv ? `<p class="note"><span class="chip prelim">Preliminary</span> ${pv.total_gwh == null ? 'No preview: a turbine stands off the wind map.' : `about ${num(pv.total_gwh, 1)} GWh a year (${signed(pv.change_gwh, 1)} against the completed run), ${num(pv.capacity_mw, 1)} MW.`} ${esc(pv.method)} Never saved and never in a report.</p>` : ''}
+        ${d.in_use ? `<p class="note">Step 4 takes these positions as given. Until it runs, energy, wakes, noise, flicker, lengths, cost and the pack are <b>out of date</b> for this draft, and export holds them back.</p>
+          <div class="links"><button class="btn primary" type="button" data-scn="run">Run updated layout</button></div>`
+          : `<div class="links"><button class="btn" type="button" data-lay="use" data-name="${esc(d.name)}">Use these positions</button></div>`}</div>`;
+    }).join('');
+    const notKept = lay && lay.result && lay.status === 'done' && !T.current;
+    const ids = lay && lay.result ? lay.result.positions.map(q => q.id) : [];
+    const fromOpts = R.map(r => `<option${r.current ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+    const c = (p.layouts || {}).compare;
+    return `<div class="page"><header><div class="step">Decide</div><h1>Scenarios</h1>
+        <p>Each scenario is a layout kept with its completed run. A new one is made from a kept one, which stays as it was; restoring brings a scenario's results back without running anything again.</p></header>
+      ${!lay || !lay.result ? card('No layout yet', '<p class="note">Run step 4 to have a first layout. Keep it here as a scenario, then try changes from it.</p><div class="links"><button class="btn" type="button" data-go="layout">Go to 4. Layout and energy</button></div>') : ''}
+      ${notKept ? card('Keep the layout you have now', `<p class="note">The completed layout (${num(lay.result.n_placed, 0)} turbines, ${num(lay.result.p50_gwh, 1)} GWh a year) is not kept yet.${env && env.status === 'done' ? '' : ' Run step 5 first if you want its noise and flicker kept with it.'}</p>
+          <div class="field"><label for="scn-keep">Name</label><div class="with-btn"><input id="scn-keep" type="text" placeholder="${R.length ? 'Layout B' : 'Original layout'}" spellcheck="false" autocomplete="off"><button class="btn" type="button" data-scn="keep">Keep as a scenario</button></div></div>`) : ''}
+      ${R.length ? card('Kept scenarios', head + `<div class="tablewrap"><table class="scn"><thead><tr><th>Scenario</th><th class="num">Turbines</th><th class="num">MW</th><th class="num">GWh a year</th><th class="num">Homes over noise level</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+          <p class="hint">Changes are against ${esc(base.name)}. A completed run says the calculation finished: the label says how far the model has been tested.</p>`) : ''}
+      ${drafts ? card('Drafts', drafts) : ''}
+      ${R.length ? card('New scenario from a kept one', `<div class="row2"><div class="field"><label for="scn-base">From</label><select id="scn-base">${fromOpts}</select></div>
+          <div class="field"><label for="scn-new">Name</label><input id="scn-new" type="text" placeholder="Reduced impact" spellcheck="false" autocomplete="off"></div></div>
+          <fieldset class="field"><legend>Remove turbines</legend><div class="checks">${ids.map(id => `<label><input type="checkbox" data-scn-rm="${esc(id)}"> ${esc(id)}</label>`).join('')}</div>
+          <small>The turbines of the layout in use. To move turbines, make the scenario, then drag them on the site map.</small></fieldset>
+          <div class="links"><button class="btn" type="button" data-scn="new">Make the scenario</button></div>`) : ''}
+      ${R.length >= 2 ? card('Compare two', `<div class="row2"><div class="field"><label for="ly-a">Compare</label><select id="ly-a">${R.map((r, i) => `<option${i === 0 ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+          <div class="field"><label for="ly-b">with</label><select id="ly-b">${R.map((r, i) => `<option${i === R.length - 1 ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div></div>
+          <div class="links"><button class="btn" type="button" data-lay="compare">Compare the two</button></div>
+          ${c ? `<p class="note"><strong>${esc(c.headline)}</strong></p>${c.warnings.map(w => `<p class="note warn">${esc(w)}</p>`).join('')}
+            ${table(['', c.a, c.b, 'Change'], Object.entries(c.rows).map(([k, v]) => [esc(k), num(v.a, 2), num(v.b, 2), signed(v.change, 2)]), [1, 2, 3])}` : ''}`) : ''}
+      <p class="hint">Scenarios live in the project's layouts folder: the positions as GeoJSON any GIS opens, the figures as JSON, and a copy of each completed run so that it can be restored.</p></div>`;
+  }
+  async function scenarioPreview() {
+    const T = (S.project || {}).scenarios || {}, d = (T.drafts || []).find(x => x.in_use), lay = stepOf('layout');
+    if (!d || !lay || !lay.result) { SC.preview = null; return; }
+    const key = d.key + '|' + d.turbines.join(',') + '|' + lay.result.at;
+    if (SC.for === d.key && SC.key === key) return;
+    const ids = new Set(d.turbines), turbines = lay.result.positions.filter(q => ids.has(q.id)).map(q => ({ id: q.id, lat: q.lat, lon: q.lon }));
+    if (d.changes.some(x => / moved /.test(x)) || !turbines.length) return;     // moves are previewed on the site map
+    try { SC.preview = await api('/api/preview', { turbines }); SC.for = d.key; SC.key = key; if (view === 'scenarios') renderMain(true); } catch (e) { SC.preview = null; }
+  }
+
+  // ---------- model comparison (U5): every model on this site, never ranked without a withheld measurement ----------
+  function viewCompare() {
+    const p = S.project, rec = p.lineup, map = stepOf('map'), lay = stepOf('layout');
+    const running = job && job.tool === 'model_lineup' && job.status === 'running';
+    const stale = rec && ((map.result || {}).at > rec.at || (lay.result || {}).at > rec.at);
+    const go = `<div class="links"><button class="btn${rec ? '' : ' primary'}" type="button" data-act="lineup"${running || !map.result ? ' disabled' : ''}>${rec ? 'Run the comparison again' : 'Run the comparison'}</button></div>`;
+    let h = `<div class="page"><header><div class="step">Design</div><h1>Model comparison</h1>
+      <p>Every wind flow model that can run on this site, and every wake model on its layout, side by side. Agreement between models is not accuracy: only a measurement neither was tied to can say which is closer.</p></header>`;
+    if (!map.result) return h + card('Nothing to compare yet', '<p class="note">The comparison runs on a project with a wind map (step 3); with a layout (step 4) it adds energy and wakes.</p><div class="links"><button class="btn" type="button" data-go="map">Go to 3. Wind map</button></div>') + '</div>';
+    if (running) h += `<section class="card working" aria-live="polite"><h2>Working: every model on this site</h2><div class="log" id="w-log">${logLines.slice(-60).map(l => `<div>${esc(l)}</div>`).join('')}</div></section>`;
+    if (!rec) return h + card('Not run yet', `<p class="note">It takes from seconds to a minute: each method is run on this project's terrain and wind, and each wake model on its layout. CFD is shown only if it has been run in step 3.</p>${go}`) + '</div>';
+    const r = rec.result, d = r.data || {}, F = d.flow || [], W = d.wake || [];
+    h += card('Wind flow', `<div class="evhead"><b>Run ${esc(rec.at)}</b><span>Wind at ${num(d.height_m, 0)} m · energy preliminary (step 4's turbines scaled by each method's wind) · developer screening estimates</span></div>
+      ${stale ? '<p class="note warn">Step 3 or 4 has run again since: run the comparison again to bring it up to date.</p>' : ''}
+      <div class="tablewrap"><table><thead><tr><th>Method</th><th class="num">Mean wind, m/s</th><th class="num">At turbines, m/s</th><th class="num">Energy, GWh a year <span class="chip prelim">Preliminary</span></th><th>Evidence</th></tr></thead>
+      <tbody>${F.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${num(x.seconds, 1)} s · ${x.against_reference ? `against the map in use: ${num(x.against_reference.agree_share_pct, 0)} % close, ${num(x.against_reference.review_share_pct, 0)} % review, ${num(x.against_reference.look_share_pct, 0)} % investigate` : 'the reference: zero difference with itself'}</small></td>
+        <td class="num">${num(x.mean_ms, 2)}</td><td class="num">${num(x.mean_at_turbines_ms, 2)}</td><td class="num">${x.energy_gwh == null ? '–' : num(x.energy_gwh, 1)}</td><td>${labelChip(x.label)}</td></tr>`).join('')}</tbody></table></div>
+      ${(d.skipped || []).filter(s => !W.find(w => w.model === s.model)).length ? `<p class="hint">Not run here: ${esc(d.skipped.map(s => `${s.model} (${s.why})`).join('; '))}.</p>` : ''}`);
+    h += card('Is one of them right?', `<p class="note">${esc(d.withheld)}</p><p class="note">${esc((r.cautions || [])[1] || '')}</p>`, 'warnbox');
+    (r.images || []).forEach(im => { h += `<figure class="card mapcard"><a href="${toolFileUrl(rec, im.file)}" target="_blank" rel="noopener"><img src="${toolFileUrl(rec, im.file)}" alt="${esc(im.alt || '')}" loading="lazy"></a><figcaption>${esc(im.alt || '')}</figcaption></figure>`; });
+    if (W.length) h += card('Wake models on this layout', `<div class="evhead"><span>Same wind at every turbine, same generic curve and turbulence for every model: the losses are for comparing models, not step 4's figures</span></div>
+      <div class="tablewrap"><table><thead><tr><th>Model</th><th class="num">Wake loss, %</th><th class="num">After wakes, GWh a year</th><th>Evidence</th></tr></thead>
+      <tbody>${W.map(x => `<tr><td>${esc(x.model)}${x.reference ? ' <span class="chip cur">In use</span>' : ''}<br><small>${num(x.seconds, 2)} s</small></td><td class="num">${num(x.wake_loss_pct, 2)}</td><td class="num">${num(x.after_wakes_gwh, 1)}</td><td>${labelChip(x.label)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">Spread between the models: ${num(Math.min(...W.map(w => w.wake_loss_pct)), 2)} to ${num(Math.max(...W.map(w => w.wake_loss_pct)), 2)} %. The spread is a measure of what is not known about this layout's wake loss.</p>`);
+    const T = Object.entries(d.turbines || {});
+    if (T.length && F.length > 1) h += card('Turbine by turbine', selTable(['Turbine', ...F.map(x => esc(x.model) + ', m/s')], T.map(([id, v]) => ['turbine:' + id, [esc(id), ...F.map(x => num(v[x.key], 2))]]), F.map((_, i) => i + 1)));
+    return h + go + `<p class="hint">Saved in ${esc(rec.folder)} with its record (run.json). Also as a tool: “Every model on this site”, from the command line and the assistant.</p></div>`;
   }
 
   // ---------- overview ----------
@@ -573,24 +700,63 @@
       <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></div></div><div class="page">`;
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
     else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
+    h += overviewCards();
     if (p.demo) {
       const doneAll = ['data', 'longterm', 'map', 'layout', 'environment'].every(k => (stepOf(k) || {}).status === 'done');
       const kept = ((p.layouts || {}).kept || []).length;
-      h += card('Start here: ten minutes with the demo', `<p class="note">This is the demo project. Every number in it is invented: the mast records, the terrain, the reference, the homes and the zones. No result says anything about a real site. It runs without the internet.</p>
+      h += `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: ten minutes with the demo</b></summary><p class="note">This is the demo project. Every number in it is invented: the mast records, the terrain, the reference, the homes and the zones. No result says anything about a real site. It runs without the internet.</p>
         <ol class="steps">
           <li><strong>Run all six steps</strong>${doneAll ? ' (done)' : ''} with the button above. It takes a few minutes.</li>
           <li><strong>Find the planted faults.</strong> Open <a href="#" data-go="data">1. Mast data</a>: five faults were put into the records: three days with no records, a vane stuck for 30 hours, a cup dead for 20 hours, an impossible gust and an impossible standard deviation. The checks should name each with its dates.</li>
           <li><strong>Look at the wind map and the layout.</strong> <a href="#" data-go="map">3. Wind map</a> shows where the wind is; <a href="#" data-go="layout">4. Layout and energy</a> places ten turbines and gives the energy with its uncertainty.</li>
-          <li><strong>Change the layout and see what it costs.</strong> In step 4, under Alternative layouts, the layout is kept as “Baseline” and a copy, “Try a change”, has three turbines moved. Use its positions, run steps 4 and 5, keep the result and compare the two${kept >= 2 ? ' (you have kept ' + kept + ' layouts)' : ''}.</li>
+          <li><strong>Change the layout and see what it costs.</strong> Under <a href="#" data-go="scenarios">Decide, Scenarios</a> the designed layout is kept as “Baseline” and a draft, “Try a change”, has three turbines moved. Use its positions, run the updated layout, keep it and compare the two${kept >= 2 ? ' (you have kept ' + kept + ' layouts)' : ''}. Restore Baseline at any time: nothing is run again. Or choose a turbine and remove it in a new scenario.</li>
           <li><strong>Open a report.</strong> Each step writes Word reports; the buttons are under the results of step 4.</li>
-        </ol>`) + '<div style="height:18px"></div>';
+        </ol></details>` + '<div style="height:18px"></div>';
     }
-    h += '<div class="ladder">' + ORDER.map(key => {
+    h += '<h2 class="start-h">The six steps</h2><div class="ladder">' + ORDER.map(key => {
       const st = stepOf(key), m = STEP[key];
       return `<button type="button" class="${st.status}" data-go="${key}"><span class="n">${st.status === 'done' ? ICON.check : m.n}</span><span><b>${m.title}</b><span class="sum">${esc(sumLine(key, st.result))}</span></span>${pill(st)}</button>`;
     }).join('') + '</div>';
     h += '<p class="photo-credit">Field photographs supplied by Bohemian Renewables.</p></div>';
     return h;
+  }
+
+  // ---------- the project overview (U7): every figure with its run, the next investigation with its reason ----------
+  const OV = { data: null, stamp: '' };
+  const ovStamp = () => S.project ? S.project.folder + '|' + S.project.steps.map(x => x.status + (x.result || {}).at).join(',') + '|' + ((S.project.scenarios || {}).scenarios || []).length : '';
+  async function loadOverview() {
+    const stamp = ovStamp();
+    if (OV.stamp === stamp && OV.data) return;
+    try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (view === 'home' && S.project) renderMain(true); } catch (e) { OV.data = null; }
+  }
+  function traced(f, label) {
+    if (!f) return '<p class="note">Not run yet.</p>';
+    return `<div class="ov-fig">${esc(f.text)}</div>${label ? labelChip(label) + ' ' : ''}${f.stale ? state_('near', 'Out of date') : state_('ok', 'Complete')}
+      <p class="ov-src">From ${esc(f.step)}, run ${esc(f.ran_at)} · inputs ${esc(f.inputs_mark)}${f.files ? ' · ' + esc(f.files) : ''}${f.stale ? '<br>' + esc(f.stale) : ''}</p>`;
+  }
+  function overviewCards() {
+    const o = OV.data;
+    if (!o || OV.stamp !== ovStamp()) { loadOverview(); return '<p class="loading">Reading where the project stands ...</p>'; }
+    const n = o.next, c = o.campaign, hm = o.homes;
+    let h = n ? card('Next investigation', `<div class="next-inv"><p><b>${esc(n.what)}</b></p><p class="note">Why: ${esc(n.why)}</p>
+        <p class="note">What would change it: ${esc(n.would_change_it)}</p><p class="ov-src">Rule ${n.rule_number} of the decision record's fixed list, tried in order. Not an AI suggestion.</p></div>
+        ${o.also.length ? `<details class="more"><summary>Also open (${o.also.length})</summary><ul>${o.also.map(x => `<li>${esc(x.what)}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}`) : '';
+    h += '<div class="ov-grid">';
+    h += card('Layout', o.layout ? traced(o.layout.capacity) + `<p class="note">${esc(o.layout.turbine || '')}${o.scenario ? ` · scenario <a href="#" data-go="scenarios">${esc(o.scenario)}</a>` : ' · <a href="#" data-go="scenarios">not kept as a scenario</a>'}</p>
+        <p class="ov-src">Boundary: ${o.boundary ? esc(o.boundary.state) + (o.boundary.source ? ', ' + esc(o.boundary.source) : '') : 'unknown'}</p>` : '<p class="note">No layout yet. <a href="#" data-go="layout">4. Layout and energy</a></p>');
+    h += card('Estimated generation', o.energy ? traced(o.energy, o.energy_label) + `<p class="ov-src">The label is the least tested of the models the figure rests on: wake model ${esc(o.energy_model || '')}; wind map ${esc(o.flow_model || '')} (${esc(o.flow_label || '')}).</p>` : '<p class="note">Not estimated yet.</p>');
+    h += card('Measurement campaign', c ? (c.measured ? `<div class="ov-fig">${num(c.recovery_pct, 1)} %<small> valid records</small></div>
+        <p class="note">${c.months} of 12 calendar months · last data ${esc(day(c.last_data))}${c.last_checked ? ' · last checked ' + esc(c.last_checked) : ''}</p>
+        <p class="ov-src">${c.sensors_flagged.length ? 'Flags on ' + esc(c.sensors_flagged.join(', ')) : 'No sensor flagged'} · <a href="#" data-go="data">1. Mast data</a></p>`
+        : `<p class="note">No mast: the wind comes from ${esc(c.source || 'a model')}. ${state_('near', 'Not measured')}</p>`) : '<p class="note">No wind yet. <a href="#" data-go="data">1. Mast data</a></p>');
+    h += card('Land', o.land ? `<p>${state_(o.land.state === 'unknown' ? 'near' : 'ok', o.land.state)} ${esc(o.land.topic)}</p><p class="ov-src">${esc(o.land.note || '')}</p>` : '<p class="note">Not recorded.</p>');
+    h += card('Homes and constraints', (hm ? `<div class="ov-fig">${num(hm.noise_over, 0)}<small> of ${num(hm.assessed, 0)} homes over ${num(hm.noise_limit_dba, 0)} dB(A)</small></div>
+        <p class="note">${num(hm.flicker_over, 0)} over a shadow flicker limit (worst case) · ${hm.stale ? state_('near', 'Out of date') : state_('ok', 'Complete')} run ${esc(hm.ran_at)}</p>` : '<p class="note">Not screened yet.</p>')
+        + `<ul class="ov-src">${o.constraints.map(x => `<li>${esc(x.topic)}: ${esc(x.state)}</li>`).join('')}</ul>`);
+    h += card('Data gaps', o.gaps.length || Object.keys(o.stale).length ? `<ul>${o.gaps.map(g => `<li>${esc(g)}</li>`).join('')}${Object.entries(o.stale).map(([k, w]) => `<li>${esc(k)} out of date: ${esc(w)}</li>`).join('')}</ul><p class="ov-src">"None mapped" is not "none there".</p>` : '<p class="note">None recorded.</p>');
+    h += card('Recent changes', `<ul>${o.changes.map(x => `<li><small>${esc(x.at)}</small> ${esc(x.what)}</li>`).join('')}</ul><p class="ov-src">From the run record (provenance.json) and the kept scenarios.</p>`);
+    h += '</div>';
+    return h + `<p class="hint">${esc(o.notice)}</p>`;
   }
 
   // ---------- inputs per step ----------
@@ -1155,7 +1321,9 @@
     uid = 0;
     if (view === 'sitemap' && S.project) { renderSiteMap(); if (!keepScroll) main.scrollTop = 0; return; }
     if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.homes = []; }
-    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : !S.project ? viewStart() : view === 'home' ? viewHome() : viewStep(view);
+    if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
+    main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'compare' ? viewCompare() : viewStep(view);
+    if (view === 'scenarios') scenarioPreview();
     restoreDrafts();
     if (document.getElementById('sitemap')) loadSiteMap(); else applySelection('render');
     main.scrollTop = keepScroll ? y : 0;
@@ -1191,12 +1359,15 @@
           <button class="btn" type="button" data-sm="stoprun" hidden>Cancel the run</button>
           <button class="btn" type="button" data-sm="draw">Draw a site boundary</button>
           <button class="btn" type="button" data-sm="finish" hidden>Finish the boundary</button>
-          <button class="btn quiet" type="button" data-sm="cancel" hidden>Cancel</button></div>
+          <button class="btn quiet" type="button" data-sm="cancel" hidden>Cancel</button>
+          <button class="btn quiet" type="button" data-sm="3d" aria-pressed="false" title="Optional: the terrain in 3D, with the wind map and the turbines draped over it. Off by default; the 2D map stays as it is.">3D terrain</button></div>
           <div class="smswipe"><label for="sm-swipe">Swipe: wind map over the terrain</label><input id="sm-swipe" type="range" min="0" max="100" value="100"></div>
           <label class="smonline"><input type="checkbox" id="sm-online"> Street map from the internet (OpenStreetMap). This sends the area you look at to its servers.</label>
           <p class="smline" id="sm-line" role="status"></p>
           <p class="hint" id="sm-note"></p></div>
         <div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div>
+        <div id="sm3d" class="sitemap" hidden role="img" aria-label="The site in 3D: terrain, wind map, boundary, zones, homes and turbines"></div>
+        <p class="hint" id="sm3d-note" hidden>3D view: drag to pan, right-drag or Ctrl-drag to turn and tilt. Heights from the project's own terrain (raised 1.5 times to read the shape). For looking only: turbines are moved on the 2D map.</p>
         <div id="sm-preview" aria-live="polite"></div>
         <p class="hint">Positions on this map are for screening. For full GIS work, open the project's files in QGIS.</p></div>`;
       SM.stamp = '';
@@ -1205,6 +1376,67 @@
     if (busy) return;
     if (SM.stamp !== smStamp()) loadSiteMap();
   }
+  // ---------- optional 3D terrain (U9): MapLibre GL JS, loaded only when switched on; the 2D map is untouched ----------
+  const D3 = { on: false, map: null, loading: null };
+  function load3dLib() {
+    if (window.maplibregl) return Promise.resolve();
+    if (D3.loading) return D3.loading;
+    D3.loading = new Promise((ok, bad) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/static/vendor/maplibre/maplibre-gl.css'; document.head.appendChild(css);
+      const sc = document.createElement('script'); sc.src = '/static/vendor/maplibre/maplibre-gl-csp.js';
+      sc.onload = () => { try { maplibregl.setWorkerUrl('/static/vendor/maplibre/maplibre-gl-csp-worker.js'); ok(); } catch (e) { bad(e); } };
+      sc.onerror = () => bad(new Error('The 3D library could not be loaded.')); document.head.appendChild(sc);
+    });
+    return D3.loading;
+  }
+  const webgl = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } };
+  async function toggle3d() {
+    const el = $('#sm3d'), flat = $('#sitemap'), note = $('#sm3d-note'), btn = $('[data-sm="3d"]');
+    if (D3.on) {
+      D3.on = false; if (D3.map) { D3.map.remove(); D3.map = null; }
+      el.hidden = true; note.hidden = true; flat.hidden = false; btn.setAttribute('aria-pressed', 'false'); btn.textContent = '3D terrain';
+      if (SM.map) SM.map.invalidateSize(); return;
+    }
+    if (!webgl()) { toast('3D needs WebGL, which this computer or browser does not offer. The 2D map is unchanged.', true); btn.disabled = true; btn.title = '3D is not available here: this browser has no WebGL.'; return; }
+    const d = SM.data;
+    if (!d || !d.bounds) { toast('3D needs the project\'s terrain: run step 3 first.', true); return; }
+    try { await load3dLib(); } catch (e) { toast(e.message, true); return; }
+    D3.on = true; el.hidden = false; note.hidden = false; flat.hidden = true; btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'Back to 2D';
+    const [[s0, w0], [n0, e0]] = d.bounds, corner = b => [[b[0][1], b[1][0]], [b[1][1], b[1][0]], [b[1][1], b[0][0]], [b[0][1], b[0][0]]];
+    const style = { version: 8, sources: { dem: { type: 'raster-dem', tiles: ['/terrain3d/' + TOKEN + '/{z}/{x}/{y}.png'], tileSize: 256, encoding: 'mapbox', maxzoom: 15 } },
+      layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#dfe3e0' } }, { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.5 } }],
+      terrain: { source: 'dem', exaggeration: 1.5 } };
+    (d.overlays || []).forEach((o, i) => { style.sources['ov' + i] = { type: 'image', url: fileUrl(o.file) + '?t=' + encodeURIComponent(SM.stamp), coordinates: corner(o.bounds) }; style.layers.push({ id: 'ov' + i, type: 'raster', source: 'ov' + i, paint: { 'raster-opacity': o.base ? 0.85 : 0.75 } }); });
+    const L2 = d.layers || {};
+    if (L2.zones && L2.zones.features.length) { style.sources.zones = { type: 'geojson', data: L2.zones }; style.layers.push({ id: 'zones', type: 'fill', source: 'zones', paint: { 'fill-color': '#a33a2a', 'fill-opacity': 0.25 } }); }
+    if (L2.boundary && L2.boundary.features.length) { style.sources.boundary = { type: 'geojson', data: L2.boundary }; style.layers.push({ id: 'boundary', type: 'line', source: 'boundary', paint: { 'line-color': '#111', 'line-width': 2.5 } }); }
+    if (L2.homes && L2.homes.features.length) { style.sources.homes = { type: 'geojson', data: L2.homes }; style.layers.push({ id: 'homes', type: 'circle', source: 'homes', paint: { 'circle-radius': 3, 'circle-color': '#1f5fbf' } }); }
+    const tf = { type: 'FeatureCollection', features: (d.turbines || []).map(t => ({ type: 'Feature', properties: { id: t.id }, geometry: { type: 'Point', coordinates: [t.lon, t.lat] } })) };
+    style.sources.turbines = { type: 'geojson', data: tf };
+    style.layers.push({ id: 'turbines', type: 'circle', source: 'turbines', paint: { 'circle-radius': 6, 'circle-color': '#0b1f3a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+    // Framed on the turbines and the boundary, looked at across the line of turbines so their labels stand apart.
+    const pts = (d.turbines || []).map(t => [t.lon, t.lat]);
+    ((L2.boundary || {}).features || []).forEach(f => JSON.stringify(f.geometry.coordinates).match(/-?\d+\.?\d*,-?\d+\.?\d*/g).forEach(c => pts.push(c.split(',').map(Number))));
+    let frame = [[w0, s0], [e0, n0]], bearing = -20;
+    if (pts.length) {
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      frame = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+      const T = (d.turbines || []);
+      if (T.length > 1) {
+        const k = Math.cos((T[0].lat * Math.PI) / 180), mx = T.reduce((a, t) => a + t.lon, 0) / T.length, my = T.reduce((a, t) => a + t.lat, 0) / T.length;
+        let sxx = 0, syy = 0, sxy = 0;
+        T.forEach(t => { const x = (t.lon - mx) * k, y = t.lat - my; sxx += x * x; syy += y * y; sxy += x * y; });
+        const axis = (Math.atan2(2 * sxy, sxx - syy) / 2) * 180 / Math.PI;      // line of turbines, degrees from east
+        bearing = Math.round(((90 - axis) + 90 + 360) % 180);                   // look across it
+      }
+    }
+    const m = D3.map = new maplibregl.Map({ container: el, style, bounds: frame, fitBoundsOptions: { padding: 70, bearing }, bearing, pitch: 0, maxPitch: 80, attributionControl: false });
+    m.once('load', () => { m.fitBounds(frame, { padding: 70, bearing, duration: 0, maxZoom: 15 }); m.setPitch(55); });
+    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
+    (d.turbines || []).forEach(t => { const lab = document.createElement('div'); lab.className = 'sm3d-label'; lab.textContent = t.id; new maplibregl.Marker({ element: lab, anchor: 'bottom', offset: [0, -8] }).setLngLat([t.lon, t.lat]).addTo(m); });
+    m.on('error', e => { if (e && e.error) console.warn('3D view:', e.error.message); });
+  }
+
   async function loadSiteMap() {
     const full = view === 'sitemap', forView = view, stamp = smStamp() + '|' + ((stepOf('environment') || {}).result || {}).at;
     SM.stamp = smStamp();
@@ -1538,12 +1770,19 @@
     toast('Undone: the setting is back as it was.');
   }
 
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-ask-form]');
+    if (!f) return;
+    e.preventDefault();
+    const inp = f.querySelector('input'); const q = inp.value.trim(); inp.value = ''; askNow(q);
+  });
+  document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open; }, true);
   document.addEventListener('click', e => {
     // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
     const fold = e.target.closest('details.settings > summary');
     if (fold) { settingsOpen[fold.parentElement.dataset.fold] = !fold.parentElement.open; return; }
     const sm = e.target.closest('[data-sm]');
-    if (sm) { smAct(sm.dataset.sm); return; }
+    if (sm) { if (sm.dataset.sm === '3d') { toggle3d(); return; } smAct(sm.dataset.sm); return; }
     // the top bar and its menus
     const tb = e.target.closest('[data-top]');
     if (!tb && menuOpen && !e.target.closest('#menu')) { menuOpen = null; renderMenu(); renderTop(); }
@@ -1551,7 +1790,8 @@
       const what = tb.dataset.top;
       if (what === 'undo') { act(undo); return; }
       if (what === 'export' || what === 'settings') { menuOpen = menuOpen === what ? null : what; renderTop(); renderMenu(); if (menuOpen) { const f = menu.querySelector('a, button'); if (f) f.focus(); } return; }
-      if (what === 'left' || what === 'right') UI[what] = !UI[what];
+      if (what === 'ask-model') { act(async () => { const r = await api('/api/assistant', { url: $('#ask-url').value.trim(), name: $('#ask-model').value.trim() }); S.app.assistant_model = r.assistant_model; toast(r.assistant_model ? 'Ask Bohemian will use the local model to recognise questions. Every figure still comes from the project.' : 'No local model: questions are recognised by their words.'); renderMenu(); }); return; }
+      if (what === 'left' || what === 'right' || what === 'ask') { UI[what] = !UI[what]; if (what === 'ask') renderInspector(); }
       if (what === 'reset-ui') { UI.left = UI.right = true; UI.lw = UI.rw = 0; }
       keepUI(); applyUI(); renderTop(); renderMenu(); if (SM.map) SM.map.invalidateSize();
       return;
@@ -1617,6 +1857,33 @@
       });
       return;
     }
+    const ap = e.target.closest('[data-ask-approve]');
+    if (ap) {
+      const x = ASK.items[Number(ap.dataset.askApprove)], pr = x && x.r && x.r.proposal;
+      if (!pr) return;
+      act(async () => { S = await api('/api/layout', { action: pr.action, new: pr.new, remove: pr.remove }); x.done = true; toast(`${pr.new} made. The original stays as it was; run the updated layout to get its result.`); view = 'scenarios'; render(true); });
+      return;
+    }
+    const sc = e.target.closest('[data-scn]');
+    if (sc) {
+      const what = sc.dataset.scn, val = id => { const x = $('#' + id); return x ? x.value.trim() : ''; };
+      if (what === 'rename-open') { SC.rename = SC.rename === sc.dataset.name ? null : sc.dataset.name; renderMain(true); return; }
+      if (what === 'run') { runSteps(['layout', 'environment']); return; }
+      const body = what === 'keep' ? { action: 'save', name: val('scn-keep') || ((S.project.scenarios || {}).scenarios.length ? 'Layout B' : 'Original layout') }
+        : what === 'restore' ? { action: 'restore', name: sc.dataset.name }
+        : what === 'rename' ? { action: 'rename', name: sc.dataset.name, new: val('scn-rename') }
+        : what === 'remove-selected' ? { action: 'keep_and_remove', new: `Without ${sc.dataset.id}`, remove: [sc.dataset.id] }
+        : { action: 'new', base: val('scn-base'), new: val('scn-new') || 'Reduced impact', remove: [...main.querySelectorAll('[data-scn-rm]:checked')].map(x => x.dataset.scnRm) };
+      act(async () => {
+        S = await api('/api/layout', body);
+        SC.rename = null; SC.preview = null; SC.for = '';
+        toast(what === 'keep' ? `Kept as ${body.name}.` : what === 'restore' ? `${body.name} is in use again, with its completed results. Nothing was run.` : what === 'rename' ? `Renamed to ${body.new}.`
+          : `${body.new} made${body.remove.length ? ' without ' + body.remove.join(', ') : ''}. Its parent stays as it was. Run the updated layout to replace the preliminary figures.`);
+        if (what === 'remove-selected') { view = 'scenarios'; }
+        render(true);
+      });
+      return;
+    }
     const ly = e.target.closest('[data-lay]');
     if (ly) {
       const val = id => { const x = $('#' + id); return x ? x.value.trim() : ''; };
@@ -1654,6 +1921,7 @@
     const land = d => { const v = pendingView || d; pendingView = null; need = null; SEL = null; return v; };
     if (what === 'demo') act(async () => { a.disabled = true; toast('Preparing the demo project.'); S = await api('/api/project', { action: 'demo' }); view = land('home'); lastError = null; if (isToolView() && !TB) { render(); loadToolbox(); return; } render(); });
     else if (what === 'retry') { const steps = lastError ? lastError.steps || [lastError.step] : []; if (steps.length) runSteps(steps); }
+    else if (what === 'lineup') act(async () => { job = await api('/api/tool', { key: 'model_lineup', values: { project: S.project.folder } }); logLines = []; toolResult = null; render(true); poll(); });
     else if (what === 'dismiss-error') { lastError = null; render(true); }
     else if (what === 'choose-data') act(async () => {
       const r = await api('/api/pick', { kind: 'folder', title: 'Folder with the logger files' });
@@ -1679,11 +1947,11 @@
     else if (what === 'open') act(async () => {
       S = await api('/api/project', { action: 'open', folder: $('#op-folder').value });
       const r = (S.recent || []).find(x => S.project && x.folder === S.project.folder);
-      view = land(r ? r.last_view : 'home'); startPanel = null; lastError = null; render();
+      view = land('home'); startPanel = null; lastError = null; render();      // a project reopens on its overview (doc 47, 2a)
     });
     else if (what === 'open-recent' || what === 'resume') act(async () => {
       S = await api('/api/project', { action: 'open', folder: a.dataset.folder });
-      view = land(STEP[a.dataset.view] ? a.dataset.view : 'home'); startPanel = null; lastError = null; render();
+      view = land('home'); startPanel = null; lastError = null; render();
     });
     else if (what === 'start-panel') {
       startPanel = startPanel === a.dataset.panel ? null : (a.dataset.panel || null); render(true);

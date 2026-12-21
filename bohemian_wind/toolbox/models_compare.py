@@ -203,3 +203,209 @@ register(Tool(
      Param("second", "Second wake model", "choice", default="floris_gauss", choices=_wake_keys())],
     run_wake, gives="The wake loss under both models, turbine by turbine, and where they part most.", label="Experimental",
     example=_wake_example))
+
+
+# ---------- every model on one site, side by side (the model comparison view, U5) ----------
+
+def _lineup_example(folder: Path) -> dict:
+    from .. import demo  # noqa: PLC0415
+    p = demo.open_or_create(folder / "Demo Ridge")
+    for step in ("data", "longterm", "map", "layout"):
+        p.run(step, log=lambda m: None)
+    return {"project": str(p.folder)}
+
+
+def _side_by_side(fields_: list, names: list, turbines: list, path) -> None:
+    """The wind maps of the methods next to one another, on one colour scale."""
+    import matplotlib  # noqa: PLC0415
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415
+    lo = min(float(np.nanpercentile(f.mean_ws, 1)) for f in fields_)
+    hi = max(float(np.nanpercentile(f.mean_ws, 99)) for f in fields_)
+    fig, axes = plt.subplots(1, len(fields_), figsize=(4.2 * len(fields_), 4.2), squeeze=False)
+    for ax, f, n in zip(axes[0], fields_, names):
+        g = f.grid
+        im = ax.imshow(f.mean_ws, origin="lower", extent=(g.x[0] / 1000, g.x[-1] / 1000, g.y[0] / 1000, g.y[-1] / 1000),
+                       vmin=lo, vmax=hi, cmap="viridis")
+        if turbines:
+            ax.plot([t["x"] / 1000 for t in turbines], [t["y"] / 1000 for t in turbines], "k^", ms=4)
+        ax.set_title(n, fontsize=9)
+        ax.set_xlabel("km east of the reference point", fontsize=8)
+        ax.tick_params(labelsize=7)
+    axes[0][0].set_ylabel("km north", fontsize=8)
+    fig.colorbar(im, ax=axes[0].tolist(), shrink=0.8, label=f"mean wind speed, m/s at {fields_[0].height_m:g} m")
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def run_lineup(a: dict, out: Path, log) -> dict:
+    """Every flow model that can run here and every wake model, on this site, one table each. Nothing is ranked."""
+    import time as _time  # noqa: PLC0415
+
+    import numpy as np  # noqa: PLC0415
+
+    from .. import models, preview  # noqa: PLC0415
+    from ..flow import compare as cmp  # noqa: PLC0415
+    from ..flow import fields  # noqa: PLC0415
+    from ..project import Project, ProjectError  # noqa: PLC0415
+    try:
+        p = Project.open(a["project"])
+        clim = p.climate()
+        m = p.s["map"]
+        lay = p.result("layout") if p.status("layout") == "done" else None
+        height = float(lay["turbine"]["hub_m"]) if lay else float(m["height_m"])
+        factor = p.speed_scale(clim)["scale"]
+        alpha, _ = p.alpha(clim)
+        offset, _ = p.vane_offset()
+        grid = p.grid()
+    except ProjectError as e:
+        raise ToolError(str(e)) from e
+    ref_key = m["engine"]
+    turbines = [{"name": q["id"], "x": q["x"], "y": q["y"]} for q in (lay or {}).get("positions") or []]
+    ctx = None
+    if lay:
+        try:
+            ctx = preview.Context(p)
+        except preview.PreviewError:
+            ctx = None
+    flow_rows, made, skipped = [], {}, []
+    for key in models.keys("flow"):
+        mod = models.get("flow", key)
+        ok, why = mod.available() if mod.available else (True, "")
+        if not ok:
+            skipped.append({"model": mod.name, "why": why})
+            continue
+        if key == "atlas" and not p.resolve(m.get("gwa_dir")):
+            skipped.append({"model": mod.name, "why": "needs the project's folder of Global Wind Atlas files (step 3 settings)"})
+            continue
+        if key == "cfd" and not (p.folder / "cfd").is_dir():
+            skipped.append({"model": mod.name, "why": "no CFD run in this project yet: it takes hours, so it is started from step 3, never from here"})
+            continue
+        log(f"{mod.name} at {height:g} m ...")
+        t0 = _time.perf_counter()
+        try:
+            wf = fields.wind_field(grid, clim, height, key, z0_m=float(m["z0_m"]), lt_factor=factor, alpha=alpha,
+                                   gwa_dir=p.resolve(m.get("gwa_dir")) if key == "atlas" else None,
+                                   keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd")
+        except fields.FlowError as e:
+            skipped.append({"model": mod.name, "why": str(e)})
+            continue
+        made[key] = wf
+        flow_rows.append({"key": key, "model": mod.name, "label": mod.label, "seconds": round(_time.perf_counter() - t0, 1),
+                          "method": mod.method, "assumptions": mod.assumptions, "reference": key == ref_key})
+    if not made:
+        raise ToolError("No flow model could run on this project: " + "; ".join(f"{s['model']}: {s['why']}" for s in skipped))
+    ref = made.get(ref_key) or next(iter(made.values()))
+    ref_key = ref.engine
+    free_ref = None
+    if ctx is not None:
+        def free_energy(wf):
+            x = np.array([t["x"] for t in turbines], float)
+            y = np.array([t["y"] for t in turbines], float)
+            dens = np.asarray(ctx.grid.sample(x, y, ctx.dens), float)
+            r, c = wf.grid.index(x, y)
+            return sum(np.interp(wf.ratio[s, r, c] * dens, ctx.s_grid, ctx.tables[s]) for s in range(len(ctx.centres)))
+        free_ref = free_energy(ref)
+    per_turbine = {t["name"]: {} for t in turbines}
+    images = []
+    for row in flow_rows:
+        wf = made[row["key"]]
+        r = cmp.compare(ref, wf, turbines, models.get("flow", ref_key).name, row["model"])
+        row["mean_ms"] = round(r["mean_b"], 2)
+        row["mean_at_turbines_ms"] = (round(float(np.mean([q["b"] for q in r["points"] if q["b"] is not None])), 2)
+                                      if turbines and any(q["b"] is not None for q in r["points"]) else None)
+        row["against_reference"] = None if row["reference"] else {
+            "mean_diff_pct": round(r["mean_diff_pct"], 2), "agree_share_pct": r["agree_share_pct"],
+            "review_share_pct": r["review_share_pct"], "look_share_pct": r["look_share_pct"], "max_abs_pct": round(r["max_abs_pct"], 1)}
+        for q in r["points"]:
+            per_turbine[q["name"]][row["key"]] = q["b"]
+        if ctx is not None and lay:
+            fe = free_energy(wf)
+            ratio = np.where(free_ref > 0, fe / np.where(free_ref > 0, free_ref, 1.0), 1.0)
+            row["energy_gwh"] = round(float(sum(q["p50_mwh"] * f for q, f in zip(lay["positions"], ratio))) / 1000.0, 1)
+        else:
+            row["energy_gwh"] = None
+        if not row["reference"]:
+            img = f"difference_{row['key']}.png"
+            cmp.difference_map(ref, r, out / img, turbines)
+            images.append({"file": img, "alt": f"Where {row['model']} parts from {models.get('flow', ref_key).name}"})
+    _side_by_side([made[r["key"]] for r in flow_rows], [r["model"] for r in flow_rows], turbines, out / "maps_side_by_side.png")
+    images.insert(0, {"file": "maps_side_by_side.png", "alt": "The wind maps of every method side by side, on one colour scale"})
+
+    wake_rows = []
+    if lay:
+        from .. import climate as _climate  # noqa: PLC0415
+        from ..energy import EnergyError, floris_engine, wakes  # noqa: PLC0415
+        from ..energy.turbine import Turbine, generic_model  # noqa: PLC0415
+        t = lay["turbine"]
+        turbine = Turbine(t["name"], t["rated_kw"], t["rotor_m"], t["hub_m"])
+        wt = generic_model(turbine, float(lay.get("rho_hub") or 1.225), float(lay["ti"]))
+        centres, f, A, k = _climate.at_height(clim, turbine.hub_m, alpha=alpha, factor=factor)
+        x = np.array([q["x"] for q in lay["positions"]], float)
+        y = np.array([q["y"] for q in lay["positions"]], float)
+        for key in models.keys("wake"):
+            mod = models.get("wake", key)
+            ok, why = mod.available() if mod.available else (True, "")
+            if not ok:
+                skipped.append({"model": mod.name, "why": why})
+                continue
+            log(f"{mod.name} ...")
+            t0 = _time.perf_counter()
+            try:
+                if key in floris_engine.FLORIS_MODELS:
+                    g, n = floris_engine.simulate(wt, turbine.hub_m, turbine.rotor_m, x, y, centres, f, A, k, float(lay["ti"]), key)
+                else:
+                    site = wakes.site_for(np.ones((len(x), len(centres))), centres, f, A, k, float(lay["ti"]))
+                    g, n = wakes.simulate(site, wt, x, y, key)
+            except EnergyError as e:
+                skipped.append({"model": mod.name, "why": str(e)})
+                continue
+            wake_rows.append({"key": key, "model": mod.name, "label": mod.label, "seconds": round(_time.perf_counter() - t0, 1),
+                              "wake_loss_pct": round(100.0 * (1.0 - float(n.sum()) / float(g.sum())), 2),
+                              "after_wakes_gwh": round(float(n.sum()) / 1000.0, 1), "reference": key == lay.get("wake_model"),
+                              "method": mod.method})
+    withheld = ("No measurement withheld from these maps is on record for this site (a second mast the maps were not tied "
+                "to). Without one, this view cannot say which method is closer to the truth, and it does not rank them.")
+    ref_name = models.get("flow", ref_key).name
+    rows_t = [[tid] + [("" if v.get(r["key"]) is None else f"{v[r['key']]:.2f}") for r in flow_rows] for tid, v in per_turbine.items()]
+    common.write_csv(out / "flow_at_turbines.csv", ["turbine"] + [r["key"] for r in flow_rows], rows_t)
+    tables = [{"title": "Wind flow models on this site", "head": ["Method", "Mean wind, m/s", "At the turbines, m/s",
+                                                                    "Energy, GWh a year (preliminary)", "Runtime, s", "Evidence label"],
+               "rows": [[r["model"] + (" (step 3's map)" if r["reference"] else ""), f"{r['mean_ms']:.2f}",
+                         "" if r["mean_at_turbines_ms"] is None else f"{r['mean_at_turbines_ms']:.2f}",
+                         "" if r["energy_gwh"] is None else f"{r['energy_gwh']:.1f}", f"{r['seconds']:.1f}", r["label"]] for r in flow_rows],
+               "note": f"Heights {height:g} m. Energy: step 4's completed result for each turbine, scaled by how much more or less "
+                       "wind the method gives there (no new wake run): preliminary, never in a report."}]
+    if wake_rows:
+        tables.append({"title": "Wake models on this layout", "head": ["Model", "Wake loss, %", "After wakes, GWh a year", "Runtime, s", "Evidence label"],
+                       "rows": [[r["model"] + (" (step 4's model)" if r["reference"] else ""), f"{r['wake_loss_pct']:.2f}",
+                                 f"{r['after_wakes_gwh']:.1f}", f"{r['seconds']:.2f}", r["label"]] for r in wake_rows],
+                       "note": "Every wake model is given the reference point's wind at every turbine, the same generic curve and "
+                               "turbulence, so the losses differ from step 4's, which gives each turbine its own wind."})
+    if turbines:
+        tables.append({"title": "Turbine by turbine: mean wind, m/s", "head": ["Turbine"] + [r["model"] for r in flow_rows], "rows": rows_t,
+                       "note": "Every method is tied to the mast, so they agree there by construction."})
+    spread = [r["mean_at_turbines_ms"] for r in flow_rows if r["mean_at_turbines_ms"] is not None]
+    head = (f"{len(flow_rows)} flow method{'s' if len(flow_rows) != 1 else ''} and {len(wake_rows)} wake model{'s' if len(wake_rows) != 1 else ''} "
+            f"on this site" + (f": wind at the turbines from {min(spread):.2f} to {max(spread):.2f} m/s" if len(spread) > 1 else "")
+            + ". Agreement between models is not accuracy against measurements.")
+    return {"headline": head,
+            "tiles": [{"k": r["model"], "v": f"{r['mean_ms']:.2f} m/s", "s": r["label"]} for r in flow_rows],
+            "tables": tables,
+            "cautions": [withheld, "The methods differ because they treat terrain differently: the linear model adds a speed-up "
+                         "from the slopes, the atlas pattern carries the Global Wind Atlas's own variation, CFD solves the flow. "
+                         "Where they part most, a second mast would settle it."],
+            "notes": [f"Not run: {s['model']} ({s['why']})." for s in skipped],
+            "images": images, "files": [{"file": "flow_at_turbines.csv", "what": "Every method's wind at every turbine"}] + images,
+            "models_used": [f"flow:{r['key']}" for r in flow_rows] + [f"wake:{r['key']}" for r in wake_rows],
+            "data": {"height_m": height, "reference": ref_key, "flow": flow_rows, "wake": wake_rows, "skipped": skipped,
+                     "turbines": per_turbine, "withheld": withheld, "ranked": False}}
+
+
+register(Tool(
+    "model_lineup", "Every model on this site", "Design",
+    "Each wind flow model that can run here and each wake model, side by side on the project: wind, energy, runtime and evidence label. Nothing is ranked.",
+    [Param("project", "Project folder", "folder", required=True, help="A project whose wind map has been run (step 3); with a layout (step 4) it adds energy and wakes.")],
+    run_lineup, gives="Both tables, maps side by side, a difference map for each method, and the wind of every method at every turbine.",
+    example=_lineup_example))

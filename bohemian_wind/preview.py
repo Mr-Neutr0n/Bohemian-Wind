@@ -108,12 +108,16 @@ class Context:
 
 
 def estimate(ctx: Context, turbines: list) -> dict:
-    """turbines: [{"id", "lat", "lon"}] as they stand now. The preliminary figures, and what moved."""
+    """turbines: [{"id", "lat", "lon"}] as they stand now; a turbine of the completed layout that is not sent has been
+    removed: it yields nothing and casts no wake. The preliminary figures, what moved and what was removed."""
     t0 = time.perf_counter()
     by_id = {q["id"]: i for i, q in enumerate(ctx.base)}
-    if not turbines or {str(t.get("id")) for t in turbines} != set(by_id):
+    sent = {str(t.get("id")) for t in turbines or []}
+    if not sent or not sent <= set(by_id) or len(sent) != len(turbines):
         raise PreviewError("The turbines sent do not match the completed layout: reload the map.")
-    lat, lon = np.zeros(len(by_id)), np.zeros(len(by_id))
+    keep = np.array([q["id"] in sent for q in ctx.base])              # a turbine left out has been removed
+    lat = np.array([q["lat"] for q in ctx.base], dtype=float)
+    lon = np.array([q["lon"] for q in ctx.base], dtype=float)
     for t in turbines:
         try:
             lat[by_id[str(t["id"])]], lon[by_id[str(t["id"])]] = float(t["lat"]), float(t["lon"])
@@ -128,31 +132,41 @@ def estimate(ctx: Context, turbines: list) -> dict:
         out = [ctx.base[i]["id"] for i in np.flatnonzero(~inside)]
         warnings.append(f"{', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the edge of the wind map: no preview for "
                         f"{'it' if len(out) == 1 else 'them'}, and step 4 would refuse the position.")
+    moved_m = np.where(keep, moved_m, 0.0)
+    inside = inside | ~keep                                                 # a removed turbine needs no place on the map
     xs, ys = np.where(inside, x, ctx.bx), np.where(inside, y, ctx.by)
-    _, net = ctx.simple(xs, ys)
-    factor = np.where(ctx.base_net > 0, net / np.where(ctx.base_net > 0, ctx.base_net, 1.0), 1.0)
-    factor = np.where(moved_m.max() < 1.0, 1.0, factor)                     # nothing moved: exactly the completed run
+    factor = np.ones(len(ctx.base))
+    if moved_m.max() >= 1.0 or not keep.all():                              # nothing moved or removed: exactly the completed run
+        _, net = ctx.simple(xs[keep], ys[keep])
+        base = ctx.base_net[keep]
+        factor[keep] = np.where(base > 0, net / np.where(base > 0, base, 1.0), 1.0)
     rows, total = [], 0.0
     for i, q in enumerate(ctx.base):
+        if not keep[i]:
+            rows.append({"id": q["id"], "lat": float(lat[i]), "lon": float(lon[i]), "moved_m": 0, "removed": True,
+                         "preliminary_mwh": 0.0, "completed_mwh": round(q["p50_mwh"], 1), "change_mwh": round(-q["p50_mwh"], 1)})
+            continue
         ok = bool(inside[i])
         v = q["p50_mwh"] * float(factor[i]) if ok else None
         total += v or 0.0
         rows.append({"id": q["id"], "lat": float(lat[i]), "lon": float(lon[i]), "moved_m": round(float(moved_m[i])),
                      "preliminary_mwh": None if v is None else round(v, 1), "completed_mwh": round(q["p50_mwh"], 1),
                      "change_mwh": None if v is None else round(v - q["p50_mwh"], 1)})
-    n = len(x)
+    kx, ky, kid = x[keep], y[keep], [q["id"] for q, k in zip(ctx.base, keep) if k]
+    n = len(kx)
     if n > 1:
-        dist = np.hypot(x[:, None] - x[None, :], y[:, None] - y[None, :]) + np.eye(n) * 1e9
+        dist = np.hypot(kx[:, None] - kx[None, :], ky[:, None] - ky[None, :]) + np.eye(n) * 1e9
         i, j = np.unravel_index(int(np.argmin(dist)), dist.shape)
         if dist[i, j] < MIN_SPACING_D * ctx.rotor:
-            warnings.append(f"{ctx.base[i]['id']} and {ctx.base[j]['id']} stand {dist[i, j]:.0f} m apart, under "
+            warnings.append(f"{kid[i]} and {kid[j]} stand {dist[i, j]:.0f} m apart, under "
                             f"{MIN_SPACING_D:g} rotor diameters ({MIN_SPACING_D * ctx.rotor:.0f} m).")
     moved = [r for r in rows if r["moved_m"] >= 1]
     complete = bool(inside.all())
     return {"preliminary": True, "based_on_run": ctx.at, "turbines": rows, "moved": [r["id"] for r in moved],
+            "removed": [r["id"] for r in rows if r.get("removed")],
             "total_gwh": round(total / 1000.0, 2) if complete else None, "completed_gwh": round(ctx.total_gwh, 2),
             "change_gwh": round(total / 1000.0 - ctx.total_gwh, 2) if complete else None,
-            "capacity_mw": round(n * ctx.rated_mw, 1), "warnings": warnings, "method": METHOD,
+            "capacity_mw": round(n * ctx.rated_mw, 1), "turbines_left": n, "warnings": warnings, "method": METHOD,
             "completed_wake_model": ctx.wake_name,
             "out_of_date_for_draft": ["energy", "wakes", "noise", "shadow flicker", "lengths", "cost", "permitting pack"],
             "not_checked": "Zones, setbacks and the boundary are not checked by the preview: the full run applies them.",

@@ -7,6 +7,12 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Scenarios: keep a layout, make a new one from it with turbines removed or moved, compare them, rename them and restore any of them without running it again; each remembers the one it came from.
+- Choose a turbine and remove it in a new scenario: a preliminary figure shows at once, and the original stays as it was.
+- A project now opens on its overview: layout, energy, the measurement campaign, land, homes, data gaps, recent changes and the next thing to investigate, with its reason.
+- Model comparison: every wind flow model that can run on the site and every wake model on the layout side by side, with runtime and evidence label, never ranked.
+- Ask Bohemian, in the right panel: ask why a turbine yields less, what removing one would do or what is missing, and the answer quotes the completed runs it comes from, or says the evidence is insufficient and what would settle it. A change comes as a proposal that runs only when you approve it. It works offline; a language model on your own computer can help recognise questions, and never supplies a figure. It can be switched off in settings.
+- An optional 3D view of the site map: the project's own terrain with the wind map, zones, homes and turbines, from no outside service. It loads only when switched on and leaves the 2D map as it was.
 - The World Bank's public masts and LiDAR profiles in the layouts published for Ethiopia, Nepal, Pakistan, Papua New Guinea, the Maldives, Samoa and Bangladesh now open like any other measurement file, with the site details from the text header beside them.
 - Drag a turbine on the site map and a preliminary estimate of the energy shows at once, beside the completed run it is measured against. It is marked Preliminary, is never saved and never reaches a report; the full calculation runs when you ask, and only its result is kept.
 - A run of step 4 can be cancelled at any point: what it had written is put back, and the last completed result and its files stay exactly as they were. Return to original takes a move back without a rerun. Turbines dragged while a run is going on stay a draft and are not replaced by its result.

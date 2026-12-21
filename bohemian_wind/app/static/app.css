@@ -581,3 +581,38 @@ tr[data-sel]:focus-visible { outline: 2px solid var(--signal); outline-offset: -
 .sm-turbine.moved { background: #b7791f; }
 .smline { min-height: 24px; margin: 0; font-size: 14px; }
 #sm-preview { margin-top: 12px; }
+
+/* scenarios, model comparison and project overview (U5 to U7) */
+.evhead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px; margin: 0 0 10px; border-radius: 8px;
+  background: var(--raised, rgba(127,127,127,.08)); font-size: 13px; position: sticky; top: 0; z-index: 1; }
+.evhead span { color: var(--muted); }
+.chip.cur { border-color: var(--signal); color: var(--signal); }
+table.scn tr.cur td { background: color-mix(in srgb, var(--signal) 8%, transparent); }
+table.scn td { vertical-align: top; }
+table.scn td .with-btn { margin-top: 6px; }
+.draft { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.draft:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; min-height: 32px; }
+fieldset.field { border: 0; padding: 0; margin: 10px 0; }
+fieldset.field legend { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+figure.mapcard figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.ov-grid .card { margin: 0; }
+.ov-fig { font-size: 26px; font-weight: 600; line-height: 1.15; }
+.ov-fig small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.ov-src { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.next-inv { border-left: 3px solid var(--signal); padding-left: 12px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+details.ask > summary { list-style: none; cursor: pointer; }
+details.ask > summary::-webkit-details-marker { display: none; }
+details.ask > summary h2 { display: inline; }
+.ask-q { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
+.ask-q p { margin: 4px 0; }
+.ask-figs { margin: 4px 0 4px 16px; padding: 0; font-size: 12px; }
+.ask-prop { border-left: 3px solid var(--warning); padding-left: 8px; margin: 6px 0; }
+.ask-form { display: flex; gap: 6px; margin-top: 8px; }
+.ask-form input { flex: 1; min-width: 0; }
+.mi-form { display: grid; gap: 4px; padding: 4px 10px 8px; font-size: 13px; }
+.sm3d-label { font: 700 11px/1 Inter, system-ui, sans-serif; color: #fff; background: #0b1f3a; padding: 2px 4px; border-radius: 4px; pointer-events: none; }
+#sm3d .maplibregl-canvas { outline: none; }
