@@ -1,0 +1,67 @@
+The wind measurement campaign that has generated this data was commissioned by The World Bank with funding from the Energy Sector Management Assistance Program (ESMAP). 
+The data is made freely available under The World Bank’s open data policy.
+More information at: http://www.esmap.org/RE_Mapping
+
+LOCATION
+Site Name : PNG_Wind_Launakalana_Central
+Equipment : 80 m Square Guyed Lattice Tower
+Host Institution : 
+Elevation (m) : 22
+Latitude (positive North,decimal degrees) :  -9.925861
+Longitude (positive East,decimal degrees) : 147.78058
+
+TIME
+Time Zone : UTC
+10 minute averaged data, computed from at least 1 Hz observations
+Original data temporal resolution : 1 sec.
+
+SERVICE PROVIDER
+Company : 3E
+Address : 6 Quai à la Chaux - 1000 Bruxelles - Belgium
+Tel : +32 (0) 2 217 58 68
+Web : www.3e.eu
+Email : info@3e.eu
+
+SENSOR SUMMARY
+Sensor manufacturer;Height;Orientation;Sensor Type;Model;Start Date;End Date;Serial Number;Slope;Offset
+Thies;80m;25°;anemometer;Anemometer First Class Advanced;20180215;-;11159427;0.04604;0.2213
+Thies;80m;205°;anemometer;Anemometer First Class Advanced;20180215;-;11159428;0.04607;0.2128
+Galltec;77m;-;hygro_thermo;Thermosensor Active TP;20180215;-;155867;100;-30
+Thies;77m;25°;wind_vane;Wind Vane 10 Bits Serial Synchron;20180215;-;9150125;0.351562;0
+Thies;60m;25°;anemometer;Anemometer First Class Advanced;20180215;-;11159429;0.04605;0.2195
+Thies;60m;205°;anemometer;Anemometer First Class Advanced;20180215;-;4140808;0.04615;0.2219
+Thies;57m;25°;wind_vane;Wind Vane 10 Bits Serial Synchron;20180215;-;9150126;0.351562;0
+Thies;40m;25°;anemometer;Anemometer First Class Advanced;20180215;-;11159430;0.04604;0.225
+Thies;40m;205°;anemometer;Anemometer First Class Advanced;20180215;-;4140809;0.04618;0.21
+Thies;20m;25°;anemometer;Anemometer First Class Advanced;20180215;-;11159431;0.04599;0.2406
+Thies;20m;205°;anemometer;Anemometer First Class Advanced;20180215;-;4140810;0.04614;0.213
+Galltec;10m;-;hygro_thermo;Thermo-Hygro Active KP;20180215;-;159362;100;-30
+Ammonit;4m;-;barometer;Barometric Pressure Sensor AB100;20180215;-;B16-0001;100;600
+
+FIELDS
+time : Date and Time according to ISO8601 (YYYY-MM-DD hh:mm)
+aX_wind_speed_min : Min Wind Speed (m/s)
+aX_wind_speed_max : Max Wind Speed (m/s)
+aX_wind_speed_mean : Mean Wind Speed (m/s)
+aX_wind_speed_stddev : Wind Speed (m/s) - standard deviation
+dX_wind_direction_mean : Wind direction in degrees North, counted clockwise
+dX_wind_direction_stddev : Wind direction in degrees North, counted clockwise-standard deviation
+pX_air_pressure_mean : Mean sea level air pressure in hPa
+pX_air_pressure_stddev : Mean sea level air pressure in hPa- standard deviation
+hX_relative_humidity_mean : Relative Humidity (%) -mean value
+hX_relative_humidity_stddev : Relative Humidity (%) -standard deviation
+tX_temperature_mean : Air Temperature (Deg C)
+tX_temperature_stddev : Air Temperature (Deg C)
+aX_turbulence_intensity : 10-minute standard deviation of the wind speed divided by the mean wind speed during that same time interval
+Comments:
+    - noValue : nan
+    - missing data : no data recorded over the period
+    - erroneous - all zeros : all aggregators (e.g. mean, min, max, stddev) equals to zero. Data likely incorrect
+    - flat line : no change of the mean value over a certain period. Data likely incorrect
+    - out of range : data out of typical range for the given parameter
+
+Note
+X = anemometer height (m); the entries are specific to each anemometer with X indicating its height. If two anemometers
+ are situated at the same height, these will be differentiated by their type of sensor.
+Column "Comments" stores wording coming from a standardized taxonomy of data exclusion types, such as:
+Missing Data/Erroneous/Iced/Maintenance Downtime/Suspect/Sensor Failure/etc.

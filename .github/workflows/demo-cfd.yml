@@ -1,7 +1,8 @@
 name: demonstration CFD maps
 # Runs the CFD wind map of each demonstration on its own runner, side by side, and keeps the results as artifacts.
 # Started by hand, or by a change to this file on `next` (a workflow started by hand must also be on the default
-# branch). OpenFOAM is Ubuntu's own package, run as a separate program; nothing of it is kept.
+# branch). OpenFOAM is Ubuntu's own package, run as a separate program; nothing of it is kept. Each runner has four
+# processors and does one site in about an hour.
 on:
   push:
     branches: [next]

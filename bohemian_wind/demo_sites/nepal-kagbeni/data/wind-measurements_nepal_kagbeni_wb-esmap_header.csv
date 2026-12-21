@@ -1,0 +1,63 @@
+The wind measurement campaign that has generated this data was commissioned by The World Bank with funding from the Energy Sector Management Assistance Program (ESMAP). 
+The data is made freely available under The World Bank’s open data policy.
+More information at: http://www.esmap.org/RE_Mapping
+
+LOCATION
+Site Name : NEP_Wind_Kagbeni_4
+Equipment : 80 m Square Guyed Lattice Tower
+Host Institution : 
+Elevation (m) : 3036
+Latitude (positive North,decimal degrees) : 28.832211
+Longitude (positive East,decimal degrees) : 83.788033
+
+TIME
+Time Zone : UTC
+10 minute averaged data, computed from at least 1 Hz observations
+Original data temporal resolution : 1 sec.
+
+SERVICE PROVIDER
+Company : 3E
+Address : 6 Quai à la Chaux - 1000 Bruxelles - Belgium
+Tel : +32 (0) 2 217 58 68
+Web : www.3e.eu
+Email : info@3e.eu
+
+SENSOR SUMMARY
+Sensor manufacturer;Height;Orientation;Sensor Type;Model;Start Date;End Date;Serial Number;Slope;Offset
+Thies;80m;300.0°;anemometer;Anemometer First Class Advanced;20180327;-;1176112;0.04604;0.2247
+Thies;78.5m;300.0°;wind_vane;Wind Vane 10 Bits Serial Synchron;20180327;-;10160355;0.351562;300
+Galltec;76m;nan°;hygro_thermo;Thermosensor Active TP;20180327;-;166445;100;-30
+Thies;60m;300.0°;anemometer;Anemometer First Class Advanced;20180327;-;1176111;0.04588;0.2491
+Thies;58.5m;300.0°;wind_vane;Wind Vane 10 Bits Serial Synchron;20180327;-;10160356;0.351562;300
+Thies;40m;300.0°;anemometer;Anemometer First Class Advanced;20180327;-;1176110;0.04591;0.2594
+Thies;20m;300.0°;anemometer;Anemometer First Class Advanced;20180327;-;1176113;0.04597;0.241
+Ammonit;5m;nan°;barometer;Barometric Pressure Sensor AB100;20180327;-;B16-0197;100;600
+Galltec;5m;nan°;hygro_thermo;Thermo-Hygro Active KP;20180327;-;173439;100;-30
+
+FIELDS
+time : Date and Time according to ISO8601 (YYYY-MM-DD hh:mm)
+aX_wind_speed_min : Min Wind Speed (m/s)
+aX_wind_speed_max : Max Wind Speed (m/s)
+aX_wind_speed_mean : Mean Wind Speed (m/s)
+aX_wind_speed_stddev : Wind Speed (m/s) - standard deviation
+dX_wind_direction_mean : Wind direction in degrees North, counted clockwise
+dX_wind_direction_stddev : Wind direction in degrees North, counted clockwise-standard deviation
+pX_air_pressure_mean : Mean sea level air pressure in hPa
+pX_air_pressure_stddev : Mean sea level air pressure in hPa- standard deviation
+hX_relative_humidity_mean : Relative Humidity (%) -mean value
+hX_relative_humidity_stddev : Relative Humidity (%) -standard deviation
+tX_temperature_mean : Air Temperature (Deg C)
+tX_temperature_stddev : Air Temperature (Deg C)
+aX_turbulence_intensity : 10-minute standard deviation of the wind speed divided by the mean wind speed during that same time interval
+Comments:
+    - noValue : nan
+    - missing data : no data recorded over the period
+    - erroneous - all zeros : all aggregators (e.g. mean, min, max, stddev) equals to zero. Data likely incorrect
+    - flat line : no change of the mean value over a certain period. Data likely incorrect
+    - out of range : data out of typical range for the given parameter
+
+Note
+X = anemometer height (m); the entries are specific to each anemometer with X indicating its height. If two anemometers
+ are situated at the same height, these will be differentiated by their type of sensor.
+Column "Comments" stores wording coming from a standardized taxonomy of data exclusion types, such as:
+Missing Data/Erroneous/Iced/Maintenance Downtime/Suspect/Sensor Failure/etc.

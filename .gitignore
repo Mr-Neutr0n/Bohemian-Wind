@@ -14,7 +14,13 @@ dist/
 *.csv
 # the one exception: figures transcribed from a published report, with their pages; no measurement data
 !tools/zambia_benchmark/report_values.csv
+# and the demonstrations: public World Bank / ESMAP files (CC BY 4.0) and open buildings (ODbL), at Danson's word of
+# 21 Dec 2026; sources and changes in bohemian_wind/demo_sites/SOURCES.md
+!bohemian_wind/demo_sites/*/data/*_header.csv
+!bohemian_wind/demo_sites/*/data/*_header.xlsx
+!bohemian_wind/demo_sites/*/constraints/buildings.csv
 *.xlsx
+!bohemian_wind/demo_sites/*/data/*_header.xlsx
 *.xls
 *.rar
 *.zip
