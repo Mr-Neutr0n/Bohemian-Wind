@@ -502,6 +502,19 @@ class App:
         out["layout_out_of_date"] = bool(p.stale_reason("layout"))
         return out
 
+    def mark_assumption(self, body: dict) -> dict:
+        """Say what one of the project's values is (a regulatory requirement with its source, and so on). No value changes."""
+        from .. import assumptions  # noqa: PLC0415
+        out = {}
+
+        def fn(p):
+            try:
+                out["row"] = assumptions.mark(p, str(body.get("path") or ""), str(body.get("kind") or ""), str(body.get("source") or ""))
+            except assumptions.AssumptionError as e:
+                raise ProjectError(str(e)) from e
+        state = self.change(fn)
+        return {"row": out["row"], "state": state}
+
     def ask(self, body: dict) -> dict:
         """Ask Bohemian (bohemian_wind.assistant): an answer from the project's completed runs. It reads only: a
         proposal it makes is approved on the screen and goes through layout_action like any other change."""
@@ -766,6 +779,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/overview":
             from .. import review  # noqa: PLC0415
             self._api(lambda: review.overview(self.app.need_project()))
+        elif path == "/api/assumptions":
+            from .. import assumptions  # noqa: PLC0415
+            self._api(lambda: {"rows": assumptions.project_rows(self.app.need_project()), "kinds": list(assumptions.KINDS),
+                               "step_titles": assumptions.STEP_TITLES})
         elif path == "/ping":             # how a second start finds the copy that is running; it says nothing else
             self._json({"app": "bohemian-wind", "version": __version__})
         elif path == "/api/state":
@@ -811,6 +828,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/sitemap": lambda: app.sitemap_action(body),
             "/api/preview": lambda: app.preview(body),
             "/api/ask": lambda: app.ask(body),
+            "/api/assumption": lambda: app.mark_assumption(body),
             "/api/assistant": lambda: app.set_assistant(body),
             "/api/terrain": lambda: app.terrain_action(body),
             "/api/tool": lambda: app.tool_run(body),

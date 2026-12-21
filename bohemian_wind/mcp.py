@@ -72,6 +72,15 @@ TOOLS = [
      "description": "Where a project stands: layout and energy with their run and evidence label, the measurement campaign, land, "
                     "homes, data gaps, recent changes and the next investigation with its reason (fixed rules).",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}},
+    {"name": "project_assumptions",
+     "description": "Every assumption behind a project's steps, each said for what it is: the program's provisional starting value, "
+                    "a value set in the project, a regulatory requirement or a measurement-validated value, with where it came from. "
+                    "With mark and kind, says what one value is (a regulatory requirement or measurement-validated needs its source); "
+                    "no value and no result changes.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "mark": {"type": "string", "description": "e.g. environment.noise_limit_dba"},
+                                                      "kind": {"type": "string", "enum": ["engineering assumption", "regulatory requirement",
+                                                                                         "user-defined", "measurement-validated"]},
+                                                      "source": {"type": "string"}}, "required": ["folder"]}},
     {"name": "ask_bohemian",
      "description": "A question about a project answered from its completed runs, every figure with the run it comes from. It may "
                     "propose a scenario; it never runs one or changes a number.",
@@ -186,6 +195,14 @@ def call(name: str, args: dict) -> str:
     if name == "project_overview":
         from . import review  # noqa: PLC0415
         return json.dumps(_short(review.overview(project)), indent=1, default=str)[:MAX_TEXT]
+    if name == "project_assumptions":
+        from . import assumptions  # noqa: PLC0415
+        if args.get("mark"):
+            return json.dumps(assumptions.mark(project, str(args["mark"]), str(args.get("kind") or ""), str(args.get("source") or "")),
+                              indent=1, default=str)[:MAX_TEXT]
+        rows = assumptions.project_rows(project)
+        return json.dumps({"summary": assumptions.count_text(len(rows), sum(r["provisional"] for r in rows)), "rows": rows},
+                          indent=1, default=str)[:MAX_TEXT]
     if name == "ask_bohemian":
         from . import assistant  # noqa: PLC0415
         return json.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]

@@ -63,6 +63,24 @@ def score(cands: list, turbines: list, grid, mast_height_m: float, hub_m: float,
     return sorted(rows, key=lambda r: r["combined_pct"])
 
 
+def _assumption_table() -> dict:
+    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
+    rows = [rule_row("Uncertainty next to the mast", budget.H_BASE_PCT, "% of wind speed", "A developer's working rule for a screening flow model.",
+                     "Replaced as wind maps are tested against withheld masts."),
+            rule_row("Added for each km to the turbine", budget.H_PER_KM_PCT, "% of wind speed", "A developer's working rule.",
+                     "Replaced as wind maps are tested against withheld masts."),
+            rule_row("Added for each 50 m of height difference", budget.H_PER_50M_PCT, "% of wind speed", "A developer's working rule.",
+                     "Replaced as wind maps are tested against withheld masts."),
+            rule_row("Steep terrain: share of ground steeper than "
+                     f"{budget.STEEP_LIMIT_PCT:g} % within {budget.STEEP_RADIUS_M / 1000:g} km above which the figure is tripled",
+                     budget.COMPLEX_SHARE_PCT, "%", "A developer's working rule for where a linear flow model leaves its range.",
+                     "Replaced as wind maps are tested in complex terrain."),
+            rule_row("Uncertainty to hub height", budget.V_BASE_PCT, "% of wind speed",
+                     f"Plus {budget.V_PER_10M_PCT:g} % for each 10 m the hub stands above the mast top. A developer's working rule.",
+                     "Replaced as vertical extrapolation is tested on public masts.")]
+    return rows_table(rows)
+
+
 def run(a: dict, out: Path, log) -> dict:
     turbines = common.latlon_points(a["turbines"], "T", "turbine positions (or points spread over the area the turbines will stand in)")
     cands = common.latlon_points(a["candidates"], "M", "candidate mast positions")
@@ -100,7 +118,8 @@ def run(a: dict, out: Path, log) -> dict:
                     "rows": [[r["name"], r["ground_m"], r["below_turbines_m"], r["mean_km"], r["far_km"], r["within_2km"], r["horizontal_pct"], r["vertical_pct"], r["combined_pct"]] for r in rows],
                     "note": "Per cent of wind speed, 1 sigma, by the rule the energy step applies: "
                             f"{budget.H_BASE_PCT:g} % next to the mast, {budget.H_PER_KM_PCT:g} % for each km, {budget.H_PER_50M_PCT:g} % for each 50 m of ground height, "
-                            f"three times that in steep terrain. A developer's working rule, not a standard's."}],
+                            f"three times that in steep terrain. A developer's working rule, not a standard's."},
+                   _assumption_table()],
         "findings": [f"[ ] {c}" for c in CHECKLIST], "cautions": cautions,
         "notes": ["The comparison is about representativeness only. Land, access, permits and security decide as much: see the field checklist."],
         "files": [{"file": "candidates.csv", "what": "Every candidate with its figures"}, {"file": "field_checklist.txt", "what": "The field checklist, to print"}],
