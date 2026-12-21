@@ -1030,6 +1030,8 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
              (wm.get("kmz") or "maps/wind_map.kmz", "Wind map for Google Earth, with key and energy rose"),
              (lay.get("kmz") or "layout/layout.kmz", "The same with the turbines and their figures"),
              (lay.get("csv") or "layout/turbines.csv", "Turbine positions and energy by turbine")]
+    if wm.get("raster"):
+        files.append((wm["raster"], "The wind map as a GIS raster on WGS84 latitude and longitude (m/s), for QGIS"))
     hr = lay.get("hourly") or {}
     if hr.get("typical_csv"):
         files.append((hr["typical_csv"], f"The farm's output hour by hour over a typical year (8,760 hours), its energy "

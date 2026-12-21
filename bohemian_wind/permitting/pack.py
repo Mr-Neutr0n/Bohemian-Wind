@@ -207,7 +207,11 @@ def build(project, log=print) -> dict:
             shutil.copyfile(project.folder / rel, put(fname, what))
         elif rel:                                # the results say it was made: it has been moved or deleted since
             missing.append({"file": fname, "what": what, "expected_at": rel, "why": "the file is no longer in the project folder"})
-    for rel, fname, what in ((lay.get("kmz"), "wind_map_and_layout.kmz", "Wind map in its wind speed classes with the turbines, key and energy rose, for Google Earth"),):
+    raster = wmap.get("raster")
+    extra = [(raster, Path(raster).name, "The wind map as a GIS raster on WGS84 latitude and longitude (mean wind speed, m/s), for QGIS")] if raster else []
+    if raster and raster.lower().endswith(".asc"):
+        extra.append((str(Path(raster).with_suffix(".prj").as_posix()), Path(raster).with_suffix(".prj").name, "Its coordinate system (WGS84)"))
+    for rel, fname, what in [(lay.get("kmz"), "wind_map_and_layout.kmz", "Wind map in its wind speed classes with the turbines, key and energy rose, for Google Earth")] + extra:
         if rel and (project.folder / rel).is_file():
             shutil.copyfile(project.folder / rel, put(fname, what))
         elif rel:

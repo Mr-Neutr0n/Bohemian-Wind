@@ -227,9 +227,11 @@ class App:
 
     def state(self) -> dict:
         from ..intake import watch  # noqa: PLC0415
+        self.refresh_from_disk()
         running = next((j.view(len(j.log)) for j in self.jobs.values() if j.status == "running"), None)
         from ..intake import ACCEPTED  # noqa: PLC0415
-        out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model")),
+        out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
+                           reloaded_at=getattr(self, "reloaded_at", None)),
                "recent": self.recent(),
                "project": None, "job": running}
         if self.project:
@@ -280,7 +282,26 @@ class App:
     def need_project(self) -> Project:
         if not self.project:
             raise ProjectError("Open or create a project first.")
+        self.refresh_from_disk()
         return self.project
+
+    def refresh_from_disk(self) -> bool:
+        """When another program wrote the project (a run from QGIS or from the command line), take its file as it now
+        is, so that this window neither shows an older state nor saves it over the other program's work. Not while a
+        run of this window holds the project: that run is the one writing."""
+        p = self.project
+        if p is None or self.busy() or not p.changed_on_disk():
+            return False
+        if not self.lock.acquire(timeout=0.3):
+            return False
+        try:
+            p.reload()
+            self.reloaded_at = datetime.now().strftime("%H:%M:%S")
+        except ProjectError:
+            return False
+        finally:
+            self.lock.release()
+        return True
 
     # ---------- runs ----------
 

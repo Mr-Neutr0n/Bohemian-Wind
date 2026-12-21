@@ -318,6 +318,7 @@ class Project:
         self.folder = Path(folder)
         self.s = settings
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
+        self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
 
     # ---------- open, create, save ----------
 
@@ -343,15 +344,37 @@ class Project:
             raise ProjectError(f"No project found in {folder} (there is no {FILE} there). Choose the project's folder, "
                                "or create a new project.")
         try:
+            seen = f.stat().st_mtime_ns
             raw = json.loads(f.read_text(encoding="utf-8"))
         except json.JSONDecodeError as e:
             raise ProjectError(f"{f} cannot be read ({e.msg}, line {e.lineno}).") from None
-        return cls(folder, _merge(defaults(), raw))
+        p = cls(folder, _merge(defaults(), raw))
+        p.seen = seen
+        return p
 
     def save(self) -> None:
         tmp = self.folder / (FILE + ".tmp")
         tmp.write_text(json.dumps(self.s, indent=1, default=str), encoding="utf-8")
         tmp.replace(self.folder / FILE)
+        try:
+            self.seen = (self.folder / FILE).stat().st_mtime_ns
+        except OSError:
+            self.seen = None
+
+    def changed_on_disk(self) -> bool:
+        """Has another program (a run from QGIS or the command line, another window) written project.json since this
+        copy last read or wrote it? Then this copy is out of date, and saving it whole would undo that program's work."""
+        try:
+            return self.seen is not None and (self.folder / FILE).stat().st_mtime_ns != self.seen
+        except OSError:
+            return False
+
+    def reload(self) -> None:
+        """Take project.json as it now is on disk, in place, so that everything holding this project sees it."""
+        fresh = Project.open(self.folder)
+        self.s.clear()
+        self.s.update(fresh.s)
+        self.seen = fresh.seen
 
     def path(self, *parts) -> Path:
         p = self.folder.joinpath(*parts)
@@ -1460,6 +1483,11 @@ class Project:
         log(f"Wind map at {height:g} m: {out['min_ws']:.1f} to {out['max_ws']:.1f} m/s; {wf.mast_mean_ws:.2f} m/s at "
             f"{'the mast' if self.measured(clim) else 'the reference point (not measured)'}.")
         out["kmz"] = self._kmz("maps/wind_map.kmz", wf, height, log=log)
+        try:                                       # the same map as a GIS raster, for QGIS (bohemian_wind.gridfile)
+            from . import gridfile  # noqa: PLC0415
+            out["raster"] = self.rel(gridfile.write(self.path("maps", f"wind_map_{height:g}m"), wf.grid, wf.mean_ws))
+        except Exception as e:  # noqa: BLE001  (the picture and the KMZ stand without it)
+            log(f"The wind map's GIS raster was not written: {e}")
         out = self._store("map", out)
         self._reports("map", log)                  # the project summary, and a report from summary tables, carry the map
         return out

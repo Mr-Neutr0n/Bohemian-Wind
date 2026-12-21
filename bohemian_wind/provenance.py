@@ -67,7 +67,13 @@ def record(project) -> dict:
         if res:
             entry.update({"ran_at": res.get("at"), "inputs_mark": res.get("inputs"), "based_on": res.get("based_on"),
                           "figures": {k: res[k] for k in KEY_FIGURES.get(step, ()) if k in res and not isinstance(res[k], (dict, list))},
-                          "methods": _methods(res)})
+                          "methods": _methods(res),
+                          # what a reader must know before trusting the figures, as the step said it (a QGIS panel shows these)
+                          "cautions": list(dict.fromkeys([str(x) for x in (res.get("warnings") or []) + (res.get("cautions") or [])
+                                                          if isinstance(x, str)]))})
+            for k in ("outside_buildable", "beyond_radius"):
+                if res.get(k):
+                    entry[k] = res[k]
             if step == "layout":
                 entry["losses"] = res.get("losses")
                 entry["uncertainty_pct"] = (res.get("uncertainty") or {}).get("sigma_pct")
