@@ -1,0 +1,360 @@
+{
+ "version": 1,
+ "centres": [
+  0.0,
+  30.0,
+  60.0,
+  90.0,
+  120.0,
+  150.0,
+  180.0,
+  210.0,
+  240.0,
+  270.0,
+  300.0,
+  330.0
+ ],
+ "heights": [
+  10,
+  20,
+  30,
+  40,
+  50,
+  60,
+  70,
+  80,
+  90,
+  100,
+  110,
+  120,
+  130,
+  140,
+  150,
+  160,
+  180,
+  200,
+  250
+ ],
+ "core_half_m": 4000.0,
+ "settings": {
+  "cell_m": 200.0,
+  "buffer_m": null,
+  "growth": 1.12,
+  "max_cell_m": 600.0,
+  "layers": 30,
+  "first_layer_m": 4.0,
+  "top_above_m": 2500.0,
+  "z0_m": 0.05,
+  "iterations": 1200,
+  "workers": null
+ },
+ "sectors": [
+  {
+   "residuals": {
+    "Ux": 5.245383e-08,
+    "Uy": 9.84233e-07,
+    "Uz": 1.091961e-06,
+    "p": 0.001060827,
+    "epsilon": 7.428205e-08,
+    "k": 1.303283e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 125.6,
+   "moved_pct": 0.002,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 0.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 3.558009e-08,
+    "Uy": 4.39541e-07,
+    "Uz": 5.509388e-07,
+    "p": 0.001163882,
+    "epsilon": 7.87504e-08,
+    "k": 1.654476e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 165.2,
+   "moved_pct": 0.001,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 30.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 3.040569e-08,
+    "Uy": 4.413937e-07,
+    "Uz": 2.830303e-07,
+    "p": 0.000395067,
+    "epsilon": 7.036618e-08,
+    "k": 1.407576e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 152.2,
+   "moved_pct": 0.0,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 60.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 5.564656e-08,
+    "Uy": 1.217959e-06,
+    "Uz": 1.227883e-06,
+    "p": 0.0007115296,
+    "epsilon": 7.274428e-08,
+    "k": 2.082319e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 129.6,
+   "moved_pct": 0.001,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 90.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 5.072208e-08,
+    "Uy": 5.051417e-07,
+    "Uz": 4.370569e-07,
+    "p": 0.0005901482,
+    "epsilon": 1.008515e-07,
+    "k": 2.439589e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 164.7,
+   "moved_pct": 0.001,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 120.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 4.556059e-08,
+    "Uy": 6.489318e-07,
+    "Uz": 7.652165e-07,
+    "p": 0.001060504,
+    "epsilon": 7.704139e-08,
+    "k": 1.636412e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 144.7,
+   "moved_pct": 0.003,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 150.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 4.640793e-08,
+    "Uy": 5.387426e-07,
+    "Uz": 5.349663e-07,
+    "p": 0.0009421841,
+    "epsilon": 9.818413e-08,
+    "k": 1.578408e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 140.1,
+   "moved_pct": 0.001,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 180.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 4.896945e-08,
+    "Uy": 4.952933e-07,
+    "Uz": 4.335184e-07,
+    "p": 0.0003678829,
+    "epsilon": 1.107333e-07,
+    "k": 1.95117e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 155.7,
+   "moved_pct": 0.003,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 210.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 5.404846e-08,
+    "Uy": 5.445437e-07,
+    "Uz": 4.630657e-07,
+    "p": 0.0005370284,
+    "epsilon": 8.288527e-08,
+    "k": 2.0995e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 152.3,
+   "moved_pct": 0.001,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 240.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 5.105854e-08,
+    "Uy": 5.298152e-07,
+    "Uz": 4.424479e-07,
+    "p": 0.0008046545,
+    "epsilon": 7.421657e-08,
+    "k": 1.843154e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 169.2,
+   "moved_pct": 0.002,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 270.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 4.518986e-08,
+    "Uy": 7.721798e-07,
+    "Uz": 1.265481e-06,
+    "p": 0.0005760336,
+    "epsilon": 1.008137e-07,
+    "k": 1.573739e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 121.1,
+   "moved_pct": 0.001,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 300.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  },
+  {
+   "residuals": {
+    "Ux": 6.080645e-08,
+    "Uy": 7.979451e-07,
+    "Uz": 6.258009e-07,
+    "p": 0.001275387,
+    "epsilon": 8.806741e-08,
+    "k": 2.74924e-06
+   },
+   "iterations": 500,
+   "converged": false,
+   "seconds": 146.1,
+   "moved_pct": 0.002,
+   "moved_over": 100,
+   "stopped_steady": true,
+   "stable": true,
+   "direction_deg": 330.0,
+   "cells": 100920,
+   "shape": [
+    30,
+    58,
+    58
+   ]
+  }
+ ],
+ "openfoam": "/usr/bin/simpleFoam",
+ "seconds": 624.2,
+ "grid": {
+  "lat0": -9.925861,
+  "lon0": 147.78058,
+  "res": 50.0,
+  "shape": [
+   161,
+   161
+  ]
+ },
+ "heights_kept": [
+  100.0,
+  110.0,
+  120.0,
+  130.0,
+  140.0
+ ],
+ "kept_note": "Run with heights 10 to 250 m; the demonstration keeps 100 to 140 m round its 120 m hub to stay small. Another hub height needs a new CFD run."
+}
