@@ -276,14 +276,17 @@ def run_lineup(a: dict, out: Path, log) -> dict:
     for key in models.keys("flow"):
         mod = models.get("flow", key)
         ok, why = mod.available() if mod.available else (True, "")
-        if not ok:
+        if key == "cfd":
+            # Never started from here (it takes hours): a stored run is read, and reading one needs no OpenFOAM.
+            if not (p.folder / "cfd" / "cfd.npz").is_file():
+                skipped.append({"model": mod.name, "why": "no CFD run in this project yet: it takes hours, so it is started "
+                                                          "from step 3, never from here" + ("" if ok else f" ({why})")})
+                continue
+        elif not ok:
             skipped.append({"model": mod.name, "why": why})
             continue
         if key == "atlas" and not p.resolve(m.get("gwa_dir")):
             skipped.append({"model": mod.name, "why": "needs the project's folder of Global Wind Atlas files (step 3 settings)"})
-            continue
-        if key == "cfd" and not (p.folder / "cfd").is_dir():
-            skipped.append({"model": mod.name, "why": "no CFD run in this project yet: it takes hours, so it is started from step 3, never from here"})
             continue
         log(f"{mod.name} at {height:g} m ...")
         t0 = _time.perf_counter()
