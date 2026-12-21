@@ -1372,7 +1372,7 @@
     const y = main.scrollTop;
     uid = 0;
     if (view === 'sitemap' && S.project) { renderSiteMap(); if (!keepScroll) main.scrollTop = 0; return; }
-    if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.homes = []; }
+    if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
     if (D3.map) { D3.map.remove(); D3.map = null; } D3.on = false;
     main.innerHTML = view === 'toolbox' ? viewToolbox() : view.startsWith('tool:') ? viewTool(view.slice(5)) : view.startsWith('ws:') ? viewWorkspace(view.slice(3)) : !S.project ? viewStart() : view === 'home' ? viewHome() : view === 'scenarios' ? viewScenarios() : view === 'compare' ? viewCompare() : viewStep(view);
     if (view === 'scenarios') scenarioPreview();
@@ -1408,6 +1408,7 @@
         <div class="card smbar"><div class="links">
           <button class="btn primary" type="button" data-sm="save" disabled>Run updated layout</button>
           <button class="btn" type="button" data-sm="undo" disabled>Return to original</button>
+          <button class="btn" type="button" data-sm="add">Add a turbine</button>
           <button class="btn" type="button" data-sm="stoprun" hidden>Cancel the run</button>
           <button class="btn" type="button" data-sm="draw">Draw a site boundary</button>
           <button class="btn" type="button" data-sm="finish" hidden>Finish the boundary</button>
@@ -1496,7 +1497,7 @@
     if (!d) { try { d = await api('/api/sitemap'); } catch (e) { toast(e.message, true); return; } SM.cache = d; SM.cacheFor = stamp; }
     const el = document.getElementById('sitemap');
     if (!el || !window.L || view !== forView) return;
-    SM.data = d; SM.moved = false; SM.markers = []; SM.homes = []; SM.drawing = null;
+    SM.data = d; SM.moved = false; SM.markers = []; SM.adding = false; SM.homes = []; SM.drawing = null;
     if (SM.map) SM.map.remove();
     const map = SM.map = L.map(el, { zoomControl: true, attributionControl: true, zoomSnap: 0.25 });
     map.attributionControl.setPrefix('');
@@ -1535,7 +1536,7 @@
     L.control.scale({ imperial: false }).addTo(map);
     map.on('mousemove', e => { const c = document.getElementById('coords'); if (c) c.textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`; });
     map.on('mouseout', () => { const c = document.getElementById('coords'); if (c) c.textContent = ''; });
-    map.on('click', e => { if (!SM.drawing) return; SM.drawing.pts.push([e.latlng.lat, e.latlng.lng]); SM.drawing.line.setLatLngs(SM.drawing.pts); smButtons(); });
+    map.on('click', e => { if (SM.adding && full) { smAddHere(e.latlng); return; } if (!SM.drawing) return; SM.drawing.pts.push([e.latlng.lat, e.latlng.lng]); SM.drawing.line.setLatLngs(SM.drawing.pts); smButtons(); });
     const note = document.getElementById('sm-note');
     if (note) note.textContent = (d.notes || []).join(' ') + (d.layout_stale ? ' The layout is out of date: its turbines are shown where they last stood.' : '') + (!(d.turbines || []).length ? ' No turbines yet: run step 4 to place them.' : '');
     const sw = document.getElementById('sm-swipe');
@@ -1547,16 +1548,30 @@
       if (SM.draft && (ran === null || SM.draft.rev > ran || (stepOf('layout') || {}).status !== 'done')) {
         SM.late = ran !== null && SM.draft.rev > ran;
         SM.markers.forEach(mk => { const q = SM.draft.pos[mk.id]; if (q && (Math.abs(q[0] - mk.lat) > 1e-7 || Math.abs(q[1] - mk.lon) > 1e-7)) { mk.marker.setLatLng(q); mk.marker.getElement().classList.add('moved'); SM.moved = true; } });
+        (SM.draft.added || []).forEach(a => { smAddMarker(a.id, a.lat, a.lon); SM.moved = true; });      // turbines added on the map stay a draft too
         if (SM.moved) previewNow(); else { SM.draft = null; SM.preview = null; SM.late = false; }
       } else { SM.draft = null; SM.preview = null; SM.late = false; }
     }
     smButtons(); drawPreview();
     applySelection('render');
   }
-  const smPositions = () => SM.markers.map(m => ({ id: m.id, lat: m.marker.getLatLng().lat, lon: m.marker.getLatLng().lng }));
+  const smPositions = () => SM.markers.map(m => Object.assign({ id: m.id, lat: m.marker.getLatLng().lat, lon: m.marker.getLatLng().lng }, m.added ? { new: true } : {}));
+  function smAddMarker(id, lat, lon) {       // a turbine added on the map: a draft until the updated layout is run
+    const m = L.marker([lat, lon], { draggable: true, title: `${id}: drag to move`, icon: L.divIcon({ className: 'sm-turbine added', html: '<b>+</b>', iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(SM.map);
+    m.bindTooltip(`${id}: added on the map, not yet run`);
+    m.on('dragend', () => smDragged());
+    SM.markers.push({ id, marker: m, lat, lon, tip: `${id}: added on the map, not yet run`, added: true });
+  }
+  function smAddHere(ll) {
+    SM.adding = false; SM.map.getContainer().classList.remove('adding');
+    SM.added = (SM.added || 0) + 1;
+    smAddMarker(`New ${SM.added}`, ll.lat, ll.lng);
+    smDragged();
+  }
   function smDragged() {
     SM.moved = true; SM.rev += 1;
-    SM.draft = { rev: SM.rev, pos: Object.fromEntries(SM.markers.map(m => [m.id, [m.marker.getLatLng().lat, m.marker.getLatLng().lng]])) };
+    SM.draft = { rev: SM.rev, pos: Object.fromEntries(SM.markers.filter(m => !m.added).map(m => [m.id, [m.marker.getLatLng().lat, m.marker.getLatLng().lng]])),
+                 added: SM.markers.filter(m => m.added).map(m => ({ id: m.id, lat: m.marker.getLatLng().lat, lon: m.marker.getLatLng().lng })) };
     if (lastError && lastError.kind === 'cancelled') lastError = null;
     smButtons(); previewNow();
   }
@@ -1570,7 +1585,8 @@
     SM.markers.forEach(m => {
       const q = r.turbines.find(x => x.id === m.id), off = (r.ruled_out || []).includes(m.id), el = m.marker.getElement();
       if (el) el.classList.toggle('ruled', off);
-      if (q && q.moved_m >= 1) m.marker.setTooltipContent(`${m.id}: preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'} (completed run: ${num(q.completed_mwh, 0)})${off ? '. On land the last run\'s siting rules leave out' : ''}`);
+      if (q && q.added) m.marker.setTooltipContent(`${m.id}: added, preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'}${off ? '. On land the last run\'s siting rules leave out' : ''}`);
+      else if (q && q.moved_m >= 1) m.marker.setTooltipContent(`${m.id}: preliminary ${q.preliminary_mwh === null ? 'not available' : num(q.preliminary_mwh, 0) + ' MWh a year'} (completed run: ${num(q.completed_mwh, 0)})${off ? '. On land the last run\'s siting rules leave out' : ''}`);
     });
     drawPreview();
   }
@@ -1587,17 +1603,17 @@
     }
     if (P && P.error) h += `<section class="card alert" role="alert"><p class="note">No preview: ${esc(P.error)}</p></section>`;
     else if (P && SM.moved) {
-      const moved = P.turbines.filter(t => t.moved_m >= 1);
+      const moved = P.turbines.filter(t => t.moved_m >= 1 || t.added);
       const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + num(Math.abs(v), Math.abs(v) < 10 ? 2 : 1);
       h += `<section class="card smpreview"><h2><span class="chip prelim">Preliminary</span> Draft: ${moved.length} turbine${moved.length === 1 ? '' : 's'} moved, not yet calculated</h2>
         <div class="tiles">
           ${tile('Energy, preliminary', P.total_gwh === null ? 'not available' : `about ${num(P.total_gwh, 1)} <small>GWh a year</small>`, P.total_gwh === null ? 'a turbine is off the wind map' : `${sign(P.change_gwh)} GWh against the completed run (${num(P.completed_gwh, 1)})`, true)}
-          ${tile('Capacity', `${num(P.capacity_mw, 1)} <small>MW</small>`, `${P.turbines.length} turbines, unchanged`)}
+          ${tile('Capacity', `${num(P.capacity_mw, 1)} <small>MW</small>`, (P.added || []).length || (P.removed || []).length ? `${P.turbines_left} turbines: ${[(P.added || []).length ? (P.added.length + ' added') : '', (P.removed || []).length ? (P.removed.length + ' removed') : ''].filter(Boolean).join(', ')}` : `${P.turbines.length} turbines, unchanged`)}
           ${tile('Completed run', `${num(P.completed_gwh, 1)} <small>GWh a year</small>`, `of ${esc(when(P.based_on_run) || 'the last run')}; still the result in use`)}
         </div>
         ${SM.late ? '<p class="note warn"><b>The run that just finished was for your earlier positions.</b> Its result is kept as the completed run. These later moves are still a draft.</p>' : ''}
         ${busy ? '<p class="note">A run is going on for the positions you sent. Moves made since then stay a draft and will not be replaced by its result. It can be cancelled at any point: what it has written is put back.</p>' : ''}
-        ${table(['Turbine', 'Moved, m', 'Preliminary, MWh a year', 'Completed run', 'Change'], moved.map(t => [esc(t.id), num(t.moved_m, 0), t.preliminary_mwh === null ? 'not available' : num(t.preliminary_mwh, 0), num(t.completed_mwh, 0), t.change_mwh === null ? '' : sign(t.change_mwh)]), [1, 2, 3, 4])}
+        ${table(['Turbine', 'Moved, m', 'Preliminary, MWh a year', 'Completed run', 'Change'], moved.map(t => [esc(t.id), t.added ? 'added' : num(t.moved_m, 0), t.preliminary_mwh === null ? 'not available' : num(t.preliminary_mwh, 0), t.added ? '–' : num(t.completed_mwh, 0), t.change_mwh === null ? '' : sign(t.change_mwh)]), [1, 2, 3, 4])}
         ${(P.warnings || []).length ? `<ul class="plain warn">${P.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
         <p class="note"><b>Out of date for this draft:</b> ${P.out_of_date_for_draft.map(esc).join(', ')}. They show the completed run until you run the updated layout; noise and shadow flicker then need their own run.</p>
         <p class="hint">A preview is a screening aid, never a result: it is not saved, and no export, report or decision record reads it. ${esc(P.not_checked)} ${esc(P.method)} Shown in ${num(P.shown_ms, 0)} ms.</p></section>`;
@@ -1615,11 +1631,14 @@
     q('save').disabled = busy || !SM.moved; q('undo').disabled = busy || !SM.moved;
     q('stoprun').hidden = !(busy && !job.tool && (job.steps || []).includes('layout') && !(job.done || []).includes('layout'));
     q('draw').hidden = !!SM.drawing; q('finish').hidden = !SM.drawing; q('cancel').hidden = !SM.drawing;
+    if (q('add')) { q('add').disabled = busy || !!SM.drawing || !SM.markers.length; q('add').textContent = SM.adding ? 'Click on the map ...' : 'Add a turbine'; }
     q('finish').disabled = !SM.drawing || SM.drawing.pts.length < 3;
   }
   async function smAct(act) {
     if (act === 'stoprun') { try { await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); } catch (e) { toast(e.message, true); } return; }
+    if (act === 'add') { SM.adding = !SM.adding; SM.map.getContainer().classList.toggle('adding', SM.adding); if (SM.adding) toast('Click on the map where the new turbine should stand.'); smButtons(); return; }
     if (act === 'undo') {      // back to the completed run: the draft goes, and a move already saved for a run is taken back
+      SM.markers.filter(m => m.added).forEach(m => m.marker.remove()); SM.markers = SM.markers.filter(m => !m.added); SM.added = 0;
       SM.markers.forEach(m => { m.marker.setLatLng([m.lat, m.lon]); m.marker.getElement().classList.remove('moved'); m.marker.setTooltipContent(m.tip || m.id); });
       SM.moved = false; SM.draft = null; SM.preview = null; SM.late = false; SM.rev += 1;
       if (lastError && lastError.kind === 'cancelled') lastError = null;
@@ -1638,8 +1657,9 @@
       } else if (act === 'save') {
         const r = await api('/api/sitemap', { action: 'turbines', turbines: smPositions() });
         S = r.state || S; SM.runRev = SM.rev; lastError = null;
-        if (!r.saved.moved.length) { toast('No turbine was moved.'); SM.moved = false; SM.draft = null; SM.preview = null; SM.runRev = null; smButtons(); drawPreview(); return; }
-        toast(`${r.saved.moved.length} turbine${r.saved.moved.length > 1 ? 's' : ''} moved. Running the full calculation ...`);
+        const nAdd = (r.saved.added || []).length;
+        if (!r.saved.moved.length && !nAdd) { toast('No turbine was moved.'); SM.moved = false; SM.draft = null; SM.preview = null; SM.runRev = null; smButtons(); drawPreview(); return; }
+        toast(`${[r.saved.moved.length ? `${r.saved.moved.length} turbine${r.saved.moved.length > 1 ? 's' : ''} moved` : '', nAdd ? `${nAdd} added (${r.saved.added.map(a => a.id).join(', ')})` : ''].filter(Boolean).join(', ')}. Running the full calculation ...`);
         runSteps(['layout']);
       }
     } catch (e) { toast(e.message, true); }

@@ -8,6 +8,7 @@ then runs from it. Full GIS work belongs in QGIS, through the plugin.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -128,11 +129,13 @@ def save_turbines(project, turbines: list) -> dict:
     if not lay:
         raise SiteMapError("There is no layout yet: run step 4 first, then move its turbines.")
     was = {q["id"]: q for q in lay["positions"]}
-    if not turbines or {str(t.get("id")) for t in turbines} != set(was):
+    known = [t for t in turbines or [] if not t.get("new")]
+    extra = [t for t in turbines or [] if t.get("new")]
+    if not known or {str(t.get("id")) for t in known} != set(was) or len(known) != len(was):
         raise SiteMapError("The turbines sent do not match the layout: reload the map.")
     from .terrain import metres_per_degree  # noqa: PLC0415
-    moved, pos = [], []
-    for t in turbines:
+    moved, pos, added = [], [], []
+    for t in known:
         try:
             lat, lon = float(t["lat"]), float(t["lon"])
         except (KeyError, TypeError, ValueError):
@@ -145,12 +148,29 @@ def save_turbines(project, turbines: list) -> dict:
         if d > 1.0:
             moved.append({"id": q["id"], "moved_m": round(d)})
         pos.append({"id": q["id"], "lat": lat, "lon": lon})
-    if not moved:
-        return {"moved": [], "file": None}
+    taken = set(was)
+    width = max((len(m.group(1)) for m in (re.match(r"^T(\d+)$", i) for i in was) if m), default=2)
+    nxt = max((int(m.group(1)) for m in (re.match(r"^T(\d+)$", i) for i in was) if m), default=0)
+    for t in extra:                                  # a turbine added on the map: the next free name, T11 after T10
+        try:
+            lat, lon = float(t["lat"]), float(t["lon"])
+        except (KeyError, TypeError, ValueError):
+            raise SiteMapError("The position of an added turbine is not a latitude and longitude.") from None
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise SiteMapError("An added turbine is off the globe.")
+        nxt += 1
+        while f"T{nxt:0{width}d}" in taken:
+            nxt += 1
+        name = f"T{nxt:0{width}d}"
+        taken.add(name)
+        added.append({"id": name, "was": str(t.get("id"))})
+        pos.append({"id": name, "lat": lat, "lon": lon})
+    if not moved and not added:
+        return {"moved": [], "added": [], "file": None}
     f = layouts._path(project, MOVED_NAME, "geojson")      # noqa: SLF001
     f.write_text(json.dumps(layouts._geojson(pos), indent=1), encoding="utf-8")      # noqa: SLF001
     project.update("layout", {"positions_file": project.rel(f)})
-    return {"moved": moved, "file": project.rel(f)}
+    return {"moved": moved, "added": added, "file": project.rel(f)}
 
 
 def save_boundary(project, ring: list) -> dict:

@@ -11,6 +11,8 @@ What the preview must do was fixed before it was first run against the full calc
      step back up to date without a rerun;
   7. that holds wherever the cancel falls: before the calculation, while the step's files are being written, and
      after the new result has been stored while the reports are written. Every file is then as it was before.
+  8. (fixed 21 Dec, before the first comparison) a turbine added on the map: the preview's farm energy within 2 % of
+     the full run's and the added turbine's within 5 %; no turbine already there gains energy from it.
 Run: python -m pytest tests/test_preview.py -q"""
 import json
 import sys
@@ -296,3 +298,48 @@ def test_a_turbine_moved_onto_land_the_last_run_ruled_out_is_said_at_once(projec
     r = preview.estimate(ctx, moved)
     assert r["ruled_out"] == [] and "buildable area of the last completed run" in r["not_checked"]
     assert preview.estimate(ctx, base)["ruled_out"] == []
+
+
+def test_a_turbine_added_on_the_map_against_the_full_run(project, tmp_path):
+    ctx = preview.Context(project)
+    base = sitemap.data(project)["turbines"]
+    # the open place 600 m from a turbine that lies farthest from every other turbine, on land the last run allowed
+    best = None
+    for t in base:
+        m_lon, m_lat = metres_per_degree(t["lat"])
+        for ang in range(0, 360, 45):
+            e, n = 600 * np.sin(np.radians(ang)), 600 * np.cos(np.radians(ang))
+            lat, lon = t["lat"] + n / m_lat, t["lon"] + e / m_lon
+            x, y = ctx.grid.to_xy(lat, lon)
+            if not ctx.grid.inside(x, y) or (ctx.buildable is not None and not ctx.buildable[ctx.grid.index(x, y)]):
+                continue
+            gap = min(np.hypot((lon - u["lon"]) * m_lon, (lat - u["lat"]) * m_lat) for u in base)
+            if best is None or gap > best[0]:
+                best = (gap, lat, lon)
+    assert best and best[0] > 400
+    sent = [dict(t) for t in base] + [{"id": "New 1", "lat": best[1], "lon": best[2], "new": True}]
+    r = preview.estimate(ctx, sent)
+    assert r["added"] == ["New 1"] and r["turbines_left"] == len(base) + 1 and r["ruled_out"] == []
+    new = next(x for x in r["turbines"] if x.get("added"))
+    assert new["preliminary_mwh"] > 0 and r["total_gwh"] > r["completed_gwh"]
+    assert all(x["preliminary_mwh"] <= x["completed_mwh"] + 1e-6 for x in r["turbines"] if not x.get("added"))
+    with pytest.raises(preview.PreviewError):                 # an added turbine may not take a name the layout has
+        preview.estimate(ctx, [dict(t) for t in base] + [{"id": base[0]["id"], "lat": best[1], "lon": best[2], "new": True}])
+    import shutil
+    copy = tmp_path / "copy"
+    shutil.copytree(project.folder, copy)
+    from bohemian_wind.project import Project
+    q = Project.open(copy) if hasattr(Project, "open") else Project(copy)
+    saved = sitemap.save_turbines(q, sent)
+    assert [a["was"] for a in saved["added"]] == ["New 1"] and saved["added"][0]["id"] not in {t["id"] for t in base}
+    q.run("layout", log=quiet)
+    full = q.result("layout")
+    assert full["n_placed"] == len(base) + 1
+    f_new = next(x for x in full["positions"] if x["id"] == saved["added"][0]["id"])
+    record = {"preview_gwh": r["total_gwh"], "full_gwh": round(full["p50_gwh"], 2), "completed_gwh": r["completed_gwh"],
+              "farm_difference_pct": round(100 * (r["total_gwh"] / full["p50_gwh"] - 1), 3),
+              "added_preview_mwh": new["preliminary_mwh"], "added_full_mwh": round(f_new["p50_mwh"], 1),
+              "added_difference_pct": round(100 * (new["preliminary_mwh"] / f_new["p50_mwh"] - 1), 2)}
+    print("ADD-RECORD " + json.dumps(record))
+    assert abs(record["farm_difference_pct"]) <= 2.0, record
+    assert abs(record["added_difference_pct"]) <= 5.0, record

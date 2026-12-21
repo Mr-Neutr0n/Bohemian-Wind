@@ -34,7 +34,7 @@ def test_map_works_offline_and_a_dragged_turbine_is_saved_and_the_layout_rerun(t
     moved = [dict(t) for t in d["turbines"]]
     m_lon, m_lat = metres_per_degree(moved[2]["lat"])
     moved[2]["lon"] += 300.0 / m_lon                      # T03 dragged 300 m east
-    assert sitemap.save_turbines(p, d["turbines"]) == {"moved": [], "file": None}          # nothing moved: nothing saved
+    assert sitemap.save_turbines(p, d["turbines"]) == {"moved": [], "added": [], "file": None}   # nothing moved or added: nothing saved
     saved = sitemap.save_turbines(p, moved)
     assert saved["moved"] == [{"id": moved[2]["id"], "moved_m": 300}] and p.s["layout"]["positions_file"] == saved["file"]
     assert p.status("layout") == "stale"

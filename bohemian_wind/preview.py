@@ -116,22 +116,36 @@ class Context:
 
 def estimate(ctx: Context, turbines: list) -> dict:
     """turbines: [{"id", "lat", "lon"}] as they stand now; a turbine of the completed layout that is not sent has been
-    removed: it yields nothing and casts no wake. The preliminary figures, what moved and what was removed."""
+    removed: it yields nothing and casts no wake. A turbine sent with "new": true has been added: its preliminary
+    energy is the simple model's figure at its place (its wakes included), carried to MWh by the median, over the
+    turbines of the completed run, of their energy before wakes over the simple model's figure before wakes. The preliminary figures, what moved, was removed or added."""
     t0 = time.perf_counter()
     by_id = {q["id"]: i for i, q in enumerate(ctx.base)}
-    sent = {str(t.get("id")) for t in turbines or []}
-    if not sent or not sent <= set(by_id) or len(sent) != len(turbines):
+    known = [t for t in turbines or [] if not t.get("new")]
+    added = [t for t in turbines or [] if t.get("new")]
+    sent = {str(t.get("id")) for t in known}
+    new_ids = [str(t.get("id")) for t in added]
+    if (not sent and not added) or not sent <= set(by_id) or len(sent) != len(known) or len(set(new_ids)) != len(new_ids) \
+            or set(new_ids) & set(by_id):
         raise PreviewError("The turbines sent do not match the completed layout: reload the map.")
     keep = np.array([q["id"] in sent for q in ctx.base])              # a turbine left out has been removed
     lat = np.array([q["lat"] for q in ctx.base], dtype=float)
     lon = np.array([q["lon"] for q in ctx.base], dtype=float)
-    for t in turbines:
+    for t in known:
         try:
             lat[by_id[str(t["id"])]], lon[by_id[str(t["id"])]] = float(t["lat"]), float(t["lon"])
         except (KeyError, TypeError, ValueError):
             raise PreviewError(f"The position of {t.get('id')} is not a latitude and longitude.") from None
+    try:
+        nlat = np.array([float(t["lat"]) for t in added], dtype=float)
+        nlon = np.array([float(t["lon"]) for t in added], dtype=float)
+    except (KeyError, TypeError, ValueError):
+        raise PreviewError("The position of an added turbine is not a latitude and longitude.") from None
     x, y = ctx.grid.to_xy(lat, lon)
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    nx_, ny_ = ctx.grid.to_xy(nlat, nlon) if len(added) else (np.zeros(0), np.zeros(0))
+    nx_, ny_ = np.asarray(nx_, dtype=float), np.asarray(ny_, dtype=float)
+    n_in = np.asarray(ctx.grid.inside(nx_, ny_), dtype=bool) if len(added) else np.zeros(0, bool)
     moved_m = np.hypot(x - ctx.bx, y - ctx.by)
     inside = np.asarray(ctx.grid.inside(x, y), dtype=bool)
     warnings = []
@@ -139,12 +153,20 @@ def estimate(ctx: Context, turbines: list) -> dict:
         out = [ctx.base[i]["id"] for i in np.flatnonzero(~inside)]
         warnings.append(f"{', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the edge of the wind map: no preview for "
                         f"{'it' if len(out) == 1 else 'them'}, and step 4 would refuse the position.")
+    if len(added) and not n_in.all():
+        out = [new_ids[i] for i in np.flatnonzero(~n_in)]
+        warnings.append(f"The added turbine{'s' if len(out) > 1 else ''} {', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the "
+                        "edge of the wind map: no preview for it, and step 4 would refuse the position.")
     moved_m = np.where(keep, moved_m, 0.0)
     ruled_out = []
     if ctx.buildable is not None:                       # a moved turbine on land the last run's rules left out
         r_, c_ = ctx.grid.index(x, y)
         on = ctx.buildable[r_, c_]
         ruled_out = [ctx.base[i]["id"] for i in range(len(ctx.base)) if keep[i] and inside[i] and moved_m[i] >= 1.0 and not on[i]]
+        if len(added):
+            nr, nc = ctx.grid.index(nx_, ny_)
+            non = ctx.buildable[nr, nc]
+            ruled_out += [new_ids[i] for i in range(len(added)) if n_in[i] and not non[i]]
         if ruled_out:
             warnings.append(f"{', '.join(ruled_out)} now {'stands' if len(ruled_out) == 1 else 'stand'} on land the siting rules of the "
                             "last run leave out (an excluded area, a setback, steep ground or outside the boundary). Step 4 keeps "
@@ -152,10 +174,26 @@ def estimate(ctx: Context, turbines: list) -> dict:
     inside = inside | ~keep                                                 # a removed turbine needs no place on the map
     xs, ys = np.where(inside, x, ctx.bx), np.where(inside, y, ctx.by)
     factor = np.ones(len(ctx.base))
-    if moved_m.max() >= 1.0 or not keep.all():                              # nothing moved or removed: exactly the completed run
-        _, net = ctx.simple(xs[keep], ys[keep])
+    new_mwh = np.full(len(added), np.nan)
+    if moved_m.max() >= 1.0 or not keep.all() or len(added):                # nothing changed: exactly the completed run
+        ax, ay = np.r_[xs[keep], nx_[n_in]], np.r_[ys[keep], ny_[n_in]]
+        free, net = ctx.simple(ax, ay)
+        nk = int(keep.sum())
         base = ctx.base_net[keep]
-        factor[keep] = np.where(base > 0, net / np.where(base > 0, base, 1.0), 1.0)
+        factor[keep] = np.where(base > 0, net[:nk] / np.where(base > 0, base, 1.0), 1.0)
+        if len(added):                  # carried to MWh by the turbines already there, before wakes: the completed run's
+            p50 = np.array([q["p50_mwh"] for q in ctx.base])            # wake model and the preview's are not mixed
+            wl = np.array([q["wake_loss_pct"] for q in ctx.base]) / 100.0
+            ok_b = (ctx.base_gross > 0) & (wl < 0.99)
+            per = float(np.median(p50[ok_b] / (1.0 - wl[ok_b]) / ctx.base_gross[ok_b])) if ok_b.any() else 0.0
+            # the simple wake's loss is put on the completed run's scale: the median, over the turbines that lose 0.5 % or
+            # more to wakes in the simple model, of the completed run's wake loss over the simple model's
+            sd = 1.0 - ctx.base_net / np.where(ctx.base_gross > 0, ctx.base_gross, 1.0)
+            m_ = sd > 0.005
+            scale_ = float(np.median(wl[m_] / sd[m_])) if m_.sum() >= 3 else 1.0
+            f_new, n_new = free[nk:], net[nk:]
+            sd_new = 1.0 - n_new / np.where(f_new > 0, f_new, 1.0)
+            new_mwh[n_in] = per * f_new * (1.0 - np.clip(scale_ * sd_new, 0.0, 0.9))
     rows, total = [], 0.0
     for i, q in enumerate(ctx.base):
         if not keep[i]:
@@ -168,7 +206,14 @@ def estimate(ctx: Context, turbines: list) -> dict:
         rows.append({"id": q["id"], "lat": float(lat[i]), "lon": float(lon[i]), "moved_m": round(float(moved_m[i])),
                      "preliminary_mwh": None if v is None else round(v, 1), "completed_mwh": round(q["p50_mwh"], 1),
                      "change_mwh": None if v is None else round(v - q["p50_mwh"], 1)})
-    kx, ky, kid = x[keep], y[keep], [q["id"] for q, k in zip(ctx.base, keep) if k]
+    for i, t in enumerate(added):
+        v = None if not n_in[i] else float(new_mwh[i])
+        total += v or 0.0
+        rows.append({"id": new_ids[i], "lat": float(nlat[i]), "lon": float(nlon[i]), "moved_m": 0, "added": True,
+                     "preliminary_mwh": None if v is None else round(v, 1), "completed_mwh": None,
+                     "change_mwh": None if v is None else round(v, 1)})
+    kx, ky = np.r_[x[keep], nx_], np.r_[y[keep], ny_]
+    kid = [q["id"] for q, k in zip(ctx.base, keep) if k] + new_ids
     n = len(kx)
     if n > 1:
         dist = np.hypot(kx[:, None] - kx[None, :], ky[:, None] - ky[None, :]) + np.eye(n) * 1e9
@@ -177,9 +222,9 @@ def estimate(ctx: Context, turbines: list) -> dict:
             warnings.append(f"{kid[i]} and {kid[j]} stand {dist[i, j]:.0f} m apart, under "
                             f"{MIN_SPACING_D:g} rotor diameters ({MIN_SPACING_D * ctx.rotor:.0f} m).")
     moved = [r for r in rows if r["moved_m"] >= 1]
-    complete = bool(inside.all())
+    complete = bool(inside.all()) and bool(n_in.all())
     return {"preliminary": True, "based_on_run": ctx.at, "turbines": rows, "moved": [r["id"] for r in moved],
-            "removed": [r["id"] for r in rows if r.get("removed")],
+            "removed": [r["id"] for r in rows if r.get("removed")], "added": new_ids,
             "total_gwh": round(total / 1000.0, 2) if complete else None, "completed_gwh": round(ctx.total_gwh, 2),
             "change_gwh": round(total / 1000.0 - ctx.total_gwh, 2) if complete else None,
             "capacity_mw": round(n * ctx.rated_mw, 1), "turbines_left": n, "warnings": warnings, "method": METHOD,
