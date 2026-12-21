@@ -269,3 +269,30 @@ def test_a_turbine_left_out_is_removed_its_neighbours_lose_its_wake_and_the_rest
     kept = sum(q["preliminary_mwh"] for q in r["turbines"])
     assert r["total_gwh"] == pytest.approx(kept / 1000.0, abs=0.01)
     assert r["total_gwh"] < r["completed_gwh"]                                         # it loses at least the turbine's own energy
+
+
+def test_a_turbine_moved_onto_land_the_last_run_ruled_out_is_said_at_once(project):
+    """Fixed before the first run: the buildable area of the last run is read; a turbine moved onto a cell it leaves out
+    is named in a warning and in "ruled_out"; one moved onto a buildable cell is not; unmoved turbines are never named."""
+    ctx = preview.Context(project)
+    assert ctx.buildable is not None and ctx.buildable.shape == ctx.grid.shape
+    base = sitemap.data(project)["turbines"]
+    g = ctx.grid
+    bx, by = g.to_xy(np.array([base[0]["lat"]]), np.array([base[0]["lon"]]))
+    r0, c0 = g.index(bx, by)
+    rows, cols = np.nonzero(~ctx.buildable)
+    d = np.hypot(g.x[cols] - bx[0], g.y[rows] - by[0])
+    i = int(np.argmin(np.where(d > 200, d, np.inf)))                 # the nearest ruled-out cell more than 200 m away
+    lat, lon = g.to_latlon(g.x[cols[i]], g.y[rows[i]])
+    moved = [dict(t) for t in base]
+    moved[0]["lat"], moved[0]["lon"] = float(lat), float(lon)
+    r = preview.estimate(ctx, moved)
+    assert r["ruled_out"] == [base[0]["id"]] and any("siting rules of the last run" in w for w in r["warnings"])
+    rows, cols = np.nonzero(ctx.buildable)
+    d = np.hypot(g.x[cols] - bx[0], g.y[rows] - by[0])
+    i = int(np.argmin(np.where(d > 200, d, np.inf)))
+    lat, lon = g.to_latlon(g.x[cols[i]], g.y[rows[i]])
+    moved[0]["lat"], moved[0]["lon"] = float(lat), float(lon)
+    r = preview.estimate(ctx, moved)
+    assert r["ruled_out"] == [] and "buildable area of the last completed run" in r["not_checked"]
+    assert preview.estimate(ctx, base)["ruled_out"] == []

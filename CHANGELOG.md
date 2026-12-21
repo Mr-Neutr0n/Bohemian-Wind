@@ -13,6 +13,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - Model comparison: every wind flow model that can run on the site and every wake model on the layout side by side, with runtime and evidence label, never ranked.
 - Ask Bohemian, in the right panel: ask why a turbine yields less, what removing one would do or what is missing, and the answer quotes the completed runs it comes from, or says the evidence is insufficient and what would settle it. A change comes as a proposal that runs only when you approve it. It works offline; a language model on your own computer can help recognise questions, and never supplies a figure. It can be switched off in settings.
 - An optional 3D view of the site map: the project's own terrain with the wind map, zones, homes and turbines, from no outside service. It loads only when switched on and leaves the 2D map as it was.
+- Every table of more than three rows sorts by any column: click its heading, and again for the other way.
+- Drag a turbine onto land the last run's siting rules leave out (an excluded area, a setback, steep ground, outside the boundary) and the site map marks it and says so at once, before any run.
 - The wind map is also written as a GIS raster on WGS84 latitude and longitude (GeoTIFF, or an ASCII grid where GeoTIFF cannot be written), for values to click, contour and style in QGIS; the permitting pack carries it.
 - A project run from QGIS or the command line while the program's window is open is taken as it now is: the window shows the new results and no longer saves its older copy over them.
 - `results` lists each step's cautions beside its figures.
