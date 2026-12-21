@@ -2122,6 +2122,22 @@
   document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) { const b = el.getBoundingClientRect(); showTip(el, b.left + b.width / 2, b.top + 8); } });
   document.addEventListener('focusout', () => { tip.hidden = true; });
 
+  // a project run from QGIS or the command line while this window is open: the window takes the file as it now is
+  let reloadedSeen = null;
+  async function freshen() {
+    if (job || !S || !S.project || document.hidden) return;
+    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    try {
+      const r = await api('/api/state');
+      const at = (r.app || {}).reloaded_at;
+      S = r;
+      if (at && at !== reloadedSeen) { reloadedSeen = at; OV.data = null; SM.cacheFor = null; render(true); toast('This project was changed by another program (a run from QGIS or the command line). The window now shows it as it is.'); }
+    } catch (e) { /* the next look tries again */ }
+  }
+  window.addEventListener('focus', freshen);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) freshen(); });
+  setInterval(freshen, 15000);
+
   // keep the daily-intake status fresh while idle
   setInterval(async () => {
     if (job || !S || !S.project || document.hidden || !(S.project.intake || {}).watching) return;
@@ -2138,6 +2154,7 @@
   // ---------- start ----------
   (async () => {
     try { S = await api('/api/state'); } catch (e) { main.innerHTML = `<p class="loading">${esc(e.message)}</p>`; return; }
+    reloadedSeen = (S.app || {}).reloaded_at || null;
     if (S.job) { job = S.job; logLines = []; }
     render();
     if (job) poll();
