@@ -243,6 +243,7 @@ def _side_by_side(fields_: list, names: list, turbines: list, path) -> None:
 
 def run_lineup(a: dict, out: Path, log) -> dict:
     """Every flow model that can run here and every wake model, on this site, one table each. Nothing is ranked."""
+    import json  # noqa: PLC0415
     import time as _time  # noqa: PLC0415
 
     import numpy as np  # noqa: PLC0415
@@ -294,8 +295,14 @@ def run_lineup(a: dict, out: Path, log) -> dict:
             skipped.append({"model": mod.name, "why": str(e)})
             continue
         made[key] = wf
-        flow_rows.append({"key": key, "model": mod.name, "label": mod.label, "seconds": round(_time.perf_counter() - t0, 1),
-                          "method": mod.method, "assumptions": mod.assumptions, "reference": key == ref_key})
+        row = {"key": key, "model": mod.name, "label": mod.label, "seconds": round(_time.perf_counter() - t0, 1),
+               "method": mod.method, "assumptions": mod.assumptions, "reference": key == ref_key}
+        if key == "cfd":            # read from the stored run: say how long that run took, not how long reading it did
+            try:
+                row["stored_run_s"] = float(json.loads((p.folder / "cfd" / "cfd.json").read_text(encoding="utf-8"))["seconds"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        flow_rows.append(row)
     if not made:
         raise ToolError("No flow model could run on this project: " + "; ".join(f"{s['model']}: {s['why']}" for s in skipped))
     ref = made.get(ref_key) or next(iter(made.values()))

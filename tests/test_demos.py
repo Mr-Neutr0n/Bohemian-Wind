@@ -100,6 +100,16 @@ def test_a_demonstration_runs_all_six_steps_offline_and_keeps_two_scenarios_to_c
     from bohemian_wind import layouts
     names = [k["name"] for k in layouts.listing(p)]
     assert layouts.DEMO_BASE in names                                                  # "Baseline", with "Try a change" beside it
+    # The model comparison sets the stored CFD map beside the linear one, and says how long that CFD run took,
+    # not how long reading it did.
+    import json
+
+    from bohemian_wind import toolbox
+    rec = toolbox.run("model_lineup", {"project": str(p.folder)}, out=tmp_path / "lineup", log=quiet)
+    rows = {r["key"]: r for r in rec["result"]["data"]["flow"]}
+    took = json.loads((p.folder / "cfd" / "cfd.json").read_text(encoding="utf-8"))["seconds"]
+    assert "cfd" in rows and rows["cfd"]["stored_run_s"] == took and took > 60
+    assert "stored_run_s" not in rows[p.s["map"]["engine"]]
 
 
 def test_the_application_opens_a_demonstration_by_its_key(tmp_path, monkeypatch, offline):
@@ -124,6 +134,13 @@ def test_each_demonstration_carries_its_cfd_map_and_the_stored_run_is_used_witho
     def no_openfoam(*a, **k):
         raise AssertionError("OpenFOAM was started: the stored run should have been used")
     monkeypatch.setattr(cfd, "run", no_openfoam)
+    # As on Windows, where a file's time is kept to 100 ns: the stored run must still be found
+    import os
+    real_utime = os.utime
+
+    def coarse_utime(path, *a, ns=None, **k):
+        return real_utime(path, *a, ns=None if ns is None else tuple(t // 100 * 100 for t in ns), **k)
+    monkeypatch.setattr(os, "utime", coarse_utime)
     p = demos.create("zambia-mpika", tmp_path / "Mpika", log=quiet)
     for step in ("data", "longterm"):
         p.run(step, log=quiet)
