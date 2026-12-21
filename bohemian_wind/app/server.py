@@ -30,6 +30,25 @@ from .early import Server, bind
 
 STATIC = Path(__file__).resolve().parent / "static"
 CONFIG = Path.home() / ".bohemian-wind" / "config.json"
+
+
+def load_config() -> dict:
+    """The program's own settings on this computer: the recent projects and the optional local model."""
+    try:
+        got = json.loads(CONFIG.read_text(encoding="utf-8"))
+        return got if isinstance(got, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_config(**changes) -> None:
+    try:
+        cfg = load_config()
+        cfg.update(changes)
+        CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        CONFIG.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+    except OSError:
+        pass
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".json": "application/json; charset=utf-8", ".geojson": "application/geo+json; charset=utf-8",
          ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon",
@@ -141,7 +160,7 @@ class App:
 
     # ---------- recent projects ----------
 
-    VIEWS = ("home", "sitemap", "data", "longterm", "map", "layout", "environment", "pack")
+    VIEWS = ("home", "overview", "scenarios", "compare", "sitemap", "data", "longterm", "map", "layout", "environment", "pack")
 
     def _stored(self) -> list:
         try:
@@ -151,11 +170,7 @@ class App:
         return [r for r in items if isinstance(r, dict) and r.get("folder") and (Path(r["folder"]) / "project.json").is_file()][:8]
 
     def _store_recent(self, items: list) -> None:
-        try:
-            CONFIG.parent.mkdir(parents=True, exist_ok=True)
-            CONFIG.write_text(json.dumps({"recent": items[:8]}, indent=1), encoding="utf-8")
-        except OSError:
-            pass
+        save_config(recent=items[:8])
 
     @staticmethod
     def _preview(folder: str) -> str | None:
@@ -214,7 +229,8 @@ class App:
         from ..intake import watch  # noqa: PLC0415
         running = next((j.view(len(j.log)) for j in self.jobs.values() if j.status == "running"), None)
         from ..intake import ACCEPTED  # noqa: PLC0415
-        out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED), "recent": self.recent(),
+        out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model")),
+               "recent": self.recent(),
                "project": None, "job": running}
         if self.project:
             out["project"] = self.project.state()
@@ -222,6 +238,8 @@ class App:
             st["watching"] = bool(self.watch_stop and not self.watch_stop.is_set())
             out["project"]["intake"] = st
             from .. import layouts  # noqa: PLC0415
+            out["project"]["scenarios"] = layouts.table(self.project)
+            out["project"]["lineup"] = self.latest_tool_run("model_lineup")
             out["project"]["layouts"] = {"kept": layouts.listing(self.project), "sets": layouts.sets(self.project),
                                          "compare": getattr(self, "compare", None) if getattr(self, "compare_for", None) == str(self.project.folder) else None}
         return out
@@ -381,6 +399,18 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         return job.view()
 
+    def latest_tool_run(self, key: str) -> dict | None:
+        """The newest record of a tool run inside the open project (the model comparison view shows it)."""
+        folder = self.project.folder / "tools" if self.project else None
+        if not folder or not folder.is_dir():
+            return None
+        for d in sorted(folder.glob(f"{key}_*"), reverse=True):
+            try:
+                return json.loads((d / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        return None
+
     def tool_record(self, body: dict) -> dict:
         """The record of an earlier run, from its folder."""
         folder = Path(str(body.get("folder") or ""))
@@ -472,6 +502,31 @@ class App:
         out["layout_out_of_date"] = bool(p.stale_reason("layout"))
         return out
 
+    def ask(self, body: dict) -> dict:
+        """Ask Bohemian (bohemian_wind.assistant): an answer from the project's completed runs. It reads only: a
+        proposal it makes is approved on the screen and goes through layout_action like any other change."""
+        from .. import assistant  # noqa: PLC0415
+        p = self.need_project()
+        model = load_config().get("assistant_model") or None
+        try:
+            return assistant.ask(p, str(body.get("question") or ""), model if (model or {}).get("url") else None)
+        except assistant.AskError as e:
+            raise ProjectError(str(e)) from e
+        except OSError as e:
+            raise ProjectError(f"The local model did not answer ({e}). Questions are still recognised by their words; "
+                               "check the model's address in the settings, or clear it.") from e
+
+    def set_assistant(self, body: dict) -> dict:
+        """The optional local model for Ask Bohemian: an address on this computer only, or none."""
+        url, name = str(body.get("url") or "").strip(), str(body.get("name") or "").strip()
+        if url:
+            host = urllib.parse.urlsplit(url).hostname or ""
+            if host not in ("localhost", "127.0.0.1", "::1"):
+                raise ProjectError("Only a model on this computer can be used (an address starting http://localhost or "
+                                   "http://127.0.0.1): nothing about the project leaves it.")
+        save_config(assistant_model={"url": url, "name": name} if url else None)
+        return {"ok": True, "assistant_model": load_config().get("assistant_model")}
+
     def layout_action(self, body: dict) -> dict:
         """Keep, copy, change, use and compare alternative layouts (bohemian_wind.layouts)."""
         from .. import layouts  # noqa: PLC0415
@@ -492,6 +547,21 @@ class App:
                     layouts.use(p, str(body.get("name") or ""))
                 elif action == "design":
                     layouts.design_again(p)
+                elif action == "new":
+                    layouts.new_scenario(p, str(body.get("base") or ""), str(body.get("new") or ""),
+                                         [str(t) for t in body.get("remove") or []],
+                                         [(str(m["id"]), float(m["east"]), float(m["north"])) for m in body.get("moves") or []])
+                elif action == "keep_and_remove":
+                    base = layouts.current(p)
+                    if base is None:                                   # the layout the project holds is kept first, as the parent
+                        base = str(body.get("base_name") or "").strip() or ("Original layout" if not layouts.listing(p)
+                                                                             else f"Layout of {p.result('layout')['at'][:16]}")
+                        layouts.save(p, base)
+                    layouts.new_scenario(p, base, str(body.get("new") or ""), [str(t) for t in body.get("remove") or []])
+                elif action == "restore":
+                    self.restored = layouts.restore(p, str(body.get("name") or ""))
+                elif action == "rename":
+                    layouts.rename(p, str(body.get("name") or ""), str(body.get("new") or ""))
                 elif action == "compare":
                     self.compare = layouts.write_comparison(p, str(body.get("a") or ""), str(body.get("b") or ""))
                     self.compare_for = str(p.folder)
@@ -656,6 +726,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._fail(403, "Not allowed.")
                 return
             self._file(self.app.project.folder / parts[3], self.app.project.folder)
+        elif path.startswith("/terrain3d/"):   # an elevation tile of the project's own terrain, for the 3D view
+            parts = path.split("/")
+            if len(parts) != 6 or not secrets.compare_digest(parts[2], self.app.token) or not self.app.project:
+                self._fail(403, "Not allowed.")
+                return
+            from .. import terrain3d  # noqa: PLC0415
+            try:
+                z, x, y = int(parts[3]), int(parts[4]), int(parts[5].removesuffix(".png"))
+                self._send(200, terrain3d.tile(self.app.project, z, x, y), "image/png")
+            except (ValueError, FileNotFoundError) as e:
+                self._fail(404, str(e))
         elif path.startswith("/preview/"):     # the map of a recent project, for the opening window
             parts = path.split("/")
             if len(parts) != 4 or not secrets.compare_digest(parts[2], self.app.token) or not parts[3].isdigit():
@@ -682,6 +763,9 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: sitemap.data(self.app.need_project()))
         elif path == "/api/tools":
             self._api(lambda: self.app.tools())
+        elif path == "/api/overview":
+            from .. import review  # noqa: PLC0415
+            self._api(lambda: review.overview(self.app.need_project()))
         elif path == "/ping":             # how a second start finds the copy that is running; it says nothing else
             self._json({"app": "bohemian-wind", "version": __version__})
         elif path == "/api/state":
@@ -726,6 +810,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/watch": lambda: app.set_watch(body),
             "/api/sitemap": lambda: app.sitemap_action(body),
             "/api/preview": lambda: app.preview(body),
+            "/api/ask": lambda: app.ask(body),
+            "/api/assistant": lambda: app.set_assistant(body),
             "/api/terrain": lambda: app.terrain_action(body),
             "/api/tool": lambda: app.tool_run(body),
             "/api/toolrun": lambda: app.tool_record(body),

@@ -1,0 +1,1 @@
+MapLibre GL JS 4.7.1 (BSD-3-Clause), from the npm package maplibre-gl@4.7.1, CSP build. Loaded only when the 3D view is switched on.

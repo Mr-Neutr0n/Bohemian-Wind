@@ -6,7 +6,9 @@
     python -m bohemian_wind demo FOLDER          create the demo project in FOLDER and run every step
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
     python -m bohemian_wind results FOLDER       what the project holds, as JSON: status and main figures of every step
-    python -m bohemian_wind layout ...           keep alternative layouts and compare them (see: layout --help, layouts.py)
+    python -m bohemian_wind layout ...           scenarios: keep, make from another, restore, rename, compare (see: layout --help)
+    python -m bohemian_wind overview FOLDER      where the project stands and the next investigation, with its reason
+    python -m bohemian_wind ask FOLDER "..."     Ask Bohemian: a question answered from the project's completed runs
     python -m bohemian_wind mcp                  serve the project tools to an AI assistant on this computer (see mcp.py)
     python -m bohemian_wind validate             run the validation cases with known answers and print the table
     python -m bohemian_wind baseline ...         check a site baseline file, or make an empty one (see: baseline --help)
@@ -24,7 +26,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools")
+            "tool", "tools", "ask", "overview")
 
 
 def main(argv=None) -> int:
@@ -42,6 +44,12 @@ def main(argv=None) -> int:
     if argv[0] == "layout":
         from .layouts import main as layout_main
         return layout_main(argv[1:])
+    if argv[0] == "ask":
+        from .assistant import main as ask_main
+        return ask_main(argv[1:])
+    if argv[0] == "overview":
+        from .review import overview_main
+        return overview_main(argv[1:])
     if argv[0] == "mcp":
         from .mcp import main as mcp_main
         return mcp_main()

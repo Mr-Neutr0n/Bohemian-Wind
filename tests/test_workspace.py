@@ -111,8 +111,9 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
     tools = {t["key"] for t in toolbox.listing()}
     for go in re.findall(r"'tool:([a-z_]+)'", home):
         assert go in tools, go                                                  # a task never points at a tool that is not there
+    from bohemian_wind.app.server import App
     for step in re.findall(r"step: '([a-z]+)'", home):
-        assert step in STEPS, step
+        assert step in STEPS or step in App.VIEWS, step                        # a step of the guided path, or a project screen (scenarios)
     for part in ('data-act="demo"', 'data-go="toolbox"', "Explore all tools", "Try a demonstration", 'data-panel="new"', 'data-panel="open"', 'data-act="resume"', "Recent projects"):
         assert part in home
     assert "No account" in home
@@ -121,7 +122,7 @@ def test_home_asks_one_question_and_each_of_the_six_tasks_reaches_something_that
 def test_every_tool_stays_reachable_from_the_screen_the_command_line_and_the_assistant():
     from bohemian_wind import mcp
     keys = [t["key"] for t in toolbox.listing()]
-    assert len(keys) == 17      # screening profiles joined the sixteen
+    assert len(keys) == 18      # screening profiles joined the sixteen, then every model on this site (U5)
     assert 'data-go="tool:${esc(t.key)}"' in JS                                 # the toolbox, the workspace screens and the left panel list every tool
     assert {"list_tools", "run_tool", "list_models"} <= {t["name"] for t in mcp.TOOLS}
     assert toolbox.main(["list"]) == 0

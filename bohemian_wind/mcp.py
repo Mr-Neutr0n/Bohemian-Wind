@@ -53,6 +53,29 @@ TOOLS = [
                     "turbine by turbine, with warnings when the two did not rest on the same inputs.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "a": {"type": "string"}, "b": {"type": "string"}},
                      "required": ["folder", "a", "b"]}},
+    {"name": "scenarios",
+     "description": "Every kept scenario (layout) of a project side by side: parent, changes, turbines, MW, net P50, homes over the "
+                    "noise level, which one is in use, and the drafts not yet run.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}},
+    {"name": "new_scenario",
+     "description": "A new scenario from a kept one, with turbines removed (remove: [\"T07\"]) or moved (moves: [{id, east, north}] in "
+                    "metres). The base stays as it was; step 4 then takes the new positions as given and must be run.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "base": {"type": "string"}, "new": {"type": "string"},
+                                                      "remove": {"type": "array", "items": {"type": "string"}},
+                                                      "moves": {"type": "array", "items": {"type": "object"}}},
+                     "required": ["folder", "base", "new"]}},
+    {"name": "restore_scenario",
+     "description": "Make a kept scenario's completed run the project's result again, without running anything; the layout held "
+                    "before is kept first if it was not.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "name": {"type": "string"}}, "required": ["folder", "name"]}},
+    {"name": "project_overview",
+     "description": "Where a project stands: layout and energy with their run and evidence label, the measurement campaign, land, "
+                    "homes, data gaps, recent changes and the next investigation with its reason (fixed rules).",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}},
+    {"name": "ask_bohemian",
+     "description": "A question about a project answered from its completed runs, every figure with the run it comes from. It may "
+                    "propose a scenario; it never runs one or changes a number.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "question": {"type": "string"}}, "required": ["folder", "question"]}},
     {"name": "list_tools",
      "description": "The engineering tools that run on their own, without a project: mast analysis, noise, shadow flicker, "
                     "site check and more. Each with its inputs. Use run_tool to run one.",
@@ -149,6 +172,23 @@ def call(name: str, args: dict) -> str:
         else:
             got = layouts.compare(project, str(args.get("a") or ""), str(args.get("b") or ""))
         return json.dumps(_short(got), indent=1, default=str)[:MAX_TEXT]
+    if name in ("scenarios", "new_scenario", "restore_scenario"):
+        from . import layouts  # noqa: PLC0415
+        if name == "scenarios":
+            got = layouts.table(project)
+        elif name == "new_scenario":
+            got = layouts.new_scenario(project, str(args.get("base") or ""), str(args.get("new") or ""),
+                                       [str(t) for t in args.get("remove") or []],
+                                       [(str(m["id"]), float(m["east"]), float(m["north"])) for m in args.get("moves") or []])
+        else:
+            got = layouts.restore(project, str(args.get("name") or ""))
+        return json.dumps(_short(got), indent=1, default=str)[:MAX_TEXT]
+    if name == "project_overview":
+        from . import review  # noqa: PLC0415
+        return json.dumps(_short(review.overview(project)), indent=1, default=str)[:MAX_TEXT]
+    if name == "ask_bohemian":
+        from . import assistant  # noqa: PLC0415
+        return json.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]
     if name == "get_provenance":
         return json.dumps(provenance.record(project), indent=1, default=str)[:MAX_TEXT]
     raise ValueError(f"Unknown tool {name!r}.")

@@ -134,8 +134,10 @@ def test_preview_is_quick_for_a_hundred_turbines_and_says_what_it_cannot_judge(p
     close = shifted(base, {})
     close[1]["lat"], close[1]["lon"] = close[0]["lat"], close[0]["lon"] + 0.0005
     assert any("rotor diameters" in w for w in preview.estimate(ctx, close)["warnings"])
-    with pytest.raises(preview.PreviewError):
-        preview.estimate(ctx, base[:-1])
+    with pytest.raises(preview.PreviewError):                   # a turbine the completed layout does not have
+        preview.estimate(ctx, base[:-1] + [dict(base[-1], id="X99")])
+    with pytest.raises(preview.PreviewError):                   # the same turbine twice
+        preview.estimate(ctx, base + [base[0]])
     rng = np.random.default_rng(7)                              # a hundred turbines scattered over the map: time only
     x, y = rng.uniform(-5000, 5000, 100), rng.uniform(-5000, 5000, 100)
     t0 = time.perf_counter()
@@ -197,7 +199,12 @@ def test_the_screen_keeps_a_preview_apart_from_a_result():
                   "Too late to cancel"):
         assert words in js, words
     # a project left on the site map must not break the start screen when the program is opened again
-    assert "v === 'sitemap' ? 'Site map' : STEP[v] ?" in js and "sitemap" in srv.App.VIEWS
+    # (and every other screen that is not a step has its own name there: scenarios and the model comparison since U5 and U6)
+    line = next(x for x in js.splitlines() if "const viewName" in x)
+    assert "v === 'sitemap' ? 'Site map'" in line and "STEP[v] ?" in line and "sitemap" in srv.App.VIEWS
+    for v in srv.App.VIEWS:
+        if v not in ("home", "overview", "data", "longterm", "map", "layout", "environment", "pack"):
+            assert f"v === '{v}' ?" in line, v
 
 
 def test_a_run_cancelled_while_it_writes_puts_every_file_back(project):
@@ -244,3 +251,21 @@ def test_a_run_cancelled_while_it_writes_puts_every_file_back(project):
     # with no way to stop it (the command line), nothing is set aside and the step runs as before
     project.run("layout", log=quiet)
     assert project.result("layout")["at"] != at and project.status("layout") == "done" and not (project.folder / ".set-aside").exists()
+
+
+def test_a_turbine_left_out_is_removed_its_neighbours_lose_its_wake_and_the_rest_is_unchanged(project):
+    """Removal (doc 47 section 3): the removed turbine yields nothing and casts no wake; a turbine it never waked keeps
+    exactly its completed figure; one it waked gains; the farm total is the sum of what is left."""
+    ctx = preview.Context(project)
+    base = sitemap.data(project)["turbines"]
+    gone = base[6]["id"]
+    r = preview.estimate(ctx, [t for t in base if t["id"] != gone])
+    row = {q["id"]: q for q in r["turbines"]}
+    assert r["removed"] == [gone] and row[gone]["preliminary_mwh"] == 0.0 and row[gone]["removed"]
+    assert r["turbines_left"] == len(base) - 1 and r["capacity_mw"] == pytest.approx((len(base) - 1) * ctx.rated_mw, abs=0.05)
+    gains = [q for q in r["turbines"] if not q.get("removed") and q["change_mwh"] > 0.05]
+    assert all(q["change_mwh"] >= -0.05 for q in r["turbines"] if not q.get("removed"))     # nobody loses when a wake goes
+    assert gains, "some turbine stood in the removed turbine's wake on the demo site"
+    kept = sum(q["preliminary_mwh"] for q in r["turbines"])
+    assert r["total_gwh"] == pytest.approx(kept / 1000.0, abs=0.01)
+    assert r["total_gwh"] < r["completed_gwh"]                                         # it loses at least the turbine's own energy
