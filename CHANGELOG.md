@@ -16,6 +16,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - Every table of more than three rows sorts by any column: click its heading, and again for the other way.
 - A table of more than ten rows has a filter: type a few words and only the rows that hold them stay, with a count.
 - Drag a turbine onto land the last run's siting rules leave out (an excluded area, a setback, steep ground, outside the boundary) and the site map marks it and says so at once, before any run.
+- Add a turbine on the site map: click where it should stand and a preliminary estimate of its energy and of what it costs the others shows at once; run the updated layout and it joins the layout as the next turbine.
 - The wind map is also written as a GIS raster on WGS84 latitude and longitude (GeoTIFF, or an ASCII grid where GeoTIFF cannot be written), for values to click, contour and style in QGIS; the permitting pack carries it.
 - A project run from QGIS or the command line while the program's window is open is taken as it now is: the window shows the new results and no longer saves its older copy over them.
 - `results` lists each step's cautions beside its figures.
