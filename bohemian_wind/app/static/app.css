@@ -633,6 +633,10 @@ details.ask > summary h2 { display: inline; }
 .th-sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; font: inherit; color: inherit; }
 .th-sort:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 3px; }
 .th-sort::after { content: "↕"; font-size: 10px; opacity: .45; }
+.tw-find { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; }
+.tw-filter { width: min(260px, 100%); padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.tw-filter:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.tw-count { font-size: 12px; color: var(--muted); }
 th[aria-sort="ascending"] .th-sort::after { content: "▲"; opacity: .9; }
 th[aria-sort="descending"] .th-sort::after { content: "▼"; opacity: .9; }
 th.num .th-sort { justify-content: flex-end; width: 100%; }

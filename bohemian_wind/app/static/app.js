@@ -127,9 +127,19 @@
 
   // a table of more than three rows sorts by any column: click its heading (again for the other way)
   const sortHead = (head, numeric, n) => head.map((h, i) => `<th${numeric.includes(i) ? ' class="num"' : ''}>${n > 3 && h ? `<button type="button" class="th-sort" data-sort-col="${i}">${h}</button>` : h}</th>`).join('');
+  // a table of more than ten rows can be filtered: rows that hold every word typed stay, the others are hidden (not removed)
+  const filterBox = n => n > 10 ? `<div class="tw-find"><input type="search" class="tw-filter" placeholder="Filter rows" aria-label="Filter the rows of this table"><span class="tw-count" aria-live="polite">${n} rows</span></div>` : '';
   function table(head, rows, numeric = []) {
     const tr = rows.map(r => '<tr>' + r.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}>${c}</td>`).join('') + '</tr>').join('');
-    return `<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${tr}</tbody></table></div>`;
+    return `${filterBox(rows.length)}<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${tr}</tbody></table></div>`;
+  }
+  function filterTable(input) {
+    const box = input.closest('.tw-find'), tw = box && box.nextElementSibling, tbl = tw && tw.querySelector('table');
+    if (!tbl) return;
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean), rows = [...tbl.tBodies[0].rows];
+    let shown = 0;
+    rows.forEach(r => { const t = r.textContent.toLowerCase(), keep = words.every(w => t.includes(w)); r.hidden = !keep; shown += keep; });
+    box.querySelector('.tw-count').textContent = words.length ? `${shown} of ${rows.length} rows` : `${rows.length} rows`;
   }
   function sortKey(td) {
     const t = (td ? td.textContent : '').trim();
@@ -1096,7 +1106,7 @@
         </div>`;
       }
       const findings = r.findings.filter(f => f !== S.app.disclaimer);
-      const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike', 'profile'];
+      const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike', 'profile', 'availability'];
       const used = flagCols.filter(c => (r.flags || []).some(f => f[c] > 0));
       const flags = (r.flags || []).length ? table(['Sensor', 'Valid, %'].concat(used.map(c => c.replace('_', ' '))),
         r.flags.map(f => [esc(f.sensor), num(f['valid_%'], 1)].concat(used.map(c => f[c] ? num(f[c], 0) : ''))), [1].concat(used.map((_, i) => i + 2))) : '';
@@ -1295,7 +1305,7 @@
   const MODE_NAME = { map: 'Map', chart: 'Chart', table: 'Table' };
   const selRow = (sel, cells, numeric) => `<tr data-sel="${esc(sel)}" tabindex="0" aria-selected="false">${cells.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`;
   function selTable(head, rows, numeric) {      // rows: [selection, cells]
-    return `<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${rows.map(([sel, cells]) => selRow(sel, cells, numeric)).join('')}</tbody></table></div>`;
+    return `${filterBox(rows.length)}<div class="tw"><table><thead><tr>${sortHead(head, numeric, rows.length)}</tr></thead><tbody>${rows.map(([sel, cells]) => selRow(sel, cells, numeric)).join('')}</tbody></table></div>`;
   }
   function barChart(items, yLabel, limit) {       // items: [{sel, label, value, tip, over}]
     const W = 760, H = 250, L = 70, T = 12, B = 40, pw = W - L - 14, ph = H - T - B;
@@ -1840,6 +1850,7 @@
     if (e.target.matches && e.target.matches('[data-asm]')) { ASM.open = e.target.open; if (e.target.open) { const box = e.target.querySelector('.asm-body'); if (ASM.rows) box.innerHTML = assumptionTable(); else loadAssumptions(box); } }
   }, true);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.th-sort'); if (b) { e.preventDefault(); sortTable(b); } });
+  document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('tw-filter')) filterTable(e.target); });
   document.addEventListener('click', e => {
     // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
     const fold = e.target.closest('details.settings > summary');

@@ -74,3 +74,28 @@ def test_the_same_jensen_wake_in_both_engines_on_a_tight_row():
     assert np.argmin(n1) != 0 and np.argmin(n2) != 0 and n2[0] == pytest.approx(g2[0], rel=0.03)
     from bohemian_wind import models
     assert models.get("wake", "floris_gauss").label == "Experimental" and models.default("wake") == "niayifar"
+
+
+def test_foxes_gives_the_same_jensen_wake_and_a_gaussian_wake_near_pywakes_on_the_same_row():
+    pytest.importorskip("foxes")
+    pytest.importorskip("py_wake")
+    from bohemian_wind import models
+    from bohemian_wind.energy import foxes_engine, wakes
+    from bohemian_wind.energy.turbine import Turbine, generic_model
+    t = Turbine("Generic 4 MW", 4000, 130, 110)
+    wt = generic_model(t, 1.225, 0.1)
+    centres = np.arange(0, 360, 30.0)
+    f = np.r_[np.full(9, 0.02), 0.78, np.full(2, 0.02)]
+    A, k = np.full(12, 9.0), np.full(12, 2.0)
+    x, y = np.arange(5) * 5 * 130.0, np.zeros(5)
+    site = wakes.site_for(np.ones((5, 12)), centres, f, A, k, 0.1)
+    g1, n1 = wakes.simulate(site, wt, x, y, "jensen075")
+    g2, n2 = foxes_engine.simulate(wt, 110, 130, x, y, centres, f, A, k, 0.1, "foxes_jensen")
+    assert g2.sum() == pytest.approx(g1.sum(), rel=0.005)                     # the same curve and wind: the same gross energy
+    l1, l2 = 1 - n1.sum() / g1.sum(), 1 - n2.sum() / g2.sum()
+    assert l2 == pytest.approx(l1, rel=0.2) and n2[0] == pytest.approx(g2[0], rel=0.03)
+    g3, n3 = wakes.simulate(site, wt, x, y, "niayifar")
+    g4, n4 = foxes_engine.simulate(wt, 110, 130, x, y, centres, f, A, k, 0.1, "foxes_gauss")
+    l3, l4 = 1 - n3.sum() / g3.sum(), 1 - n4.sum() / g4.sum()
+    assert 0.05 < l4 < 0.40 and l4 == pytest.approx(l3, rel=0.35)            # one family of wake, two programs, no added turbulence
+    assert models.get("wake", "foxes_gauss").label == "Experimental" and models.default("wake") == "niayifar"

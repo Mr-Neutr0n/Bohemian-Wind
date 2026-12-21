@@ -28,7 +28,9 @@ Two later layouts of the same campaigns are read as well (the Ethiopia campaign 
   in the notes. The header is a text file beside the CSV ("..._header.csv").
 - LiDAR profiles: "Timestamp (end of interval),...,80m Wind Speed (m/s),80m Wind Direction ...": one speed and one
   direction per height, with the standard deviation, lowest and highest value. Time stamps mark the END of each
-  ten minutes and are kept as published; the carrier-to-noise, vertical wind and availability columns are left out.
+  ten minutes and are kept as published; the carrier-to-noise and vertical wind columns are left out. Each height's data availability (the share of the
+  ten minutes the instrument returned a valid line of sight) is carried beside its speed and direction, so the checks
+  can leave out records the instrument itself rated poor.
 
 Data: World Bank via ENERGYDATA.info, under a project funded by ESMAP. Usually CC BY 4.0; check each dataset.
 """
@@ -73,6 +75,7 @@ NAMED_WHAT = {("a", "wind_speed"): "V", ("d", "wind_direction"): "D", ("t", "tem
               ("h", "relative_humidity"): "RH", ("h", "humidity"): "RH"}
 NAMED_STAT = {"mean": "Avg", "stddev": "Std", "max": "Max", "min": "Min"}
 LIDAR = re.compile(r"^(?P<h>\d+(?:\.\d+)?)m(?P<what>WindSpeedDispersion|WindSpeedmin|WindSpeedmax|WindSpeed|WindDirection)$")
+LIDAR_AVAIL = re.compile(r"^(?P<h>\d+(?:\.\d+)?)mDataAvailability$")
 LIDAR_COL = {"WindSpeed": ("V", "Avg"), "WindSpeedDispersion": ("V", "Std"), "WindSpeedmin": ("V", "Min"),
              "WindSpeedmax": ("V", "Max"), "WindDirection": ("D", "Avg")}
 TIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y %H:%M:%S")
@@ -376,7 +379,7 @@ def _read_later(path, channels: dict, layout: str):
     sheet = header_sheet(path)
     head = read_header(sheet) if sheet else {}
     data, units, column_map, left, count = {}, {}, [], [], {}
-    base_of = {}
+    base_of, avail = {}, {}
     for c in df.columns:
         extra = {}
         if layout == "named":
@@ -392,6 +395,10 @@ def _read_later(path, channels: dict, layout: str):
                 boom = NAMED_BOOM.match(m.group("tag"))
                 extra = {"boom_deg": float(boom.group("deg"))} if boom else {"mark": m.group("tag")}
         else:
+            av = LIDAR_AVAIL.match(_lidar_key(c))
+            if av:
+                avail[float(av.group("h"))] = c
+                continue
             m = LIDAR.match(_lidar_key(c))
             if not m:
                 left.append(re.sub(r"^\d+(?:\.\d+)?m ?", "", c))
@@ -414,6 +421,17 @@ def _read_later(path, channels: dict, layout: str):
         units[f"{base_of[sensor]}_{tag}"] = UNITS[kind]
     if not any(k.startswith("V") and k.endswith("_Avg") for k in data):
         raise ValueError("no wind speed columns in this ESMAP file")
+    if avail:
+        carried = []
+        for base in base_of.values():
+            kind, h = base.split("_")[0].rstrip("0123456789"), float(base.split("_")[1].rstrip("m"))
+            if kind in ("V", "D") and h in avail:
+                data[f"{base}_Avail"] = df[avail[h]]
+                units[f"{base}_Avail"] = "%"
+                carried.append(h)
+        if carried:
+            notes.append("ESMAP LiDAR file: the data availability of each height is carried beside its speed and direction "
+                         f"({', '.join(f'{h:g}' for h in sorted(set(carried)))} m), for the checks.")
     kinds_left = sorted(set(left))
     if kinds_left:
         notes.append("ESMAP file: columns not read (gusts, turbulence, vertical wind, instrument health and signal "

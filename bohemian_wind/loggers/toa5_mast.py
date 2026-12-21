@@ -66,7 +66,7 @@ from .. import report as rp
 from ..analysis import analyse, rose, sector, ti_bins, weibull_fit
 from ..pipeline import new_run_folder, safe_name, write_inventory
 from ..points import Sensor
-from ..qc import FLAG_ORDER, _runs, flag_periods, flag_summary, recovery_by_month, run_qc
+from ..qc import FLAG_ORDER, LIDAR_MIN_AVAILABILITY_PCT, _runs, flag_periods, flag_summary, recovery_by_month, run_qc
 from ..sympro import Dataset, distance_m, merge_duplicates
 from . import esmap, nomad2, nrg_sdr, windpro  # text exports of other loggers and tools, read into the same shape as TOA5
 
@@ -102,11 +102,11 @@ def _windmap():
     return windmap
 
 READER = "toa5_mast.py 0.2.2-dev"
-COL = re.compile(r"^(?P<sid>[A-Za-z]+\d*)_(?P<h>\d+(?:\.\d+)?)m_(?P<stat>Avg|Std|Min|Max)$")
+COL = re.compile(r"^(?P<sid>[A-Za-z]+\d*)_(?P<h>\d+(?:\.\d+)?)m_(?P<stat>Avg|Std|Min|Max|Avail)$")
 KINDS = {"V": ("wind_speed", "Anem", "WS"), "D": ("wind_direction", "Vane", "WD"),
          "TA": ("temperature", "Temp", "T"), "RH": ("humidity", "RH", "RH"), "PA": ("pressure", "Baro", "P")}
 EXTRA = {"U_Batt": ("voltage", "Batt", "Battery voltage"), "PTemp": ("other", "Panel", "Logger panel temperature")}
-STATS = {"Avg": "Avg", "Std": "SD", "Min": "Min", "Max": "Max"}
+STATS = {"Avg": "Avg", "Std": "SD", "Min": "Min", "Max": "Max", "Avail": "Avail"}     # Avail: a LiDAR's data availability, %
 KIND_RANK = {"wind_speed": 0, "wind_direction": 1, "temperature": 2, "humidity": 3, "pressure": 4, "voltage": 5,
              "other": 6}
 MIN_POINT_DAYS = 60.0
@@ -1045,7 +1045,9 @@ def main(argv=None, log=None):
     for flag, what in (("range", "outside the physical limits (mean, minimum, maximum or gust, or the standard deviation)"),
                        ("spike", "isolated spikes"),
                        ("profile", "in weeks when the cup disagreed grossly with the cups at other heights (a scaling, wiring or "
-                                   "height-label fault)")):
+                                   "height-label fault)"),
+                       ("availability", f"in which the LiDAR returned valid data for less than {LIDAR_MIN_AVAILABILITY_PCT:g} % "
+                                        "of the ten minutes")):
         hit = fsum[fsum[flag] > 0]
         if len(hit):
             F.append(f"{int(hit[flag].sum()):,} record{'s' if hit[flag].sum() != 1 else ''} {what}, flagged '{flag}': "

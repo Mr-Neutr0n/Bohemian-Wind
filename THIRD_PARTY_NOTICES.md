@@ -18,6 +18,8 @@ Bohemian Wind is Bohemian Renewables' own code under the MIT licence. It uses th
 | PyWake (DTU Wind and Energy Systems) | MIT | wake models, generic turbines, annual energy | https://gitlab.windenergy.dtu.dk/TOPFARM/PyWake |
 | h5py, h5netcdf, netCDF4, autograd and the other packages PyWake installs | BSD-3-Clause or MIT | required by PyWake | see each package |
 | rasterio (optional) | BSD-3-Clause | reading Global Wind Atlas GeoTIFF files | https://rasterio.readthedocs.io |
+| FLORIS (NREL; optional, not shipped) | BSD-3-Clause | a second wake engine in the model comparison | https://github.com/NREL/floris |
+| FOXES (Fraunhofer IWES; optional, not shipped) | MIT | a third wake engine in the model comparison | https://github.com/FraunhoferIWES/foxes |
 | unrar2-cffi (optional, never shipped) | MIT wrapper; UnRAR source under the UnRAR licence (free to use, may not be used to build a RAR archiver) | opening RAR archives of logger files on a computer that has no archive program of its own (see below) | https://github.com/Noiredd/unrar2-cffi |
 
 ## Programs of the computer that are used, not shipped

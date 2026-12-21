@@ -224,7 +224,9 @@ def test_the_lidar_layout_is_read_and_a_height_the_header_does_not_list_is_said(
     info, df = esmap.read_esmap(f)
     assert [c for c in df.columns if c.endswith("_Avg")] == ["V1_40m_Avg", "D1_40m_Avg", "V2_80m_Avg", "D2_80m_Avg",
                                                               "V3_120m_Avg", "D3_120m_Avg"]
-    assert "V2_80m_Std" in df.columns and not [c for c in df.columns if "CNR" in c or "Z-wind" in c or "Avail" in c]
+    assert "V2_80m_Std" in df.columns and not [c for c in df.columns if "CNR" in c or "Z-wind" in c]
+    assert {"V2_80m_Avail", "D2_80m_Avail", "V3_120m_Avail"} <= set(df.columns)              # carried for the checks
+    assert df["V3_120m_Avail"].iloc[0] == 0 and df["V2_80m_Avail"].iloc[0] == 97
     assert df["V2_80m_Avg"].mean() == pytest.approx(np.round(u, 2).mean(), rel=1e-6) and df["V3_120m_Avg"].isna().sum() == 100
     assert info["model"] == "ESMAP LiDAR profile CSV" and info["site"]["lat"] == 9.75 and info["site"]["utc_offset_h"] == 0.0
     notes = " | ".join(info["notes"])
@@ -273,7 +275,8 @@ def test_a_lidar_file_with_run_together_column_names_is_read(tmp_path):
     assert esmap.looks_like_esmap(f)
     info, df = esmap.read_esmap(f)
     assert list(df.columns) == ["V1_40m_Avg", "V1_40m_Std", "V1_40m_Max", "V1_40m_Min", "D1_40m_Avg",
-                                "V2_100m_Avg", "V2_100m_Std", "V2_100m_Max", "V2_100m_Min", "D2_100m_Avg"]
+                                "V2_100m_Avg", "V2_100m_Std", "V2_100m_Max", "V2_100m_Min", "D2_100m_Avg",
+                                "V1_40m_Avail", "D1_40m_Avail", "V2_100m_Avail", "D2_100m_Avail"]       # availability for the checks
     assert df["V2_100m_Avg"].mean() == pytest.approx(10.86) and df["V1_40m_Max"].iloc[0] == 10.10 and len(df) == 50
     assert any("does not say whether a time stamp marks the start or the end" in n for n in info["notes"])
     (tmp_path / "wind-measurements_testland_testcoast_wb-esmap_header.csv").write_text(
@@ -283,3 +286,38 @@ def test_a_lidar_file_with_run_together_column_names_is_read(tmp_path):
     info, _ = esmap.read_esmap(f)
     notes = " | ".join(info["notes"])                 # the 7 m is where the device stands: never read as a measuring height
     assert "the header lists" not in notes and "marks the END of its ten minutes" in notes and info["station"] == "Testcoast"
+
+
+def test_lidar_records_the_instrument_rated_poor_are_left_out_at_their_height_and_said(tmp_path):
+    data = tmp_path / "lidar"
+    data.mkdir()
+    n = 144 * 40
+    t = pd.date_range("2020-01-01 00:10", periods=n, freq="10min")
+    rng = np.random.default_rng(3)
+    u = np.clip(6.5 + 1.5 * np.sin(np.arange(n) / 70) + rng.normal(0, 0.6, n), 0.5, None)
+    poor = np.zeros(n, bool)
+    poor[1000:1300] = True                                   # fog: 300 records rated poor at 120 m, reading high
+    heights = (40, 80, 120)
+    cols = ["Timestamp (end of interval)"]
+    for h in heights:
+        cols += [f"{h}m Wind Speed (m/s)", f"{h}m Wind Speed Dispersion (m/s)", f"{h}m Wind Direction (\xb0)",
+                 f"{h}m Data Availability (%)"]
+    rows = []
+    for i, ts in enumerate(t):
+        cells = [ts.strftime("%Y-%m-%d %H:%M:%S")]
+        for h in heights:
+            m = u[i] * (h / 80) ** 0.2
+            bad = h == 120 and poor[i]
+            cells += [f"{m * (2.0 if bad else 1.0):.3f}", "0.80", f"{(200 + i % 50):.1f}", "40" if bad else "98"]
+        rows.append(",".join(cells))
+    (data / "wind-measurements_testland_foglidar_wb-esmap_qc.csv").write_bytes(
+        (",".join(cols) + "\n" + "\n".join(rows) + "\n").encode("latin-1"))
+    res = intake.run_checks(data, tmp_path / "out", site_name="Foglidar", log=lambda m: None)
+    assert res["top_height_m"] == 120.0
+    by = {f["sensor"]: f for f in res["flags"]}
+    top = next(k for k in by if "120" in k and "WS" in k)
+    assert by[top]["availability"] == 300 and sum(f["availability"] for f in res["flags"]) == 600     # speed and direction at 120 m
+    assert all(by[k]["availability"] == 0 for k in by if "120" not in k)
+    good = np.round(u * 1.5 ** 0.2, 3)[~poor].mean()
+    assert res["mean_ws"] == pytest.approx(good, rel=0.002)                                  # the poor records left out
+    assert any("availability" in x and "80 %" in x for x in res["findings"])
