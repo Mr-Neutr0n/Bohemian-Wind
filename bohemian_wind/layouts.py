@@ -421,7 +421,7 @@ def demo_alternatives(project) -> bool:
     """In the demo project, once steps 4 and 5 have run: keep the designed layout as "Baseline" and put a copy
     beside it, "Try a change", with three turbines moved, so that a first-time user can run it and compare the two
     without preparing anything. Done once; never in a project of the user's own."""
-    if not project.s.get("demo") or _path(project, DEMO_BASE, "json").is_file():
+    if not (project.s.get("demo") or project.s.get("demo_site")) or _path(project, DEMO_BASE, "json").is_file():
         return False
     if project.status("layout") != "done" or project.status("environment") != "done" or project.s["layout"].get("positions_file"):
         return False

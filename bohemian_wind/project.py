@@ -69,6 +69,8 @@ def _feed_longterm(s: dict) -> dict:
     by_file = cfg.get("source") == "file"          # the files count only when the reference is read from them
     return {"source": "file" if by_file else "download", "monthly_file": cfg.get("monthly_file") if by_file else None,
             "daily_file": cfg.get("daily_file") if by_file else None, "second_file": cfg.get("second_file") or None,
+            # the reanalysis directions of the measured days, for the vane check: named only when given
+            **({"measured_file": cfg["measured_file"]} if by_file and cfg.get("measured_file") else {}),
             **({"second_name": cfg["second_name"]} if cfg.get("second_name") else {}),
             # named only when they change anything: which reference is carried matters only with a second one
             **({"carry": cfg["carry"]} if cfg.get("carry") in ("second", "best") and cfg.get("second_file") else {}),
@@ -1342,6 +1344,9 @@ class Project:
             if monthly is None or not monthly.is_file():
                 raise ProjectError("Choose the NASA POWER monthly file (JSON, wind speed at 50 m), or switch to 'Download'.")
             files = {"monthly": str(monthly), "daily": str(daily) if daily else None}
+            measured = self.resolve(cfg.get("measured_file")) if cfg.get("measured_file") else None
+            if measured is not None and measured.is_file():     # NASA POWER's directions on the measured days
+                files["measured"] = str(measured)
             log(f"Reference data from {monthly.name}.")
         else:
             site = self.site()
@@ -1925,7 +1930,7 @@ class Project:
         self.path("environment", "environment.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
         out = self._store("environment", out)
         self._reports("environment", log)
-        if self.s.get("demo"):
+        if self.s.get("demo") or self.s.get("demo_site"):
             from . import layouts  # noqa: PLC0415
             try:
                 if layouts.demo_alternatives(self):

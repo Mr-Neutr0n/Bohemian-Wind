@@ -1,0 +1,48 @@
+name: demonstration CFD maps
+# Runs the CFD wind map of each demonstration on its own runner, side by side, and keeps the results as artifacts.
+# Started by hand only. OpenFOAM is Ubuntu's own package, run as a separate program; nothing of it is kept.
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: "Demonstrations to run (keys separated by commas, or all)"
+        default: "all"
+jobs:
+  cfd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [pakistan-sujawal, zambia-mpika, ethiopia-adigala, nepal-kagbeni, png-launakalana]
+    steps:
+      - name: Check out
+        if: inputs.sites == 'all' || contains(inputs.sites, matrix.site)
+        run: |
+          git init -q src
+          cd src
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        if: inputs.sites == 'all' || contains(inputs.sites, matrix.site)
+        with:
+          python-version: "3.12"
+      - name: Install
+        if: inputs.sites == 'all' || contains(inputs.sites, matrix.site)
+        working-directory: src
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openfoam
+      - name: CFD
+        if: inputs.sites == 'all' || contains(inputs.sites, matrix.site)
+        working-directory: src
+        run: python tools/demo_cfd.py ${{ matrix.site }} ../out
+      - uses: actions/upload-artifact@v4
+        if: always() && (inputs.sites == 'all' || contains(inputs.sites, matrix.site))
+        with:
+          name: cfd-${{ matrix.site }}
+          path: out/${{ matrix.site }}/cfd
+          if-no-files-found: warn

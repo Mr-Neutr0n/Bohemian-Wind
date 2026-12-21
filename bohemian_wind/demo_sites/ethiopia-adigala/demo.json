@@ -1,0 +1,95 @@
+{
+ "key": "ethiopia-adigala",
+ "name": "Adigala, Ethiopia",
+ "folder_name": "Adigala, Ethiopia",
+ "selection": {
+  "window": [
+   "2018-12",
+   "2019-11"
+  ],
+  "rows": 48897,
+  "valid_top_records": 48897,
+  "top_height_m": 80.0,
+  "dropped_columns": [
+   "a20_turbulence_intensity",
+   "a40_turbulence_intensity",
+   "a60_turbulence_intensity",
+   "a80T0deg_turbulence_intensity",
+   "a80T180deg_turbulence_intensity"
+  ],
+  "source_sha256": "eb35b9613528bc17eee396416ac527d03048c758c482cd8876822207d9486e7c",
+  "trimmed_sha256": "3559e1c5a472902130a5284da1b86d5076e4de130a7bd1176fcfec814c3b864b",
+  "qc_file": "wind-measurements_ethiopia_adigala_wb-esmap_qc.csv",
+  "header_file": "wind-measurements_ethiopia_adigala_wb-esmap_header.csv",
+  "source": "https://energydata.info (World Bank / ESMAP wind measurement campaign), file wind-measurements_ethiopia_adigala_wb-esmap_qc.csv"
+ },
+ "settings": {
+  "data": {
+   "folder": "data"
+  },
+  "longterm": {
+   "source": "file",
+   "monthly_file": "longterm/power_monthly.json",
+   "daily_file": "longterm/power_daily.json",
+   "measured_file": "longterm/power_daily_measured.json"
+  },
+  "map": {
+   "half_km": 4.0,
+   "res_m": 50.0
+  },
+  "layout": {
+   "buildings_file": "constraints/buildings.csv",
+   "rules": {
+    "radius_km": 4.0
+   }
+  }
+ },
+ "buildings": {
+  "file": "constraints/buildings.csv",
+  "half_km": 6.0,
+  "fetched": "2026-12-22",
+  "n": 1028,
+  "n_osm": 114,
+  "n_microsoft": 1143,
+  "n_added_from_microsoft": 914,
+  "n_osm_only": 12,
+  "sources": {
+   "microsoft": {
+    "ok": true,
+    "n": 1143,
+    "release": "2026-11-12",
+    "tiles": 8,
+    "megabytes": 1.8,
+    "list": "https://bfppub.blob.core.windows.net/%24web/2026-11-12/dataset-links.csv"
+   },
+   "osm": {
+    "ok": true,
+    "n": 114,
+    "server": "overpass.openstreetmap.fr"
+   }
+  },
+  "compared": {
+   "cell_km": 1.5,
+   "osm": {
+    "km2": 6.8,
+    "buildings": 808,
+    "where": "mostly south-east of the site",
+    "share_of_area_pct": 5.0
+   }
+  },
+  "warnings": [
+   "OpenStreetMap is incomplete here. Over about 7 km\u00b2, mostly south-east of the site, Microsoft's footprints show 808 buildings that OpenStreetMap does not have."
+  ],
+  "attribution": [
+   "OpenStreetMap: \u00a9 OpenStreetMap contributors, Open Database License 1.0 (openstreetmap.org/copyright).",
+   "Microsoft Global ML Building Footprints: Microsoft, Community Data License Agreement \u2013 Permissive 2.0 (cdla.dev/permissive-2-0)."
+  ],
+  "centre": {
+   "lat": 10.434249,
+   "lon": 42.231172
+  },
+  "map": "constraints/buildings_map.png",
+  "at": "2026-12-22 00:17:54"
+ },
+ "built_with": "0.3.10-dev"
+}

@@ -53,7 +53,7 @@ version = { attr = "bohemian_wind.__version__" }
 include = ["bohemian_wind*"]
 
 [tool.setuptools.package-data]
-"bohemian_wind" = ["pilot_static/*"]
+"bohemian_wind" = ["pilot_static/*", "demo_sites/*", "demo_sites/*/*", "demo_sites/*/*/*"]
 "bohemian_wind.app" = ["static/*", "static/img/*", "static/fonts/*", "static/vendor/leaflet/*", "static/vendor/leaflet/images/*", "static/vendor/maplibre/*"]
 "bohemian_wind.reports" = ["template.docx"]
 

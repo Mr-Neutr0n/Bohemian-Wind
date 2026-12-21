@@ -1,0 +1,101 @@
+{
+ "key": "nepal-kagbeni",
+ "name": "Kagbeni, Nepal",
+ "folder_name": "Kagbeni, Nepal",
+ "selection": {
+  "window": [
+   "2018-12",
+   "2019-11"
+  ],
+  "rows": 52560,
+  "valid_top_records": 35317,
+  "top_height_m": 80.0,
+  "dropped_columns": [
+   "a20_turbulence_intensity",
+   "a40_turbulence_intensity",
+   "a60_turbulence_intensity",
+   "a80_turbulence_intensity"
+  ],
+  "source_sha256": "76f7fb6324466b6412272455d224743c473a8dbcdb339d6af709fb4b34a70307",
+  "trimmed_sha256": "3b3703d58d5bfe351af0b50e63ea0d91a7c17efd3ad91cc6a64127919168f87f",
+  "qc_file": "wind-measurements_nepal_kagbeni_wb-esmap_qc.csv",
+  "header_file": "wind-measurements_nepal_kagbeni_wb-esmap_header.csv",
+  "source": "https://energydata.info (World Bank / ESMAP wind measurement campaign), file wind-measurements_nepal_kagbeni_wb-esmap_qc.csv"
+ },
+ "settings": {
+  "data": {
+   "folder": "data"
+  },
+  "longterm": {
+   "source": "file",
+   "monthly_file": "longterm/power_monthly.json",
+   "daily_file": "longterm/power_daily.json",
+   "measured_file": "longterm/power_daily_measured.json"
+  },
+  "map": {
+   "half_km": 4.0,
+   "res_m": 50.0
+  },
+  "layout": {
+   "buildings_file": "constraints/buildings.csv",
+   "rules": {
+    "radius_km": 4.0
+   }
+  }
+ },
+ "buildings": {
+  "file": "constraints/buildings.csv",
+  "half_km": 6.0,
+  "fetched": "2026-12-22",
+  "n": 1283,
+  "n_osm": 1103,
+  "n_microsoft": 755,
+  "n_added_from_microsoft": 180,
+  "n_osm_only": 110,
+  "sources": {
+   "microsoft": {
+    "ok": true,
+    "n": 755,
+    "release": "2026-11-12",
+    "tiles": 1,
+    "megabytes": 1.7,
+    "list": "https://bfppub.blob.core.windows.net/%24web/2026-11-12/dataset-links.csv"
+   },
+   "osm": {
+    "ok": true,
+    "n": 1103,
+    "server": "overpass.openstreetmap.fr"
+   }
+  },
+  "compared": {
+   "cell_km": 1.5,
+   "osm": {
+    "km2": 4.5,
+    "buildings": 76,
+    "where": "mostly west of the site",
+    "share_of_area_pct": 3.0
+   },
+   "microsoft": {
+    "km2": 2.2,
+    "buildings": 23,
+    "where": "mostly south of the site",
+    "share_of_area_pct": 2.0
+   }
+  },
+  "warnings": [
+   "OpenStreetMap is incomplete here. Over about 4 km\u00b2, mostly west of the site, Microsoft's footprints show 76 buildings that OpenStreetMap does not have.",
+   "Microsoft's footprints are incomplete here. Over about 2 km\u00b2, mostly south of the site, OpenStreetMap has 23 buildings that Microsoft's footprints do not have."
+  ],
+  "attribution": [
+   "OpenStreetMap: \u00a9 OpenStreetMap contributors, Open Database License 1.0 (openstreetmap.org/copyright).",
+   "Microsoft Global ML Building Footprints: Microsoft, Community Data License Agreement \u2013 Permissive 2.0 (cdla.dev/permissive-2-0)."
+  ],
+  "centre": {
+   "lat": 28.832211,
+   "lon": 83.788033
+  },
+  "map": "constraints/buildings_map.png",
+  "at": "2026-12-22 00:18:44"
+ },
+ "built_with": "0.3.10-dev"
+}

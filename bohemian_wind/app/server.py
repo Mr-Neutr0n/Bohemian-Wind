@@ -230,8 +230,9 @@ class App:
         self.refresh_from_disk()
         running = next((j.view(len(j.log)) for j in self.jobs.values() if j.status == "running"), None)
         from ..intake import ACCEPTED  # noqa: PLC0415
+        from .. import demos  # noqa: PLC0415
         out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
-                           reloaded_at=getattr(self, "reloaded_at", None)),
+                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue()),
                "recent": self.recent(),
                "project": None, "job": running}
         if self.project:
@@ -271,8 +272,14 @@ class App:
         elif action == "open":
             self.set_project(Project.open((body.get("folder") or "").strip()))
         elif action == "demo":
-            from .. import demo  # noqa: PLC0415
-            self.set_project(demo.open_or_create(projects_home() / "Demo Ridge"))
+            from .. import demo, demos  # noqa: PLC0415
+            key = (body.get("site") or "").strip()
+            if key:                                 # one of the demonstrations on real public measurements
+                meta = demos.site(key)
+                safe = "".join(c if c.isalnum() or c in " -_()," else "_" for c in meta["name"]).strip()
+                self.set_project(demos.open_or_create(key, projects_home() / f"Demo - {safe}"))
+            else:                                   # the invented site of earlier versions, kept for those who use it
+                self.set_project(demo.open_or_create(projects_home() / "Demo Ridge"))
         elif action == "close":
             self.set_project(None)
         else:
