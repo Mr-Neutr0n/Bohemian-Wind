@@ -11,6 +11,18 @@ ROUTE_RES_M = 100.0          # the ground is walked on cells of this size
 SLOPE_SOFT_PCT = 8.0         # a road or trench on ground this steep costs twice the flat metre
 
 
+def _assumption_table(a: dict) -> dict:
+    from ..assumptions import rule_row, rows_table  # noqa: PLC0415
+    rows = [rule_row("Ground walked on cells of", ROUTE_RES_M, "m", "Fine enough for a first route; a design uses a survey.",
+                     "A finer grid where the terrain allows."),
+            rule_row("Slope at which a metre of road or trench costs twice a flat metre", SLOPE_SOFT_PCT, "%",
+                     "The cost of a metre rises with the square of the slope over this.", "Costs from the civil works contractor."),
+            rule_row("Steepest ground a road may cross", 20.0, "%", "Ground steeper than this is closed to the route.",
+                     "The transport requirements of the turbine chosen.", run_value=float(a["max_slope_pct"])),
+            rule_row("Roads and cables", "share one route", "", "Cables are laid along the access roads.", "The collector design.")]
+    return rows_table(rows)
+
+
 def tree_edges(x, y, root: int = 0) -> list:
     """Edges (i, j) of the shortest tree linking the points: Prim's algorithm from the root."""
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
@@ -179,7 +191,8 @@ def run(a: dict, out: Path, log) -> dict:
                   {"k": "To the connection, routed", "v": f"{e[1] / 1000:.2f} km" if conn else "not given", "s": ""}],
         "tables": [{"title": "Every stretch", "head": ["Part", "From", "To", "Straight, m", "Routed, m", "Longer by, %"], "rows": rows,
                     "note": "Straight: as the crow flies. Routed: the easiest way over the ground on 100 m cells, steeper ground costing more "
-                            f"and ground over {float(a['max_slope_pct']):g} % closed. Neither is a design: no land boundaries, crossings or soil."}],
+                            f"and ground over {float(a['max_slope_pct']):g} % closed. Neither is a design: no land boundaries, crossings or soil."},
+                   _assumption_table(a)],
         "cautions": cautions,
         "notes": ["The tree is the shortest that links every turbine; a real collector system follows feeder ratings and roads.",
                   "Roads and cables are taken to share one route."],

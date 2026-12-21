@@ -33,7 +33,16 @@ NO_SIGNAL_V = {"humidity": 0.05, "pressure": 0.05, "temperature": 0.02}  # senso
 SPIKE_LIMIT = {"wind_speed": 8.0, "temperature": 8.0, "pressure": 10.0}  # departure from 5-record median
 STUCK_RECORDS = {"wind_speed": 6, "wind_direction": 6, "temperature": 36, "pressure": 144, "humidity": 72}
 REF_WS_MOVING = 3.0  # m/s: other cups say the wind is blowing
-FLAG_ORDER = ("missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike")
+# v0.3.11: a cup is set against the cups at other heights. Over a week, the median of the speed ratios gives the shear
+# exponent the cup implies; one far outside what wind does (PROFILE_ALPHA) is a scaling, wiring or labelling fault, not
+# weather. Found on a public mast whose second top cup read ten times its twin for eleven months: as the cup that reads
+# higher it was taken as the one outside the mast's wake, and the mast's top-height wind came out near 25 m/s.
+PROFILE_ALPHA = (-0.3, 1.0)   # implied power-law exponent, median over the cups at other heights
+PROFILE_MIN_RATIO = 1.15      # only cups this far apart in height are compared (two cups 2 m apart say nothing of shear)
+PROFILE_MIN_WS = 3.0          # m/s at both cups
+PROFILE_DAYS = 7              # days in the moving median
+PROFILE_MIN_DAY_RECORDS = 12  # records in a day for its median to count
+FLAG_ORDER = ("missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile")
 FLAG_TEXT = {
     "missing": "No value recorded",
     "conflict": "Overlapping logger files hold different records for this timestamp (part-interval records "
@@ -46,6 +55,8 @@ FLAG_TEXT = {
     "inconsistent": "Min/Max/SD inconsistent with the average",
     "stuck": "Sensor not responding: flat signal while the wind blows (cups, vanes) or for 6-24 h (other sensors)",
     "spike": "Sudden jump away from neighbouring records",
+    "profile": "Disagrees grossly with the cups at other heights over a week: the shear it implies lies outside "
+               "-0.3 to 1.0, which wind does not do (a scaling, wiring or height-label fault)",
 }
 
 
@@ -136,6 +147,41 @@ def maintenance_mask(index: pd.DatetimeIndex, windows) -> pd.Series:
     return m
 
 
+def profile_check(data: pd.DataFrame, sensors: list[Sensor], valid: dict) -> dict:
+    """{label: flags}: the days on which a cup's speed, set against each cup at another height, implies a shear exponent
+    outside PROFILE_ALPHA, as the median over those cups of a PROFILE_DAYS moving median of daily medians. The median over
+    the other cups keeps one faulty cup from condemning the good ones: it is outvoted."""
+    cups = [s for s in sensors if s.kind == "wind_speed" and s.height and s.avg_col in data and s.label in valid]
+    out = {}
+    if len(cups) < 2:
+        return out
+    days = data.index.floor("D")
+    lo, hi = PROFILE_ALPHA
+    for s in cups:
+        refs = [r for r in cups if r is not s and max(s.height, r.height) / min(s.height, r.height) >= PROFILE_MIN_RATIO]
+        xs = data[s.avg_col].where(valid[s.label])
+        per_ref = []
+        for r in refs:
+            xr = data[r.avg_col].where(valid[r.label])
+            m = ((xs >= PROFILE_MIN_WS) & (xr >= PROFILE_MIN_WS)).to_numpy()
+            if m.sum() < 100:
+                continue
+            lr = np.log(xs[m] / xr[m])
+            g = lr.groupby(days[m])
+            daily = g.median().where(g.size() >= PROFILE_MIN_DAY_RECORDS).dropna()
+            if daily.empty:
+                continue
+            full = daily.reindex(pd.date_range(daily.index.min(), daily.index.max(), freq="D"))
+            per_ref.append(full.rolling(PROFILE_DAYS, center=True, min_periods=3).median() / np.log(s.height / r.height))
+        if not per_ref:
+            continue
+        alpha = pd.concat(per_ref, axis=1).median(axis=1).dropna()
+        bad = alpha.index[(alpha < lo) | (alpha > hi)]
+        if len(bad):
+            out[s.label] = pd.Series(days.isin(bad), index=data.index) & data[s.avg_col].notna()
+    return out
+
+
 def run_qc(ds: Dataset, sensors: list[Sensor]) -> dict:
     data = ds.data
     ws_avgs = [data[s.avg_col] for s in sensors if s.kind == "wind_speed" and s.avg_col in data]
@@ -193,6 +239,7 @@ def run_qc(ds: Dataset, sensors: list[Sensor]) -> dict:
             f["spike"] = (x - med).abs() > SPIKE_LIMIT[s.kind]
         else:
             f["spike"] = pd.Series(False, index=x.index)
+        f["profile"] = pd.Series(False, index=x.index)          # set below, once every cup has its other flags
         for k in f:
             f[k] = f[k].fillna(False).astype(bool)
         bad = pd.Series(False, index=x.index)
@@ -200,6 +247,9 @@ def run_qc(ds: Dataset, sensors: list[Sensor]) -> dict:
             bad |= f[name]
         flags[s.label] = f
         valid[s.label] = ~bad
+    for label, hit in profile_check(data, sensors, valid).items():
+        flags[label]["profile"] = hit.fillna(False).astype(bool)
+        valid[label] = valid[label] & ~flags[label]["profile"]
     return {"flags": flags, "valid": valid, "time": timestamp_qc(data.index)}
 
 
@@ -223,6 +273,8 @@ def flag_periods(qc: dict, top: int = 200, join_gap_h: float = 24.0) -> pd.DataF
     rows, gap = [], pd.Timedelta(hours=join_gap_h)
     for label, f in qc["flags"].items():
         for name in FLAG_ORDER:
+            if name not in f:
+                continue
             cur = None
             for s, e, n in _runs(f[name]):
                 if cur and s - cur["end"] <= gap:
@@ -246,7 +298,7 @@ def flag_summary(qc: dict) -> pd.DataFrame:
         n = len(f["missing"])
         row = {"sensor": label, "records": n}
         for name in FLAG_ORDER:
-            row[name] = int(f[name].sum())
+            row[name] = int(f[name].sum()) if name in f else 0
         row["valid_%"] = 100.0 * qc["valid"][label].sum() / max(qc["time"]["expected"], 1)
         rows.append(row)
     return pd.DataFrame(rows)

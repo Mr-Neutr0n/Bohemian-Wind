@@ -389,7 +389,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
           "nothing is deleted or filled in.")
     fl = d.get("flags") or []
     if fl:
-        keys = [k for k in ("sensor", "records", "missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "valid_%")
+        keys = [k for k in ("sensor", "records", "missing", "conflict", "maintenance", "no_signal", "range", "inconsistent", "stuck", "spike", "profile", "valid_%")
                 if k in fl[0]]
         doc.table([k.replace("_", " ") for k in keys], [[(f"{r[k]:.1f}" if k == "valid_%" else f"{r[k]:,}" if isinstance(r[k], (int, float)) else r[k])
                                                          for k in keys] for r in fl], caption="Records flagged by each check, by sensor",
@@ -546,6 +546,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
     credits = list(dict.fromkeys(([lt["credit"]] if lt and lt.get("credit") else []) + ((src.map or {}).get("credits") or [])))
     doc.bullets([f"Mast data: {d.get('format', 'logger files')}, supplied for this project. Input fingerprint and file list: inputs.csv in the run folder."]
                 + credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence)."])
+    _annex(doc, project, ("data", "longterm"))
     doc.flag(NOTICE)
     return doc.save(path)
 
@@ -831,8 +832,43 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
                 + ([f"Wind directions: {t['direction']}."] if not c.get("no_direction") else [])
                 + ([f"Second long-term reference: {lt['second']['what']}."] if (lt or {}).get("second") else [])
                 + credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence)."])
+    _annex(doc, src.p, ("data", "longterm"))
     doc.flag(NOTICE)
     return doc.save(path)
+
+
+# ---------------------------------------------------------------- assumptions and evidence (an annex to every report)
+
+ANNEX = "Assumptions and evidence"
+FAMILY_OF = {"data": ("resource",), "longterm": ("longterm",), "map": ("flow",), "layout": ("wake",), "environment": ("noise", "flicker")}
+
+
+def _annex(doc, project, steps: tuple, full: bool = True) -> None:
+    """The models the figures rest on, with their evidence level, and every assumption of the steps this report covers,
+    each said for what it is (S14). Written last, after the sources. full=False: the count only, for the short summary."""
+    from .. import assumptions  # noqa: PLC0415
+    doc.h1(ANNEX)
+    keep = {f for st in steps for f in FAMILY_OF.get(st, ())}
+    used = [m for m in assumptions.models_used(project) if m["family"] in keep]
+    if used:
+        doc.p("The models the figures of this report rest on, with the evidence level each has reached. Experimental: working, with its "
+              "assumptions and limits written down. Calculation-verified: checked against analytical solutions, published examples or "
+              "values calculated independently. Neither means tested against measurements this report did not use.")
+        doc.table(["What", "Model", "Evidence level", "Independent review"],
+                  [[m["what"], m["model"], m["label"], m["review"]] for m in used], widths=[3.6, 6.6, 3.0, 2.7],
+                  caption="Models used", numeric_from=None)
+    rows = assumptions.project_rows(project, steps)
+    if rows and not full:
+        n_prov = sum(r["provisional"] for r in rows)
+        doc.p(assumptions.count_text(len(rows), n_prov) + " Each is listed, with its kind and where it came from, at the end of the wind "
+              "resource analysis and the micrositing report, and in the consolidated report.")
+        return
+    if rows:
+        n_prov = sum(r["provisional"] for r in rows)
+        doc.p(assumptions.count_text(len(rows), n_prov))
+        doc.table(["Setting", "Value", "Kind", "From"],
+                  [[r["label"], r["shown"], r["kind"] + (" (provisional)" if r["provisional"] else ""), r["source"]] for r in rows],
+                  widths=[5.6, 4.6, 3.0, 2.7], caption="Assumptions used", numeric_from=None)
 
 
 # ---------------------------------------------------------------- micrositing
@@ -1004,6 +1040,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     doc.table(["In the project folder", "What it holds"], [list(x) for x in files], widths=[5.5, 10.4], caption="Files that go with this report", numeric_from=None)
     credits = list(dict.fromkeys((wm.get("credits") or []) + ([src.lt["credit"]] if src.lt and src.lt.get("credit") else [])))
     doc.bullets(credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence); wake models through PyWake (DTU Wind Energy, MIT licence)."])
+    _annex(doc, project, ("map", "layout", "environment"))
     doc.flag(NOTICE)
     return doc.save(path)
 
@@ -1123,6 +1160,14 @@ def summary(project, path, date: datetime | None = None) -> Path:
                  "Choose candidate turbines with their suppliers; replace the generic turbine with their data under the suppliers' terms.",
                  "Confirm the siting rules with the land agreements and the environmental and social assessment.",
                  "Commission an independent energy yield assessment, with a flow study where the terrain is complex, before any financing decision."])
+    try:
+        from ..review import overview  # noqa: PLC0415
+        nxt = overview(project).get("next")
+    except Exception:  # noqa: BLE001 (the summary is written without it rather than not at all)
+        nxt = None
+    if nxt:
+        doc.kv([("Next investigation", nxt["what"]), ("Why", nxt["why"]), ("What would change it", nxt["would_change_it"])],
+               caption=f"From rule {nxt['rule_number']} of the program's fixed list, tried in order (not an AI suggestion)")
 
     doc.h1(titles[7])
     doc.table(["Document or file", "What it holds"],
@@ -1132,6 +1177,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
                ["summary.xlsx in the run folder", "Every table behind the measurement figures"],
                ["Permitting pack", "Coordinates, maps and screening tables for first talks with authorities"]],
               widths=[6, 9.9], caption="What goes with this summary", numeric_from=None)
+    _annex(doc, project, ("data", "longterm", "map", "layout", "environment"), full=False)
     doc.flag(NOTICE)
     return doc.save(path)
 

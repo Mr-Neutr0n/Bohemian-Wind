@@ -125,6 +125,12 @@ def report(project, made: datetime | None = None) -> dict:
         parts.append(f"<h2>{e(s['title'])} <span style='color:{colour[s['state']]};font-weight:600'>· {e(s['state'])}</span></h2>"
                      + (f"<table><tr><th>Figure</th><th>Value</th><th>Where it comes from</th></tr>{rows}</table>" if rows else "")
                      + ("<ul>" + "".join(f"<li>{e(o)}</li>" for o in s["open"]) + "</ul>" if s["open"] else "<p class='small'>No open points recorded.</p>"))
+    from . import assumptions  # noqa: PLC0415
+    used = assumptions.models_used(project)
+    arows = assumptions.project_rows(project)
+    m_rows = "".join(f"<tr><td>{e(m['what'])}</td><td>{e(m['model'])}</td><td>{e(m['label'])}</td><td>{e(m['review'])}</td></tr>" for m in used)
+    a_rows = "".join(f"<tr><td>{e(assumptions.STEP_TITLES.get(r['step'], r['step']))}</td><td>{e(r['label'])}</td><td>{e(r['shown'])}</td>"
+                     f"<td>{e(r['kind'] + (' (provisional)' if r['provisional'] else ''))}</td><td>{e(r['source'])}</td></tr>" for r in arows)
     ev_rows = "".join(f"<tr><td>{e(x['topic'])}</td><td>{e(x['state'])}{' (' + format(x['count'], ',') + ')' if x.get('count') else ''}</td><td>{e(x['confidence'])}</td>"
                       f"<td>{e(x['source'])}</td><td>{e(x['note'])}</td></tr>" for x in lines)
     html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{e(project.s['name'])}: consolidated report</title>
@@ -138,6 +144,13 @@ td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-ali
 <h2>What is known about the site</h2>
 <table><tr><th>Topic</th><th>State</th><th>Confidence</th><th>Source</th><th>Note</th></tr>{ev_rows}</table>
 <p class="small">"None mapped" means the source holds none: it is not a confirmation that none is there. There is no overall score.</p>
+<h2>Models the figures rest on</h2>
+<table><tr><th>What</th><th>Model</th><th>Evidence level</th><th>Independent review</th></tr>{m_rows}</table>
+<p class="small">Experimental: working, with its assumptions and limits written down. Calculation-verified: checked against analytical
+solutions, published examples or values calculated independently. Neither means tested against measurements this project did not use.</p>
+<h2>Assumptions used</h2>
+<table><tr><th>Step</th><th>Setting</th><th>Value</th><th>Kind</th><th>From</th></tr>{a_rows}</table>
+<p class="small">{e(assumptions.count_text(len(arows), sum(r['provisional'] for r in arows)))}</p>
 <h2>How to check a figure</h2>
 <p class="small">Each figure names its step and the mark of that step's inputs. The same marks are in the project's provenance record. A step whose
 inputs are unchanged gives the same figures when run again: bohemian-wind run "{e(project.folder.name)}" &lt;step&gt;.</p>
@@ -223,7 +236,7 @@ def overview(project) -> dict:
         clim = project.climate()
         from .intake import watch  # noqa: PLC0415
         st = watch.load_status(project)
-        flagged = [f["sensor"] for f in d.get("flags") or [] if any((f.get(k) or 0) > 0 for k in ("stuck", "spike", "range", "inconsistent", "no_signal"))]
+        flagged = [f["sensor"] for f in d.get("flags") or [] if any((f.get(k) or 0) > 0 for k in ("stuck", "spike", "range", "inconsistent", "no_signal", "profile"))]
         campaign = {"measured": project.measured(clim), "recovery_pct": d.get("recovery_pct"), "period": d.get("period"),
                     "months": int(clim.get("calendar_months") or 0), "last_data": (d.get("period") or [None, None])[1],
                     "last_checked": (st.get("history") or [{}])[-1].get("at") if st.get("history") else None,
@@ -288,7 +301,14 @@ def overview(project) -> dict:
             "scenario": sc["current"], "campaign": campaign, "land": land, "constraints": constraints, "homes": homes,
             "gaps": gaps, "stale": {s: project.stale_reason(s) for s in stale}, "changes": [{"at": a, "what": w} for a, w in changes],
             "next": nxt[0] if nxt else None, "also": nxt[1:4], "stages": [{"title": s["title"], "state": s["state"], "open": s["open"][:4]} for s in stg],
+            "assumptions": _assumption_counts(project),
             "notice": "Developer-prepared screening estimates. Not for financing decisions."}
+
+
+def _assumption_counts(project) -> dict:
+    from . import assumptions  # noqa: PLC0415
+    c = assumptions.summary(project)
+    return {**c, "text": assumptions.count_text(c["total"], c["provisional"])}
 
 
 def overview_main(argv, say=print) -> int:

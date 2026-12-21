@@ -729,6 +729,21 @@
     if (OV.stamp === stamp && OV.data) return;
     try { OV.data = await api('/api/overview'); OV.stamp = stamp; if (view === 'home' && S.project) renderMain(true); } catch (e) { OV.data = null; }
   }
+  const ASM = { rows: null, open: false };
+  async function loadAssumptions(box) {
+    try { const r = await api('/api/assumptions'); ASM.rows = r.rows; ASM.kinds = r.kinds; ASM.titles = r.step_titles; } catch (e) { box.innerHTML = `<p class="note">${esc(e.message)}</p>`; return; }
+    box.innerHTML = assumptionTable();
+  }
+  function assumptionTable() {
+    const kinds = (ASM.kinds || []).filter(k => k !== 'user-defined');
+    const rows = ASM.rows.map(r => `<div class="asm-row"><div class="asm-what"><b>${esc(r.label)}</b><small>${esc(ASM.titles[r.step] || r.step)} · ${esc(r.shown)}</small></div>
+      <div class="asm-kind">${esc(r.kind)}<small>${esc(r.source)}</small></div>
+      ${r.path ? `<form class="asm-form" data-asm-path="${esc(r.path)}"><label class="sr" for="asm-k-${esc(r.path)}">What ${esc(r.label)} is</label>
+        <select id="asm-k-${esc(r.path)}" name="kind">${kinds.map(k => `<option value="${esc(k)}"${(r.marked || 'engineering assumption') === k ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select>
+        <label class="sr" for="asm-s-${esc(r.path)}">Where it is written</label><input id="asm-s-${esc(r.path)}" name="source" placeholder="Where it is written" value="${r.marked ? esc(r.source) : ''}">
+        <button class="btn small" type="submit">Save</button></form>` : '<p class="asm-fixed">A working rule of the program: changed in the program itself, not here.</p>'}</div>`).join('');
+    return `<div class="asm-list">${rows}</div><p class="hint">A rule that applies, or a measured value, needs where it is written: a regulation by name and clause, or where the derivation can be read. Saying what a value is changes no number and no result; the next reports carry it. To change a value itself, use its step's settings.</p>`;
+  }
   function traced(f, label) {
     if (!f) return '<p class="note">Not run yet.</p>';
     return `<div class="ov-fig">${esc(f.text)}</div>${label ? labelChip(label) + ' ' : ''}${f.stale ? state_('near', 'Out of date') : state_('ok', 'Complete')}
@@ -755,6 +770,11 @@
         + `<ul class="ov-src">${o.constraints.map(x => `<li>${esc(x.topic)}: ${esc(x.state)}</li>`).join('')}</ul>`);
     h += card('Data gaps', o.gaps.length || Object.keys(o.stale).length ? `<ul>${o.gaps.map(g => `<li>${esc(g)}</li>`).join('')}${Object.entries(o.stale).map(([k, w]) => `<li>${esc(k)} out of date: ${esc(w)}</li>`).join('')}</ul><p class="ov-src">"None mapped" is not "none there".</p>` : '<p class="note">None recorded.</p>');
     h += card('Recent changes', `<ul>${o.changes.map(x => `<li><small>${esc(x.at)}</small> ${esc(x.what)}</li>`).join('')}</ul><p class="ov-src">From the run record (provenance.json) and the kept scenarios.</p>`);
+    const a = o.assumptions;
+    if (a) h += card('Assumptions', `<div class="ov-fig">${num(a.provisional, 0)}<small> of ${num(a.total, 0)} are the program's provisional starting values</small></div>
+        <p class="note">${num(a.user, 0)} set in this project · ${num(a.regulatory, 0)} marked as a rule that applies · ${num(a.validated, 0)} measurement-validated</p>
+        <details class="more asm" data-asm${ASM.open ? ' open' : ''}><summary>See each one and say what it is</summary><div class="asm-body">${ASM.open && ASM.rows ? assumptionTable() : '<p class="loading">Reading ...</p>'}</div></details>
+        <p class="ov-src">None of the program's starting values is a requirement of any country. The reports list them all.</p>`, 'ov-wide');
     h += '</div>';
     return h + `<p class="hint">${esc(o.notice)}</p>`;
   }
@@ -1054,7 +1074,7 @@
         </div>`;
       }
       const findings = r.findings.filter(f => f !== S.app.disclaimer);
-      const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike'];
+      const flagCols = ['missing', 'conflict', 'maintenance', 'no_signal', 'range', 'inconsistent', 'stuck', 'spike', 'profile'];
       const used = flagCols.filter(c => (r.flags || []).some(f => f[c] > 0));
       const flags = (r.flags || []).length ? table(['Sensor', 'Valid, %'].concat(used.map(c => c.replace('_', ' '))),
         r.flags.map(f => [esc(f.sensor), num(f['valid_%'], 1)].concat(used.map(c => f[c] ? num(f[c], 0) : ''))), [1].concat(used.map((_, i) => i + 2))) : '';
@@ -1776,7 +1796,23 @@
     e.preventDefault();
     const inp = f.querySelector('input'); const q = inp.value.trim(); inp.value = ''; askNow(q);
   });
-  document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open; }, true);
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-asm-path]');
+    if (!f) return;
+    e.preventDefault();
+    const body = { path: f.dataset.asmPath, kind: f.querySelector('select').value, source: f.querySelector('input').value.trim() };
+    act(async () => {
+      const r = await api('/api/assumption', body);
+      S = r.state; OV.data = null; ASM.rows = (ASM.rows || []).map(x => x.path === body.path ? r.row : x);
+      toast(`${r.row.label}: ${r.row.kind}${r.row.kind === 'engineering assumption' ? '' : ' (' + r.row.source + ')'}. No number changed.`);
+      const box = document.querySelector('[data-asm] .asm-body'); if (box) box.innerHTML = assumptionTable();
+      await loadOverview();
+    });
+  });
+  document.addEventListener('toggle', e => {
+    if (e.target.classList && e.target.classList.contains('ask')) ASK.open = e.target.open;
+    if (e.target.matches && e.target.matches('[data-asm]')) { ASM.open = e.target.open; if (e.target.open) { const box = e.target.querySelector('.asm-body'); if (ASM.rows) box.innerHTML = assumptionTable(); else loadAssumptions(box); } }
+  }, true);
   document.addEventListener('click', e => {
     // the settings fold keeps the user's choice; untouched, it is open until the step has run and folds after
     const fold = e.target.closest('details.settings > summary');

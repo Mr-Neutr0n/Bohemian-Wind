@@ -541,7 +541,8 @@ def still_spells(data: pd.DataFrame, sensors: list, qcr: dict) -> pd.DataFrame:
     for label, f in qcr["flags"].items():
         bad = pd.Series(False, index=data.index)
         for name in FLAG_ORDER:
-            bad |= f[name]
+            if name in f:
+                bad |= f[name]
         qcr["valid"][label] = ~bad
     return pd.DataFrame(rows)
 
@@ -1042,7 +1043,9 @@ def main(argv=None, log=None):
                      "spell. The spells are listed in the workbook (Dead sensor spells).")
     fsum = flag_summary(qcr)
     for flag, what in (("range", "outside the physical limits (mean, minimum, maximum or gust, or the standard deviation)"),
-                       ("spike", "isolated spikes")):
+                       ("spike", "isolated spikes"),
+                       ("profile", "in weeks when the cup disagreed grossly with the cups at other heights (a scaling, wiring or "
+                                   "height-label fault)")):
         hit = fsum[fsum[flag] > 0]
         if len(hit):
             F.append(f"{int(hit[flag].sum()):,} record{'s' if hit[flag].sum() != 1 else ''} {what}, flagged '{flag}': "
