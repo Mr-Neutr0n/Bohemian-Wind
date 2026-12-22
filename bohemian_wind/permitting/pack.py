@@ -296,9 +296,11 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
 {_table(["Item", "Value"], [["Gross energy (no wakes, no losses)", f"{lay['gross_gwh']:.0f} GWh a year"],
         ["Wake loss", f"{lay['wake_loss_pct']:.1f} % ({lay['wake_model_name']})"],
         ["Other losses", f"{lay['other_loss_pct']:.1f} %"], ["Net energy, P50", f"{lay['p50_gwh']:.0f} GWh a year"],
-        ["Capacity factor", f"{100 * lay['capacity_factor']:.1f} %"],
-        ["P75 / P90, 10-year average", f"{u['p75_10_year']:.0f} / {u['p90_10_year']:.0f} GWh a year"],
-        ["P90, any single year", f"{u['p90_1_year']:.0f} GWh"]])}
+        ["Capacity factor", f"{100 * lay['capacity_factor']:.1f} %"]]
+        + ([["P75 and P90", u["instead"]]] if u.get("withheld") else             # complex terrain (energy.exceedance)
+           [["P75 / P90, 10-year average", f"{u['p75_10_year']:.0f} / {u['p90_10_year']:.0f} GWh a year"],
+            ["P90, any single year", f"{u['p90_1_year']:.0f} GWh"]]))}
+{f"<p>{_e(u['why'])}</p>" if u.get("withheld") else ""}
 <p>{_e(lay['estimate_note'])}</p>""")
     checks = list(dict.fromkeys((lay.get("warnings") or []) + ((lt or {}).get("cautions") or [])))
     if checks:

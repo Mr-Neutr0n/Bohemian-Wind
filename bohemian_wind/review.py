@@ -56,7 +56,10 @@ def figures(project) -> list:
         add("layout", "Wake loss", lay["wake_loss_pct"], f"{lay['wake_loss_pct']:.1f} %", "layout/layout.json")
         if lay.get("uncertainty"):
             add("layout", "Net energy, P50", lay["p50_gwh"], f"{lay['p50_gwh']:.1f} GWh a year", "layout/layout.json")
-            add("layout", "P90, 10-year average", lay["uncertainty"]["p90_10_year"], f"{lay['uncertainty']['p90_10_year']:.1f} GWh a year", "layout/layout.json")
+            if lay["uncertainty"].get("withheld"):          # complex terrain: no P75 or P90 (energy.exceedance)
+                add("layout", "P75 and P90", None, lay["uncertainty"]["instead"], "layout/layout.json")
+            else:
+                add("layout", "P90, 10-year average", lay["uncertainty"]["p90_10_year"], f"{lay['uncertainty']['p90_10_year']:.1f} GWh a year", "layout/layout.json")
         else:
             g = lay["range"]
             add("layout", "Net energy, indication (no wind measured)", lay["p50_gwh"],

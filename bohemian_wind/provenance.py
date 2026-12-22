@@ -76,7 +76,9 @@ def record(project) -> dict:
                     entry[k] = res[k]
             if step == "layout":
                 entry["losses"] = res.get("losses")
-                entry["uncertainty_pct"] = (res.get("uncertainty") or {}).get("sigma_pct")
+                entry["uncertainty_pct"] = (res.get("uncertainty") or {}).get("sigma_pct")       # None where it is held back
+                if (res.get("uncertainty") or {}).get("withheld"):
+                    entry["exceedance"] = res["uncertainty"]["instead"]
                 if res.get("cost"):
                     entry["cost"] = {k: res["cost"][k] for k in ("cost_of_energy_per_mwh", "currency", "link_m", "inputs", "method")}
             if step == "environment":

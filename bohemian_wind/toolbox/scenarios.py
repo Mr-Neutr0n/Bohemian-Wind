@@ -102,7 +102,8 @@ def run(a: dict, out: Path, log) -> dict:
         k = layouts.kept(p, n)
         f, s, c = k["figures"], k.get("screening") or {}, k.get("cost") or {}
         x, y = [q["x"] for q in k["positions"]], [q["y"] for q in k["positions"]]
-        d = {"name": n, "turbines": f["n_placed"], "capacity_mw": f["capacity_mw"], "net_gwh": f["p50_gwh"], "p90_gwh": k.get("p90_10_year_gwh"),
+        p90, no_p90 = layouts.p90(p, k)                    # None and the reason over complex terrain or with no mast
+        d = {"name": n, "turbines": f["n_placed"], "capacity_mw": f["capacity_mw"], "net_gwh": f["p50_gwh"], "p90_gwh": p90, "no_p90": no_p90,
              "wake_loss_pct": f["wake_loss_pct"], "noise_homes_over": s.get("noise_homes_over"), "flicker_homes_over": s.get("flicker_homes_over"),
              "links_km": (c["link_m"] if c.get("link_m") else cost.tree_length(x, y)) / 1000.0,
              "cost_per_mwh": c.get("cost_of_energy_per_mwh"), "currency": c.get("currency"), "screened": bool(s)}
@@ -115,7 +116,7 @@ def run(a: dict, out: Path, log) -> dict:
         return "not screened" if v is None else f"{v:,.{digits}f}"
     rows = [["Turbines"] + [d["turbines"] for d in data], ["Capacity, MW"] + [fmt(d["capacity_mw"]) for d in data],
             ["Net energy, GWh a year"] + [fmt(d["net_gwh"]) for d in data],
-            ["P90 over 10 years, GWh a year"] + ["no P90: wind not measured" if d["p90_gwh"] is None else fmt(d["p90_gwh"]) for d in data],
+            ["P90 over 10 years, GWh a year"] + [d["no_p90"] if d["p90_gwh"] is None else fmt(d["p90_gwh"]) for d in data],
             ["Wake loss, %"] + [fmt(d["wake_loss_pct"], 2) for d in data],
             ["Homes over the noise level"] + [fmt(d["noise_homes_over"], 0) for d in data],
             ["Homes over a flicker limit"] + [fmt(d["flicker_homes_over"], 0) for d in data],
