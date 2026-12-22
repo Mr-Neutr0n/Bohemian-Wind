@@ -2,9 +2,13 @@
 
 The aim is software a project developer can use without a wind analyst beside them, and a wind analyst can still trust.
 
-## One step per screen
+## What you want to do is the path
 
-Six steps, always in the same order, always in the rail on the left. Each screen opens on a bar that says where the step stands and holds the one button that runs it; the bar stays at the top while the page scrolls. Below it, the settings: open until the step has run, then folded into one line that says what the results were made with. The results fill the rest of the page. A result that an earlier step has overtaken, or whose own settings have changed since it ran, is marked *out of date* with the reason, and is never silently reused: the button runs the out-of-date steps before it first.
+The home screen asks what you would like to do and offers its tasks as workflows: explore a site, analyse wind data, compare wind flow, design a wind farm, check noise and shadow flicker at every home, compare scenarios, or a choice of your own steps. The guide in the right panel follows the chosen workflow, lists a calculation a step needs before it, and offers the next workflow at the end. *Run workflow* runs what the workflow needs that is missing or out of date, and never writes a report: reports are written from **Reports**, in Decide, each with what it holds, whether its calculations are up to date and the points still open. The overview never says a project is ready or complete: it counts the calculations up to date and, beside them, the points still open.
+
+## One calculation per screen
+
+Each calculation keeps its own screen, listed in the project explorer on the left. Each screen opens on a bar that says where the step stands and holds the one button that runs it; the bar stays at the top while the page scrolls. Below it, the settings: open until the step has run, then folded into one line that says what the results were made with. The results fill the rest of the page. A result that an earlier step has overtaken, or whose own settings have changed since it ran, is marked *out of date* with the reason, and is never silently reused: the button runs the out-of-date steps before it first.
 
 The whole rail, the project's own buttons included, fits a laptop window at 125 % scaling (about 550 pixels high). On a shorter window it gives up the second line of each step but the current one before it has to scroll.
 
@@ -31,5 +35,5 @@ A light, calm look by default: a soft grey plane, white cards without outlines, 
 | 3 Flow | Real-terrain tests of the linear model (Askervein, two-mast cross-prediction); roughness-change model; a second engine for steep terrain |
 | 4 Layout and energy | A turbine library of public generic classes; a true optimiser (TOPFARM); curtailment |
 | 5 Environment | Octave-band noise; realistic flicker with cloud statistics; a zone-of-visibility map |
-| 6 Permitting | Country checklists written with local counsel |
+| Reports | Country permit checklists, each with a source, a date and someone to keep it current; a version of the permitting evidence for a site without a mast |
 | App | A signed setup program for Windows (it exists, unsigned: [windows-installer.md](windows-installer.md)); setup programs for macOS and Linux; a hosted version for teams |

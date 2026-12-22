@@ -1,6 +1,6 @@
-# Worked example: one site from mast data to energy, noise and a permitting pack
+# Worked example: one site from mast data to energy, noise and its reports
 
-This page follows one site, **Demo Ridge**, through the six steps of Bohemian Wind. It explains what each step does, what it found and how to read the result. Every number and figure on the page comes from the demo project that ships with the application, so you can make the same run yourself and check each value.
+This page follows one site, **Demo Ridge**, through the calculations of the workflow *Design a wind farm*, then its reports. It explains what each step does, what it found and how to read the result. Every number and figure on the page comes from the demo project that ships with the application, so you can make the same run yourself and check each value.
 
 It is written for students, NGOs and anyone meeting wind resource assessment for the first time. The methods behind each step, with their defaults and their limits, are in [How each step works](workflow.md).
 
@@ -10,7 +10,7 @@ Numbers are from **Bohemian Wind 0.3.7-dev**; 0.3.8-dev, 0.3.9-dev and 0.3.10-de
 
 ## Make the same run yourself
 
-- **Windows:** install Bohemian Wind ([download](https://github.com/MugambiD/bohemian-wind/releases)), select **Try a demonstration**, then **Demo Ridge** at the foot of the list, then **Run all six steps**. It takes a few minutes. (The five demonstrations above it use real public measurements.)
+- **Windows:** install Bohemian Wind ([download](https://github.com/MugambiD/bohemian-wind/releases)), select **Try a demonstration**, then **Demo Ridge** at the foot of the list, then **Run workflow**; the permitting evidence is written from **Reports**. It takes a few minutes. (The five demonstrations above it use real public measurements.)
 - **Python:** from a copy of this repository, `python main.py demo demo-project --invented` builds Demo Ridge in the folder `demo-project` and runs every step.
 
 The demo needs no internet connection: its reference series and terrain come with it.
@@ -136,7 +136,7 @@ The demo's reference is invented too: it stands in for the NASA POWER monthly se
 - the wake model (1.0 %)
 - the other losses (2.0 %)
 
-Combined, they give 11.2 %. The wind also swings from year to year, by about 6 % in speed: averaged over ten years that brings the total to 11.6 %, and for any single year to 14.3 %. P90 is the value the energy should exceed in nine years out of ten, if these uncertainties are right.
+On this ridge no turbine stands in complex terrain. Where one does, the program gives no P75, no P90 and no uncertainty on the energy, and says they need an independent flow study: over steep ground its way of carrying the wind's uncertainty into the energy is not reliable. Combined, they give 11.2 %. The wind also swings from year to year, by about 6 % in speed: averaged over ten years that brings the total to 11.6 %, and for any single year to 14.3 %. P90 is the value the energy should exceed in nine years out of ten, if these uncertainties are right.
 
 **Try this.**
 
@@ -163,9 +163,9 @@ Combined, they give 11.2 %. The wind also swings from year to year, by about 6 %
 
 **Try this.** In the step 5 settings, enter the share of sunshine for each month and see how far the expected hours fall.
 
-## Step 6: Permitting pack
+## The permitting evidence (a report)
 
-One folder that a permitting authority, a land agent or a consultant can open without the application:
+Written from **Reports** (*Environmental and permitting evidence*): one folder that a permitting authority, a land agent or a consultant can open without the application. Its summary page starts with the points still open and the site topics nobody has checked yet. It holds:
 
 - turbine coordinates in latitude and longitude and in UTM, with ground elevation, hub and tip heights
 - the layout, the mast and the homes for GIS software (GeoJSON) and for Google Earth (KML and KMZ)

@@ -12,6 +12,14 @@ Nothing new is built on an out-of-date result. A step's button first runs again 
 
 Every data check and every permitting pack is written to a folder of its own. A second one on the same day gets the same name with a number after it, so a pack that has gone out is never written over and never mixed with files of a later one.
 
+## Workflows, calculations and reports
+
+The home screen's tasks are workflows: Explore a site, Analyse wind data, Compare wind flow, Design a wind farm, Check noise and shadow flicker at every home, Compare scenarios, and a choice of your own steps. Each is a list of what to open in order, kept in one place (`bohemian_wind/workflows.py`) and read by the screen, by `bohemian-wind workflows` and by the assistant. A calculation a step needs that has not run is listed before it. *Run workflow* runs the calculations the workflow needs that are missing or out of date, in order, and never writes a report. The choice is kept in the project file; no calculation reads it, so choosing one puts nothing out of date.
+
+*Up to date* says a run matches its inputs. It does not say the result is settled: the overview counts the calculations up to date and, beside them, the points still open, by stage, with the most serious first.
+
+**Reports.** Ten, each written from the results as they stand: site check record, wind resource analysis, measurements and data quality, wind flow and model comparison, layout and energy estimate, environmental and permitting evidence (the permitting pack), scenario comparison, decision record, project summary and full project report. Creating one runs no calculation; one whose calculations are out of date is held back, as Export does; every report lists its open points on its first page. `bohemian-wind reports FOLDER` lists them and where each stands; `--create KEY` writes one. A site without a mast has no measurement report, no Word report and no permitting evidence: its results stay on the screens and in each calculation's files.
+
 ## 1. Mast data
 
 **Does.** Recognises the logger format, merges overlapping files, and flags records as missing, conflicting, maintenance, no signal, out of range, inconsistent, stuck or spike. Flagged records are left out. Then: recovery by sensor and month, mean wind speed by height, shear, turbulence intensity, Weibull fit, wind rose, air density.
@@ -142,8 +150,8 @@ This is a first view, and every output says so. No record is checked, so sensor 
 
 The reports set out what the steps computed and nothing more. Every one carries the notice that it is a developer estimate, lists where the analysis departs from usual practice, and leaves the "Reviewed" and "Approved" fields of its document control empty for a person to fill.
 
-## 6. Permitting pack
+## Environmental and permitting evidence (the permitting pack)
 
-**Does.** Writes one folder, a new one each time: turbine coordinates (latitude and longitude, UTM, ground elevation, hub and tip heights above ground and above sea level), the layout as GeoJSON and KML, the record of siting rules, the noise and flicker tables and maps, and a summary page. Everything the earlier steps flagged to check before relying on the figures is repeated on the summary page. A screening that is out of date is left out, and the page says so and why; homes that could not be assessed are counted there and their list is in the folder.
+A report, written from Reports; it was the sixth step before. **Does.** Writes one folder, a new one each time: turbine coordinates (latitude and longitude, UTM, ground elevation, hub and tip heights above ground and above sea level), the layout as GeoJSON and KML, the record of siting rules, the noise and flicker tables and maps, and a summary page. Everything the earlier steps flagged to check before relying on the figures is repeated on the summary page. A screening that is out of date is left out, and the page says so and why; homes that could not be assessed are counted there and their list is in the folder. The summary page opens with the open points and the site topics nobody has checked yet (protected areas, heritage, airfields, telecoms, land rights, the grid), and names the evidence label of the model behind the energy, the noise and the flicker figures.
 
 **Stops at.** It supports a permit application. It replaces no study a permit needs and says nothing about what any country's law requires.
