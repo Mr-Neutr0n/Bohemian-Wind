@@ -295,6 +295,7 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
     doc = Report("Wind Resource Analysis", src.name, f"BR-WRA-{_slug(src.name)}-{date:%Y%m%d}",
                  [f"Met mast measurement, {_day(c['period'][0])} to {_day(c['period'][1])}"], date)
     doc.control(basis=_basis(src))
+    _open_points(doc, src.p, ("measure",))
     titles = ["Summary", "Introduction", "Site and mast", "Measurement setup", "Measurement data", "Wind statistics",
               "Turbulence, air density and climate", "Long-term correction", "Wind shear and hub heights", "Uncertainty",
               "Findings of the data checks", "Departures from usual practice", "The wind over the site", "Layout, energy and screening",
@@ -584,6 +585,20 @@ def _screening_extras(nz: dict, fl: dict) -> list:
     return rows
 
 
+def _open_points(doc, project, stages: tuple) -> None:
+    """Every report lists its open points on its first page: the stage reviews' points of the stages it covers."""
+    from .. import reporting  # noqa: PLC0415
+    pts = [p for _, p in reporting.open_points(project, stages)]
+    doc.cover_note(f"{len(pts)} point{'' if len(pts) == 1 else 's'} open, listed before the contents." if pts else "No open points recorded.")
+    doc.title("Open points")
+    if pts:
+        doc.bullets(pts[:12])
+        if len(pts) > 12:
+            doc.small(f"{len(pts) - 12} more in the full project report.")
+    else:
+        doc.small("None recorded.")
+
+
 def _stage_rows(src: Source) -> list:
     """One row per step of the analysis: its name, how far it is, and its main result so far."""
     p, c = src.p, src.clim
@@ -665,6 +680,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
     doc = Report("Wind Resource Analysis", src.name, f"BR-WRA-{_slug(src.name)}-{date:%Y%m%d}",
                  ["First view from monthly summary tables", f"Reported period {_day(c['period'][0])} to {_day(c['period'][1])}"], date)
     doc.control(basis=_basis(src))
+    _open_points(doc, src.p, ("measure",))
     titles = ["Summary", "What this analysis rests on", "Site and mast", "The reported data", "Wind statistics", "Long-term correction",
               "Wind shear and hub heights", "The wind over the site", "Layout, energy and screening", "Uncertainty", "Findings", "What is needed to firm this up", "Data sources"]
     doc.contents(titles)
@@ -899,6 +915,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     doc = Report("Micrositing and Energy Estimate", src.name, f"BR-MIC-{_slug(src.name)}-{date:%Y%m%d}",
                  [f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW (generic turbine class)"], date)
     doc.control(basis=_basis(src))
+    _open_points(doc, src.p, ("measure", "design"))
     titles = ["Summary", "Basis: the wind at the mast", "Terrain and wind map", "Siting rules and buildable area", "Layout",
               "Energy estimate", "Uncertainty and exceedance levels", "Noise and shadow flicker screening", "Points to check", "Files and data sources"]
     doc.contents(titles)
@@ -1059,6 +1076,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
     doc = Report("Project Wind Summary", src.name, f"BR-SUM-{_slug(src.name)}-{date:%Y%m%d}",
                  ["Measurement, wind map, layout and energy in one place"], date)
     doc.control(basis=_basis(src))
+    _open_points(doc, src.p, ("explore", "measure", "design", "decide"))
     titles = ["Where the project stands", "The measurement", "The long term", "The wind over the site", "Layout and energy",
               "Noise and shadow flicker", "What to check, and what comes next", "The documents and files"]
     doc.contents(titles)

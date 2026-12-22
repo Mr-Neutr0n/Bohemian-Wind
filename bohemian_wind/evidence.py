@@ -130,12 +130,12 @@ td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-ali
 <h1>{e(title)}: decision record</h1><div class="small">Written {made:%d %B %Y, %H:%M}. One page: what was asked, what is known, what is not.</div>
 <div class="notice">{e(notice)}</div>
 <h2>The question</h2><p>{e(question)}</p>
+<h2>Open points</h2><p class="small">Open before a decision rests on this.</p><ul>{opens}</ul>
 <h2>The figures, and where each comes from</h2><table><tr><th>Figure</th><th>Value</th><th>From</th></tr>{fact_rows}</table>
 <h2>What is known about the site</h2>
 <table><tr><th>Topic</th><th>State</th><th>Confidence</th><th>Source and cover</th><th>Note</th></tr>{rows}</table>
 <p class="small">"None mapped" means the source holds none: it is not a confirmation that none is there. There is no overall score: read the lines.</p>
 {assume_html}
-<h2>Open before a decision rests on this</h2><ul>{opens}</ul>
 <h2>Decision</h2><div class="box">{e(d.get('decision')) or '&nbsp;'}</div>
 <p class="small">Decided by: {e(d.get('by')) or '________________'} &nbsp; Date: {e(d.get('date')) or '____________'} &nbsp; Next review: {e(d.get('review')) or '____________'}</p>
 {'<h2>Trace</h2><ul class="small">' + traces + '</ul>' if traces else ''}

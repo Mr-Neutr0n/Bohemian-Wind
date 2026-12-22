@@ -197,6 +197,8 @@ td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-ali
 .notice{{border:1px solid #c9b26a;background:#fbf6e3;padding:8px 10px;margin:12px 0}}s{{color:#888}}</style></head><body>
 <h1>{e(project.s['name'])}: consolidated report</h1><div class="small">Written {made:%d %B %Y, %H:%M} by Bohemian Wind {e(__version__)}. Stage by stage, with the trace of every figure.</div>
 <div class="notice">{e(APP_NOTICE)}</div>
+<h2>Open points</h2>
+{"<ul>" + "".join(f"<li>{e(s['title'])}: {e(o)}</li>" for s in st for o in s["open"]) + "</ul>" if any(s["open"] for s in st) else "<p class='small'>None recorded.</p>"}
 {''.join(parts)}
 <h2>What is known about the site</h2>
 <table><tr><th>Topic</th><th>State</th><th>Confidence</th><th>Source</th><th>Note</th></tr>{ev_rows}</table>

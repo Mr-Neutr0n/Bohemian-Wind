@@ -189,3 +189,97 @@ def test_calculated_is_not_settled_at_kagbeni(tmp_path, monkeypatch):
     assert "outside its range" in o["energy_caution"]
     g = workflows.guide(p, "flow")
     assert g["progress"]["up_to_date"] == g["progress"]["total"] - 1                  # the model comparison has not run yet
+
+
+# ---------- doc 61, part 5: reports ----------
+
+FORBIDDEN = ("ready", "complete", "compliant", "approved", "energy yield assessment", "feasibility", "investment readiness")
+
+
+def test_the_reports_are_one_list_and_the_screen_reads_it():
+    from bohemian_wind import reporting
+    assert set(workflows.REPORT_TITLES) == set(reporting.KEYS) and len(reporting.KEYS) == 10
+    for w in workflows.listing():
+        assert w["report"]["key"] in reporting.KEYS
+    for key, title, holds, *_ in reporting.REPORTS:                      # [COMPLIANCE] no report calls itself any of these
+        assert not any(f in title.lower() for f in FORBIDDEN), title
+        assert not any(f in holds.lower() for f in FORBIDDEN if f != "complete"), holds
+    explorer = JS[JS.index("const EXPLORER = "):JS.index("const STATUS_WORD")]
+    assert "Permitting" not in explorer and "row('reports'" in JS
+    assert "Decide: [['scenarios', 'Compare scenarios'], ['reports', 'Reports']]" in JS
+    assert "view === 'reports' ? viewReports()" in JS and "data-rep=" in JS and "'/api/report'" in JS
+    assert "else if (what === 'create-report') { view = 'reports';" in JS
+
+
+def _site_check_run(p):
+    """A site check of the demonstration's own surroundings, with no map download and flat ground (no internet)."""
+    import json
+    from datetime import datetime
+    site, d = p.site(), 0.02
+    ring = [[site["lon"] - d, site["lat"] - d], [site["lon"] + d, site["lat"] - d], [site["lon"] + d, site["lat"] + d],
+            [site["lon"] - d, site["lat"] + d], [site["lon"] - d, site["lat"] - d]]
+    b = p.folder / "inputs_boundary.geojson"
+    b.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+                 "geometry": {"type": "Polygon", "coordinates": [ring]}}]}), encoding="utf-8")
+    out = p.folder / "tools" / f"site_check_{datetime.now():%Y%m%d-%H%M%S}"
+    toolbox.run("site_check", {"boundary": str(b), "map": "none", "terrain": "flat", "draw": False}, out=out, log=quiet)
+    return out
+
+
+def test_every_report_is_written_with_its_open_points_and_the_notice(run_demo):
+    """Each report of the list is written from Launakalana's results, holds its open points on its first page and the
+    screening notice, and runs no calculation; a report whose calculations are out of date is held back."""
+    import zipfile
+    from bohemian_wind import APP_NOTICE, reporting
+    p = run_demo
+    workflows.run_one(p, "compare", log=quiet)
+    st = reporting.status(p, "site_check")
+    assert not st["can_create"] and "site check" in st["why_not"]
+    _site_check_run(p)
+    before = {k: (p.result(k) or {}).get("at") for k in STEPS if k != "pack"}
+    for key in reporting.KEYS:
+        row = reporting.status(p, key)
+        assert row["can_create"] and row["up_to_date"], (key, row["why_not"])
+        made = reporting.create(p, key, log=quiet)
+        assert made["files"], key
+        first = p.folder / made["files"][0]
+        assert first.is_file(), (key, first)
+        if first.suffix == ".docx":
+            text = zipfile.ZipFile(first).read("word/document.xml").decode("utf-8")
+            assert "Open points" in text and ("open, listed before the contents" in text or "No open points recorded" in text)
+            assert "not an accredited or bankable" in text
+        else:
+            html = first.read_text(encoding="utf-8")
+            assert "Open points" in html, key
+            assert APP_NOTICE[:60] in html or "accredited or bankable" in html, key
+            for src in re.findall(r"""src=['"]([^'"]+)['"]""", html):            # every picture it shows is there
+                if not src.startswith(("data:", "http")):
+                    assert (first.parent / src).resolve().is_file(), (key, src)
+        assert reporting.status(p, key)["files"], key
+    after = {k: (p.result(k) or {}).get("at") for k in STEPS if k != "pack"}
+    assert after == before                                                    # writing a report ran no calculation
+    p.s["layout"]["hub_m"] = float(p.s["layout"]["hub_m"]) + 1               # the layout is now out of date
+    p.save()
+    held = reporting.status(p, "layout_energy")
+    assert not held["can_create"] and held["why_not"].startswith("Out of date")
+    with pytest.raises(reporting.ReportError):
+        reporting.create(p, "layout_energy", log=quiet)
+    p.s["layout"]["hub_m"] = float(p.s["layout"]["hub_m"]) - 1
+    p.save()
+    assert reporting.status(p, "layout_energy")["can_create"]
+
+
+def test_reports_from_the_command_line_the_assistant_and_a_project_left_on_the_pack(run_demo, capsys, tmp_path, monkeypatch):
+    import json
+    from bohemian_wind import mcp, reporting
+    from bohemian_wind.app import server as srv
+    assert reporting.main([str(run_demo.folder)]) == 0
+    out = capsys.readouterr().out
+    assert "Wind resource analysis" in out and "points open" in out
+    got = json.loads(mcp.call("reports", {"folder": str(run_demo.folder)}))
+    assert len(got["reports"]) == 10 and got["notice"]
+    assert "reports" in [t["name"] for t in mcp.TOOLS]
+    monkeypatch.setattr(srv, "CONFIG", tmp_path / "config.json")
+    (tmp_path / "config.json").write_text(json.dumps({"recent": [{"folder": str(run_demo.folder), "name": "L", "last_view": "pack"}]}), encoding="utf-8")
+    app = srv.App()
+    assert app.recent()[0]["last_view"] == "reports"

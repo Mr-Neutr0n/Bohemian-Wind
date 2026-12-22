@@ -80,6 +80,30 @@ def _sources(bld: dict | None) -> str:
     return " and ".join(names) + (f", fetched {bld['fetched']}" if bld and bld.get("fetched") else "") if names else "open data"
 
 
+def _open_block(project) -> str:
+    """The summary page's first block after the notice: the open points, and what nobody has checked yet."""
+    from .. import decide, reporting  # noqa: PLC0415
+    from .. import evidence as ev  # noqa: PLC0415
+    topics = [x for x in decide.lines(project)
+              if x["key"] in ("protected", "heritage", "aviation", "telecom", "land_rights", "grid") and x["state"] in (ev.UNKNOWN, ev.NONE_MAPPED)]
+    unchecked = [f"{x['topic']} ({x['state']})" for x in topics]
+    pts = [p for _, p in reporting.open_points(project, ("explore", "design"))
+           if not any(p.startswith(x["topic"] + ":") for x in topics)]        # said once, in the list of what nobody checked
+    out = "<div class='flag'><b>Open points</b><ul>" + ("".join(f"<li>{_e(x)}</li>" for x in pts) or "<li>None recorded.</li>") + "</ul></div>"
+    if unchecked:
+        out += ("<div class='flag'><b>Not checked by anyone yet</b><p>" + _e("; ".join(unchecked)) + ". This pack shows what the "
+                "maps and the screening hold; it is not a check of these topics, and \"none mapped\" is not \"none there\".</p></div>")
+    return out
+
+
+def _labels(project) -> dict:
+    """The evidence label of each model the pack's figures rest on; the energy takes the least tested of flow and wake."""
+    from .. import assumptions, review  # noqa: PLC0415
+    lab = {m["family"]: m["label"] for m in assumptions.models_used(project)}
+    lab["energy"] = review._weakest_label([lab.get("flow"), lab.get("wake")]) or ""
+    return lab
+
+
 def _incomplete(missing: list) -> str:
     """The flag at the top of the summary when the pack lacks a file its results point to. A screening never run
     is a different thing, and is said in its own section."""
@@ -232,10 +256,11 @@ def build(project, log=print) -> dict:
 
     # 5 summary page
     u = lay["uncertainty"]
+    labels = _labels(project)
     mz = utm(site["lat"], site["lon"])
     tiles = [(f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW", "Turbines (generic class)"), (f"{lay['capacity_mw']:.1f} MW", "Installed capacity"),
              (f"{t['hub_m']:g} m / {t['tip_height_m']:g} m", "Hub height / blade tip height"),
-             (f"{lay['p50_gwh']:.0f} GWh/yr", "Net energy, P50 (developer estimate)")]
+             (f"{lay['p50_gwh']:.0f} GWh/yr", f"Net energy, P50 (developer estimate) · {labels.get('energy', '')}")]
     rows_t = [[p["id"], f"{p['lat']:.6f}", f"{p['lon']:.6f}", p["utm_zone"], f"{p['easting']:.0f}", f"{p['northing']:.0f}",
                f"{p['ground_elev_m']:.0f}", f"{p['tip_amsl_m']:.0f}"] for p in lay["positions"]]
     sec = [f"""<header><div>{'<img src="logo.png" alt="Bohemian Renewables">' if LOGO.is_file() else f'<b>{_e(ORG)}</b>'}</div>
@@ -247,6 +272,7 @@ calculations. This pack does not replace the environmental and social impact ass
 flicker studies, aviation clearance or grid studies that a permit may need, and it makes no statement about what
 the law requires. Turbine positions are indicative and may change.</div>
 {_incomplete(missing)}
+{_open_block(project)}
 <div class="tiles">{''.join(f"<div class='tile'><b>{_e(a)}</b><span>{_e(b)}</span></div>" for a, b in tiles)}</div>"""]
     sec.append(f"""<h2>1. Site and measurement</h2>
 <p>Met mast at {site['lat']:.6f}, {site['lon']:.6f} (WGS 84; UTM zone {mz['zone']}{mz['hemisphere']}, {mz['easting']:.0f} E,
@@ -284,7 +310,7 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
         sec.append(f"""<h2>{n}. Noise screening</h2>
 <p>{nz['n_receptors']:,} homes assessed; {nz['over_limit']:,} above the {nz['limit_dba']:g} dB(A) level used here
 ({nz['over_limit_with_uncertainty']:,} with a {nz['uncertainty_db']:g} dB allowance). Sound power {nz['sound_power_dba']:g} dB(A) per turbine.
-Method: {_e(nz['method'])}.</p>""")
+Method: {_e(nz['method'])}. Evidence label: {_e(labels.get('noise', ''))}.</p>""")
         if nz.get("terrain"):
             nt = nz["terrain"]
             sec.append(f"<p>Terrain: the corrections of the Institute of Acoustics' Good Practice Guide raise the level by 3 dB on paths "
@@ -326,7 +352,7 @@ Method: {_e(nz['method'])}.</p>""")
 <p>{fl['with_any_flicker']:,} of {fl['n_receptors']:,} homes could see flicker; {fl['over_limit']:,} exceed {fl['limit_hours_year']:g} hours a year or
 {fl['limit_min_day']:g} minutes a day in the astronomical worst case (sun always shining, rotor always turning and facing the
 sun, {"no tree or wall in between; the hills taken into account" if fl.get("terrain_hides") else "nothing in between"}). Real flicker is a fraction of this. Stopping turbines whenever a home could be affected would cost at most
-{fl['shutdown_upper_bound_pct']:.2f} % of operating time. Method: {_e(fl['method'])}.</p>""")
+{fl['shutdown_upper_bound_pct']:.2f} % of operating time. Method: {_e(fl['method'])}. Evidence label: {_e(labels.get('flicker', ''))}.</p>""")
         if fl.get("expected"):
             ex, bud = fl["expected"], fl.get("budget")
             sec.append(f"<p>Expected case: at most {ex['highest_hours']:.0f} hours a year at a home. {_e(ex['method'][0].upper() + ex['method'][1:])}."

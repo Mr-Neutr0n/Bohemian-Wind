@@ -108,7 +108,7 @@ class Report:
             p.add_run().add_picture(str(LOGO), width=Cm(9.5))
         self._para(f"{self.date:%B %Y}", align="center", italic=True, size=11, colour=GREY, after=60)
         self.flag(NOTICE)
-        self.page_break()
+        self._cover_end = self.page_break()
 
     def control(self, prepared: str = "Bohemian Wind", basis: list | None = None) -> None:
         """Document control and what the document rests on."""
@@ -128,9 +128,23 @@ class Report:
             self._para(f"{i}    {t}", after=2)
         self.page_break()
 
-    def page_break(self) -> None:
+    def page_break(self):
         from docx.enum.text import WD_BREAK  # noqa: PLC0415
-        self.doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+        p = self.doc.add_paragraph()
+        p.add_run().add_break(WD_BREAK.PAGE)
+        return p
+
+    def cover_note(self, text: str) -> None:
+        """A line on the cover, under the notice: how many points are open and where they are listed."""
+        from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: PLC0415
+        from docx.shared import Pt  # noqa: PLC0415
+        end = getattr(self, "_cover_end", None)
+        if end is None:
+            return
+        p = end.insert_paragraph_before()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(10), Pt(0)
+        self._run(p, text, bold=True, size=10, colour=NAVY)
 
     def title(self, text: str) -> None:
         """A heading outside the numbering (document control, contents)."""

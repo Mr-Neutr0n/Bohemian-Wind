@@ -160,7 +160,7 @@ class App:
 
     # ---------- recent projects ----------
 
-    VIEWS = ("home", "overview", "scenarios", "compare", "sitemap", "data", "longterm", "map", "layout", "environment", "pack")
+    VIEWS = ("home", "overview", "scenarios", "compare", "sitemap", "data", "longterm", "map", "layout", "environment", "pack", "reports")
 
     def _stored(self) -> list:
         try:
@@ -198,8 +198,9 @@ class App:
             except (OSError, json.JSONDecodeError):
                 res = {}
             out.append({"folder": r["folder"], "name": r.get("name") or Path(r["folder"]).name, "index": i,
-                        "last_view": r.get("last_view") if r.get("last_view") in self.VIEWS else "home",
+                        "last_view": "reports" if r.get("last_view") == "pack" else r.get("last_view") if r.get("last_view") in self.VIEWS else "home",
                         "opened": r.get("opened"), "steps_done": sum(1 for s in STEPS if res.get(s)),
+                        "calcs_run": sum(1 for s in STEPS if s != "pack" and res.get(s)),
                         "preview": self._preview(r["folder"]) is not None})
         return out
 
@@ -343,6 +344,19 @@ class App:
         if not steps:
             raise ProjectError("Every calculation of this workflow is up to date. Create a report, or run it again from the menu.")
         return self.start(steps)
+
+    def create_report(self, body: dict) -> dict:
+        """Write one report now; it runs no calculation and holds back what is out of date."""
+        from .. import reporting  # noqa: PLC0415
+        if self.busy():
+            raise ProjectError("A run is in progress. Wait for it to finish.")
+        project = self.need_project()
+        with self.lock:
+            try:
+                made = reporting.create(project, str(body.get("key") or ""), log=lambda m: None)
+            except reporting.ReportError as e:
+                raise ProjectError(str(e)) from e
+        return {"made": made, "reports": reporting.status(project), "state": self.state()}
 
     def set_workflow(self, body: dict) -> dict:
         from .. import workflows  # noqa: PLC0415
@@ -834,6 +848,9 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: sitemap.data(self.app.need_project()))
         elif path == "/api/tools":
             self._api(lambda: self.app.tools())
+        elif path == "/api/reports":
+            from .. import reporting  # noqa: PLC0415
+            self._api(lambda: {"reports": reporting.status(self.app.need_project())})
         elif path == "/api/prefill":          # a tool opened from a project starts with the project's files
             from .. import workflows  # noqa: PLC0415
             q = urllib.parse.parse_qs(url.query)
@@ -887,6 +904,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/baseline": lambda: app.baseline_action(body),
             "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start(body.get("steps") or [body.get("step")]),
             "/api/workflow": lambda: app.set_workflow(body),
+            "/api/report": lambda: app.create_report(body),
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
             "/api/sitemap": lambda: app.sitemap_action(body),
