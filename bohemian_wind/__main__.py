@@ -5,6 +5,7 @@
     python -m bohemian_wind desktop              as an installed program: no console, one copy, its own window (--quit stops it)
     python -m bohemian_wind demo FOLDER          a demonstration on public data in FOLDER, every step run (--site, --invented)
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
+    python -m bohemian_wind workflows [FOLDER]   the workflows by goal, or where a project's workflow stands (run --workflow NAME)
     python -m bohemian_wind results FOLDER       what the project holds, as JSON: status and main figures of every step
     python -m bohemian_wind layout ...           scenarios: keep, make from another, restore, rename, compare (see: layout --help)
     python -m bohemian_wind overview FOLDER      where the project stands and the next investigation, with its reason
@@ -28,7 +29,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows")
 
 
 def main(argv=None) -> int:
@@ -58,6 +59,9 @@ def main(argv=None) -> int:
     if argv[0] == "bench":
         from .bench import main as bench_main
         return bench_main(argv[1:])
+    if argv[0] == "workflows":
+        from .workflows import main as workflows_main
+        return workflows_main(argv[1:])
     if argv[0] == "mcp":
         from .mcp import main as mcp_main
         return mcp_main()
@@ -90,6 +94,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="run steps of a project")
     r.add_argument("folder")
     r.add_argument("steps", nargs="*")
+    r.add_argument("--workflow", default=None, help="run only the calculations this workflow needs that are missing or out of date "
+                   "(explore, measure, flow, farm, impact, compare, own); see: bohemian-wind workflows")
     o = sub.add_parser("results", help="status and main figures of every step, as JSON")
     o.add_argument("folder")
     c = sub.add_parser("check", help="daily intake, once")
@@ -120,6 +126,11 @@ def main(argv=None) -> int:
             say(f"Demo project ready in {project.folder}")
             return 0
         project = Project.open(args.folder)
+        if args.cmd == "run" and args.workflow:
+            from . import workflows
+            ran = workflows.run(project, args.workflow, log=say)
+            say("Ran: " + (", ".join(ran) or "nothing, every calculation of this workflow is up to date") + ".")
+            return 0
         if args.cmd == "run":
             for step in (args.steps or STEPS):
                 say(f"--- {step} ---")

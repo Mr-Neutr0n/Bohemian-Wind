@@ -7,6 +7,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Workflows by goal: the six tasks of the home screen, and a choice of your own steps, each a list of what to open in order, shared by the screen, the command line (`workflows`, `run FOLDER --workflow NAME`) and the assistant interface.
+- A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly output, mast time series, boundary and settings.
 - Five demonstrations on real, public wind measurements: Sujawal (Pakistan), Mpika (Zambia), Adigala (Ethiopia), Kagbeni (Nepal) and Launakalana (Papua New Guinea), each on a different kind of ground and ready to run every step offline.
 - Scenarios: keep a layout, make a new one from it with turbines removed or moved, compare them, rename them and restore any of them without running it again; each remembers the one it came from.
 - Choose a turbine and remove it in a new scenario: a preliminary figure shows at once, and the original stays as it was.

@@ -1843,10 +1843,25 @@
       <p class="hint">Saved in ${esc(rec.folder)} with a record of this run (run.json): the inputs, a mark of every input file, and the versions used (Bohemian Wind ${esc((rec.versions || {}).bohemian_wind || '')}). <button class="btn quiet" type="button" data-act="reveal-tool" data-folder="${esc(rec.folder)}">Open the folder</button></p>`);
     return h;
   }
+  // A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly
+  // output, time series, boundary, position and settings. Only what exists, and never over what was typed.
+  const PREFILLED = {};
+  async function prefillTool(key) {
+    const p = S.project, mark = p ? key + '|' + p.folder : '';
+    if (!p || PREFILLED[mark]) return;
+    PREFILLED[mark] = true;
+    let r;
+    try { r = await api('/api/prefill?tool=' + encodeURIComponent(key)); } catch (e) { return; }
+    const vals = toolValues[key] || (toolValues[key] = {});
+    let n = 0;
+    Object.entries(r.values || {}).forEach(([k, v]) => { if (vals[k] === undefined || vals[k] === '') { vals[k] = v; n++; } });
+    if (n && view === 'tool:' + key) { toast(`Filled in from ${p.name}: ${n} input${n > 1 ? 's' : ''}. Change any of them before running.`); render(true); }
+  }
   function viewTool(key) {
     if (!TB) return '<div class="page"><p class="loading">Opening the toolbox ...</p></div>';
     const t = TB.tools.find(x => x.key === key);
     if (!t) return '<div class="page"><p class="note">That tool is not in this version.</p></div>';
+    if (S.project) setTimeout(() => prefillTool(key), 0);
     const vals = toolValues[key] || (toolValues[key] = {});
     const running = !!(job && job.status === 'running' && job.tool === key), busy = !!(job && job.status === 'running');
     const basic = t.params.filter(p => !p.advanced), adv = t.params.filter(p => p.advanced);

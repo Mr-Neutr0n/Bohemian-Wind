@@ -85,6 +85,11 @@ TOOLS = [
      "description": "A question about a project answered from its completed runs, every figure with the run it comes from. It may "
                     "propose a scenario; it never runs one or changes a number.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "question": {"type": "string"}}, "required": ["folder", "question"]}},
+    {"name": "list_workflows",
+     "description": "The workflows by goal (the six tasks of the home screen, and the user's own steps): what each opens, "
+                    "in order, and the report it ends with. With a project folder: the project's workflow, where each "
+                    "item stands, and what 'Run workflow' would run.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}}},
     {"name": "list_tools",
      "description": "The engineering tools that run on their own, without a project: mast analysis, noise, shadow flicker, "
                     "site check and more. Each with its inputs. Use run_tool to run one.",
@@ -131,6 +136,11 @@ def call(name: str, args: dict) -> str:
         rec = toolbox.run(str(args.get("tool") or ""), args.get("inputs") or {}, out=args.get("out") or None,
                           log=lines.append, example=bool(args.get("example")))
         return json.dumps(_short(rec), indent=1, default=str)[:MAX_TEXT]
+    if name == "list_workflows":
+        from . import workflows  # noqa: PLC0415
+        if args.get("folder"):
+            return json.dumps(_short(workflows.guide(Project.open(str(args["folder"])))), indent=1, default=str)[:MAX_TEXT]
+        return json.dumps({"workflows": workflows.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "list_models":
         from . import models  # noqa: PLC0415
         return json.dumps({"models": models.catalogue(args.get("family") or None), "notice": APP_NOTICE}, indent=1)[:MAX_TEXT]
