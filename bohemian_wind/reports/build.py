@@ -14,7 +14,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .. import __version__
+from .. import __version__, issuer
+from ..energy.wakes import WAKE_MODELS
 from ..terrain import utm
 from . import figures as fg
 from .kit import NOTICE, Report
@@ -142,6 +143,9 @@ class Source:
         if elev is not None:
             rows.append(("Ground elevation", f"about {elev:.0f} m above sea level"
                          + ("" if s.get("elevation_m") is not None else " (from the terrain model)")))
+        basis = (_tables(self.clim) or {}).get("position_basis")        # "surveyed", or "inferred from ...": said wherever the position is
+        if basis:
+            rows.insert(0, ("Position taken from", basis))
         return rows
 
 
@@ -275,7 +279,7 @@ def _long_term(doc, src: Source) -> None:
                  "One reanalysis is one view of the long term. The correction was not checked against a second reference or a "
                  "nearby long-term station; the uncertainty carries a term for this.")
     else:
-        doc.flag("No long-term correction has been made (step 2 has not been run, or is out of date). The figures of this report are "
+        doc.flag("No long-term correction has been made (it has not been run, or is out of date). The figures of this report are "
                  "those of the measured period.", label="Check:")
 
 
@@ -284,7 +288,7 @@ def _long_term(doc, src: Source) -> None:
 def wind_resource(project, path, date: datetime | None = None) -> Path:
     src = Source(project)
     if not src.clim:
-        raise ValueError("Run step 1 (mast data) first: the wind resource analysis is written from its results.")
+        raise ValueError("Check the mast data first: the wind resource analysis is written from its results.")
     if _tables(src.clim):
         return _wind_resource_from_tables(src, path, date)
     c, d, lt = src.clim, src.data, src.lt
@@ -292,8 +296,8 @@ def wind_resource(project, path, date: datetime | None = None) -> Path:
     top = c["height_m"]
     alpha, alpha_note = src.alpha()
     mean, mean_what = src.lt_mean()
-    doc = Report("Wind Resource Analysis", src.name, f"BR-WRA-{_slug(src.name)}-{date:%Y%m%d}",
-                 [f"Met mast measurement, {_day(c['period'][0])} to {_day(c['period'][1])}"], date)
+    doc = Report("Wind Resource Analysis", src.name, f"WRA-{_slug(src.name)}-{date:%Y%m%d}",
+                 [f"Met mast measurement, {_day(c['period'][0])} to {_day(c['period'][1])}"], date, by=issuer.details(src.p))
     doc.control(basis=_basis(src))
     _open_points(doc, src.p, ("measure",))
     titles = ["Summary", "Introduction", "Site and mast", "Measurement setup", "Measurement data", "Wind statistics",
@@ -614,20 +618,20 @@ def _stage_rows(src: Source) -> list:
     mean, what = src.lt_mean()
     lt, wm, lay, env = src.lt, src.map, src.lay, src.env
     return [
-        ["1 Mast data", state("data"), f"{c['mean_ws']:.2f} m/s at {c['height_m']:g} m over the valid time; {c['recovery_pct']:.0f} % of the period valid"
+        ["Mast data", state("data"), f"{c['mean_ws']:.2f} m/s at {c['height_m']:g} m over the valid time; {c['recovery_pct']:.0f} % of the period valid"
          + ("; from summary tables" if _tables(c) else "")],
-        ["2 Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m (factor {lt['factor']:.3f})" if lt else "–"],
-        ["3 Wind map", state("map"), f"{wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s at {wm['height_m']:g} m, {ENGINES.get(wm['engine'], wm['engine'])}; "
+        ["Long-term correction", state("longterm"), f"{lt['long_term']:.2f} m/s at {c['height_m']:g} m (factor {lt['factor']:.3f})" if lt else "–"],
+        ["Wind map", state("map"), f"{wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s at {wm['height_m']:g} m, {ENGINES.get(wm['engine'], wm['engine'])}; "
                                      "Google Earth file written" if wm else "–"],
-        ["4 Layout and energy", state("layout"), f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW; net P50 {lay['p50_gwh']:.1f} GWh a year" if lay else "–"],
-        ["5 Noise and shadow flicker", state("environment"), f"{env['noise']['over_limit']:,} of {env['noise']['n_receptors']:,} homes above the noise level used" if env else "–"],
+        ["Layout and energy", state("layout"), f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW; net P50 {lay['p50_gwh']:.1f} GWh a year" if lay else "–"],
+        ["Noise and shadow flicker", state("environment"), f"{env['noise']['over_limit']:,} of {env['noise']['n_receptors']:,} homes above the noise level used" if env else "–"],
     ]
 
 
 def _stages(doc, src: Source) -> None:
-    doc.table(["Step", "Stage reached", "Result so far"], _stage_rows(src), widths=[4.0, 3.9, 8.0],
+    doc.table(["Calculation", "Stage reached", "Result so far"], _stage_rows(src), widths=[4.0, 3.9, 8.0],
               caption="How far the analysis has been taken", numeric_from=None, size=8)
-    doc.note("This report is written again after every step, and always shows the steps run so far. A step marked out of date rests "
+    doc.note("This report is written again after every calculation, and always shows those run so far. One marked out of date rests "
              "on settings or data that have changed since it ran.")
 
 
@@ -635,8 +639,8 @@ def _site_wind(doc, src: Source, note: str = "") -> None:
     """The wind map as a report section's body, when step 3 has been run."""
     wm = src.map
     if not wm:
-        doc.p("The wind map is out of date and is not shown: run step 3 again. Until then the results above hold at the mast only."
-              if src.p.result("map") else "No wind map has been made yet (step 3). Until then the results above hold at the mast only.")
+        doc.p("The wind map is out of date and is not shown: run the wind map again. Until then the results above hold at the mast only."
+              if src.p.result("map") else "No wind map has been made yet. Until then the results above hold at the mast only.")
         return
     doc.p(f"The mast's long-term wind was carried over {wm['area_km2']:.0f} km² of terrain with {ENGINES.get(wm['engine'], wm['engine'])}. At "
           f"{wm['height_m']:g} m above ground the mean wind speed runs from {wm['min_ws']:.1f} to {wm['max_ws']:.1f} m/s over the map. "
@@ -656,15 +660,15 @@ def _later_steps(doc, src: Source) -> None:
               "rules, the positions and the uncertainty in full.")
         doc.kv(_energy_rows(lay), caption="Energy estimate of the indicative layout")
     else:
-        doc.p("The layout and its energy estimate are out of date and are not shown: run step 4 again." if src.p.result("layout")
-              else "No layout or energy estimate has been made yet (step 4).")
+        doc.p("The layout and its energy estimate are out of date and are not shown: run Layout and energy again." if src.p.result("layout")
+              else "No layout or energy estimate has been made yet.")
     if env:
         nz, fl = env["noise"], env["flicker"]
         doc.p(f"Noise and shadow flicker were screened for {nz['n_receptors']:,} homes: {nz['over_limit']:,} are above the {nz['limit_dba']:g} dB(A) "
               f"level used, and {fl['over_limit']:,} exceed a shadow flicker limit in the astronomical worst case.")
     else:
-        doc.p("The noise and shadow flicker screening is out of date and is not shown: run step 5 again." if src.p.result("environment")
-              else "Noise and shadow flicker have not been screened yet (step 5).")
+        doc.p("The noise and shadow flicker screening is out of date and is not shown: run Noise and shadow flicker again." if src.p.result("environment")
+              else "Noise and shadow flicker have not been screened yet.")
 
 
 def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) -> Path:
@@ -677,8 +681,8 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
     top = c["height_m"]
     alpha, alpha_note = src.alpha()
     mean, mean_what = src.lt_mean()
-    doc = Report("Wind Resource Analysis", src.name, f"BR-WRA-{_slug(src.name)}-{date:%Y%m%d}",
-                 ["First view from monthly summary tables", f"Reported period {_day(c['period'][0])} to {_day(c['period'][1])}"], date)
+    doc = Report("Wind Resource Analysis", src.name, f"WRA-{_slug(src.name)}-{date:%Y%m%d}",
+                 ["First view from monthly summary tables", f"Reported period {_day(c['period'][0])} to {_day(c['period'][1])}"], date, by=issuer.details(src.p))
     doc.control(basis=_basis(src))
     _open_points(doc, src.p, ("measure",))
     titles = ["Summary", "What this analysis rests on", "Site and mast", "The reported data", "Wind statistics", "Long-term correction",
@@ -740,8 +744,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
 
     # 3 site
     doc.h1(titles[2])
-    doc.kv(src.position_rows() + ([("Position taken from", t["position_basis"])] if t.get("position_basis") else [])
-           + ([("Terrain within the map area", f"{wm['elev_min']:.0f} to {wm['elev_max']:.0f} m above sea level; "
+    doc.kv(src.position_rows() + ([("Terrain within the map area", f"{wm['elev_min']:.0f} to {wm['elev_max']:.0f} m above sea level; "
                                                f"{wm['steep_share_pct']:.0f} % of the ground steeper than 30 %")] if wm else []),
            caption="Position of the mast")
     if wm and wm.get("complex_terrain"):
@@ -838,7 +841,7 @@ def _wind_resource_from_tables(src: Source, path, date: datetime | None = None) 
                  "The calibration certificates and the maintenance log, with the cause of every gap.",
                  "A wind vane, a thermometer and a barometer on the mast if it has none: direction, air density and stability cannot be measured without them.",
                  "Twelve months in a row with good recovery; until then the seasons not measured rest on the reanalysis.",
-                 "Then: step 1 of Bohemian Wind on the records, and this report written again from them."])
+                 "Then: the mast data check of Bohemian Wind on the records, and this report written again from them."])
     doc.p("An independent assessor would ask for the same before a financing decision.")
 
     # 12 sources
@@ -908,13 +911,13 @@ def _energy_rows(lay: dict) -> list:
 def micrositing(project, path, date: datetime | None = None) -> Path:
     src = Source(project)
     if not src.lay:
-        raise ValueError("Run step 4 (layout and energy) first: the micrositing report is written from its results.")
+        raise ValueError("Run Layout and energy first: the micrositing report is written from its results.")
     lay, wm, c = src.lay, src.map or {}, src.clim
     t = lay["turbine"]
     date = date or datetime.now()
     f = project.folder
-    doc = Report("Micrositing and Energy Estimate", src.name, f"BR-MIC-{_slug(src.name)}-{date:%Y%m%d}",
-                 [f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW (generic turbine class)"], date)
+    doc = Report("Micrositing and Energy Estimate", src.name, f"MIC-{_slug(src.name)}-{date:%Y%m%d}",
+                 [f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW (generic turbine class)"], date, by=issuer.details(src.p))
     doc.control(basis=_basis(src))
     _open_points(doc, src.p, ("measure", "design"))
     held = bool((lay.get("uncertainty") or {}).get("withheld"))     # complex terrain: no P75, no P90 (energy.exceedance)
@@ -993,7 +996,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
     if wc:
         doc.table(["Wake model", "Wake loss, %", "Net P50, GWh a year"],
                   [[f"{lay['wake_model_name']} (used)", f"{lay['wake_loss_pct']:.1f}", f"{lay['p50_gwh']:.1f}"]]
-                  + [[k, f"{v['wake_loss_pct']:.1f}", f"{v['p50_gwh']:.1f}"] for k, v in wc.items()],
+                  + [[WAKE_MODELS.get(k, k), f"{v['wake_loss_pct']:.1f}", f"{v['p50_gwh']:.1f}"] for k, v in wc.items()],
                   widths=[8, 4, 4], caption="The same layout with other wake models")
     mc = lay.get("mast_wind_ceiling")
     if mc:
@@ -1047,7 +1050,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
         if env.get("cautions"):
             doc.flag(env["cautions"], label="Check:")
     else:
-        doc.p("Not included: the noise and shadow flicker screening (step 5) has not been run for this layout, or is out of date.")
+        doc.p("Not included: the noise and shadow flicker screening has not been run for this layout, or is out of date.")
 
     doc.h1(titles[8])
     checks = list(dict.fromkeys((lay.get("warnings") or []) + (wm.get("warnings") or [])))
@@ -1071,7 +1074,7 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
                                          f"set to the P50 (wind speeds x {hr['factor']:.3f}), for hybrid design tools"))
     if hr.get("measured_csv"):
         files.append((hr["measured_csv"], "The same for every hour the mast measured, logger time"))
-    files.append(("permitting/", "Permitting support pack, once step 6 has been run"))
+    files.append(("permitting/", "Permitting support pack, once it has been created from Reports"))
     doc.table(["In the project folder", "What it holds"], [list(x) for x in files], widths=[5.5, 10.4], caption="Files that go with this report", numeric_from=None)
     credits = list(dict.fromkeys((wm.get("credits") or []) + ([src.lt["credit"]] if src.lt and src.lt.get("credit") else [])))
     doc.bullets(credits + [f"Software: Bohemian Wind v{__version__}, open source (MIT licence); wake models through PyWake (DTU Wind Energy, MIT licence)."])
@@ -1085,12 +1088,12 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
 def summary(project, path, date: datetime | None = None) -> Path:
     src = Source(project)
     if not src.clim:
-        raise ValueError("Run step 1 (mast data) first.")
+        raise ValueError("Check the mast data first.")
     c, d, lt, wm, lay, env = src.clim, src.data, src.lt, src.map, src.lay, src.env
     date = date or datetime.now()
     f = project.folder
-    doc = Report("Project Wind Summary", src.name, f"BR-SUM-{_slug(src.name)}-{date:%Y%m%d}",
-                 ["Measurement, wind map, layout and energy in one place"], date)
+    doc = Report("Project Wind Summary", src.name, f"SUM-{_slug(src.name)}-{date:%Y%m%d}",
+                 ["Measurement, wind map, layout and energy in one place"], date, by=issuer.details(src.p))
     doc.control(basis=_basis(src))
     _open_points(doc, src.p, ("explore", "measure", "design", "decide"))
     titles = ["Where the project stands", "The measurement", "The long term", "The wind over the site", "Layout and energy",
@@ -1101,7 +1104,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
     doc.h1(titles[0])
     done = [("Mast data read from summary tables (no record checked)" if _tables(c) else "Mast data checked", bool(d)), ("Long-term correction", bool(lt)), ("Wind map", bool(wm)), ("Layout and energy", bool(lay)),
             ("Noise and shadow flicker screening", bool(env))]
-    doc.table(["Step", "Status"], [[a, "Done" if b else "Not yet, or out of date"] for a, b in done], widths=[9, 6.9], caption="Steps of the analysis", numeric_from=None)
+    doc.table(["Calculation", "Status"], [[a, "Done" if b else "Not yet, or out of date"] for a, b in done], widths=[9, 6.9], caption="Calculations of the project", numeric_from=None)
     rows = [(f"Long-term mean wind speed at {c['height_m']:g} m", f"{mean:.2f} m/s ({what})"),
             ("Measured", f"{_day(c['period'][0])} to {_day(c['period'][1])}; {c['recovery_pct']:.1f} % valid data")]
     if lay:
@@ -1143,7 +1146,9 @@ def summary(project, path, date: datetime | None = None) -> Path:
     elif lt:
         doc.p(f"Set against {lt.get('credit', 'a reanalysis reference').split(': ', 1)[-1].rstrip('.')} for {lt['lt_years'][0]} to {lt['lt_years'][1]}, the measured months "
               f"were {abs(100 * (1 / lt['factor'] - 1)):.1f} % {'windier' if lt['factor'] < 1 else 'calmer'} than the long term. The long-term factor is "
-              f"{lt['factor']:.3f} (monthly correlation r = {lt['r']:.2f}, {lt['months']} months), giving {lt['long_term']:.2f} m/s at {lt['height_m']:g} m.")
+              f"{lt['factor']:.3f} (monthly correlation r = {lt['r']:.2f}, {lt['months']} months), giving {lt['long_term']:.2f} m/s at {lt['height_m']:g} m."
+              + (f" The record covers {int(c['calendar_months'])} of the 12 calendar months, so this difference holds two things: the season that "
+                 "was not measured, and how these months compared with the same months of other years." if 0 < int(c.get("calendar_months") or 12) < 12 else ""))
         if lt.get("second"):
             doc.p(f"A second reference ({lt['second']['what'].split(':')[0]}) gives {lt['second']['long_term']:.2f} m/s, "
                   f"{lt['second']['difference_pct']:+.1f} % from the first.")
@@ -1165,7 +1170,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
             doc.flag("Complex terrain round the mast: the wind away from the mast is less certain here, and the energy estimate carries a "
                      "larger uncertainty for it. An independent flow study is needed before the map is relied on.", label="Check:")
     else:
-        doc.p("No wind map has been made yet (step 3).")
+        doc.p("No wind map has been made yet.")
 
     doc.h1(titles[4])
     if lay:
@@ -1176,7 +1181,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
             doc.p(f"Cautious reading: with no turbine position given more wind than the mast measured, the net energy would be "
                   f"{mc['p50_gwh']:.1f} GWh a year ({mc['change_pct']:+.1f} %).")
     else:
-        doc.p("No layout has been made yet (step 4).")
+        doc.p("No layout has been made yet.")
 
     doc.h1(titles[5])
     if env:
@@ -1185,13 +1190,13 @@ def summary(project, path, date: datetime | None = None) -> Path:
               f"{fl['over_limit']:,} exceed a shadow flicker limit in the astronomical worst case ({fl['with_any_flicker']:,} could see any flicker). "
               f"The nearest home stands {nz.get('nearest_home_m', 0):,.0f} m from a turbine. These are screening results with a generic turbine.")
     else:
-        doc.p("Not screened yet for this layout (step 5).")
+        doc.p("Not screened yet for this layout.")
 
     doc.h1(titles[6])
     checks = list(dict.fromkeys(((lay or {}).get("warnings") or []) + ((wm or {}).get("warnings") or []) + ((lt or {}).get("cautions") or [])))
     if checks:
         doc.flag(checks, label="Check:")
-    doc.bullets((["Obtain the ten-minute records, the installation report and the calibration certificates, and run step 1 on them: "
+    doc.bullets((["Obtain the ten-minute records, the installation report and the calibration certificates, and check them with Mast data: "
                   "until then every figure here is a first view."] if _tables(c) else []) +
                 ["Have the measurement reviewed against the installation report, the calibration certificates and the maintenance log.",
                  "Choose candidate turbines with their suppliers; replace the generic turbine with their data under the suppliers' terms.",

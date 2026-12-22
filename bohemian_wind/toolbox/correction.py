@@ -71,7 +71,7 @@ def run(a: dict, out: Path, log) -> dict:
         raise ToolError(str(e)) from e
 
     used, t = res["used"], res["test"]
-    cautions = ["Developer-prepared screening estimates: a corrected map carries the masts' own uncertainty, and a correction "
+    cautions = ["Screening estimates: a corrected map carries the masts' own uncertainty, and a correction "
                 "tested on few masts can mislead. The map as it was is kept beside every corrected value."]
     for x in res["left_out"]:
         cautions.append(f"{x['name']} was not used: {x['why']}.")

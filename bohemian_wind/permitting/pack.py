@@ -8,12 +8,11 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from .. import ORG, __version__
+from .. import __version__, issuer, notices
 from ..folders import fresh_folder
 from ..terrain import utm
 
 NAVY, TEAL, TINT = "#222952", "#008781", "#E6F3F2"
-LOGO = Path(__file__).resolve().parents[1] / "app" / "static" / "img" / "bohemian-logo.png"
 
 CSS = f"""
 *{{box-sizing:border-box}}body{{font-family:Lato,'Segoe UI',Arial,sans-serif;color:#16202A;background:#EEF1F0;margin:0}}
@@ -251,8 +250,9 @@ def build(project, log=print) -> dict:
     if missing:
         log(f"INCOMPLETE PACK: {len(missing)} expected file{'s' if len(missing) != 1 else ''} could not be included: "
             + "; ".join(f"{m['file']} ({m['why']})" for m in missing) + ". Run the steps that made them again, then build the pack again.")
-    if LOGO.is_file():
-        shutil.copyfile(LOGO, out_dir / "logo.png")
+    by = issuer.details(project)                 # who the pack is from: the user, never the maker of the program
+    if by["logo"]:
+        shutil.copyfile(by["logo"], out_dir / "logo.png")
 
     # 5 summary page
     u = lay["uncertainty"]
@@ -260,14 +260,14 @@ def build(project, log=print) -> dict:
     mz = utm(site["lat"], site["lon"])
     tiles = [(f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW", "Turbines (generic class)"), (f"{lay['capacity_mw']:.1f} MW", "Installed capacity"),
              (f"{t['hub_m']:g} m / {t['tip_height_m']:g} m", "Hub height / blade tip height"),
-             (f"{lay['p50_gwh']:.0f} GWh/yr", f"Net energy, P50 (developer estimate) · {labels.get('energy', '')}")]
+             (f"{lay['p50_gwh']:.0f} GWh/yr", f"Net energy, P50 (screening estimate) · {labels.get('energy', '')}")]
     rows_t = [[p["id"], f"{p['lat']:.6f}", f"{p['lon']:.6f}", p["utm_zone"], f"{p['easting']:.0f}", f"{p['northing']:.0f}",
                f"{p['ground_elev_m']:.0f}", f"{p['tip_amsl_m']:.0f}"] for p in lay["positions"]]
-    sec = [f"""<header><div>{'<img src="logo.png" alt="Bohemian Renewables">' if LOGO.is_file() else f'<b>{_e(ORG)}</b>'}</div>
-<p>Permitting support pack<br>{_e(stamp)}<br>Bohemian Wind v{_e(__version__)}</p></header>
+    sec = [f"""<header><div>{f'<img src="logo.png" alt="{_e(issuer.who(by))}">' if by["logo"] else f'<b>{_e(by["organisation"] or by["name"])}</b>'}</div>
+<p>Permitting support pack{f'<br>{_e(by["prefix"])}PACK-{_e(stamp)}' if by["prefix"] else f'<br>{_e(stamp)}'}<br>Prepared by: {_e(issuer.who(by))}<br>Made with Bohemian Wind v{_e(__version__)}</p></header>
 <h1>{_e(name)}</h1><p class="lead">Indicative wind farm layout and screening results, prepared to open discussions with
 authorities and consultants.</p>
-<div class="flag"><b>[COMPLIANCE]</b> {_e(lay['estimate_note'])} The noise and shadow flicker figures are screening
+<div class="flag"><b>[COMPLIANCE]</b> {_e(notices.estimate_note(lay))} The noise and shadow flicker figures are screening
 calculations. This pack does not replace the environmental and social impact assessment, accredited noise and
 flicker studies, aviation clearance or grid studies that a permit may need, and it makes no statement about what
 the law requires. Turbine positions are indicative and may change.</div>
@@ -301,7 +301,7 @@ mean wind speed {data.get('mean_ws', float('nan')):.2f} m/s at {data.get('top_he
            [["P75 / P90, 10-year average", f"{u['p75_10_year']:.0f} / {u['p90_10_year']:.0f} GWh a year"],
             ["P90, any single year", f"{u['p90_1_year']:.0f} GWh"]]))}
 {f"<p>{_e(u['why'])}</p>" if u.get("withheld") else ""}
-<p>{_e(lay['estimate_note'])}</p>""")
+<p>{_e(notices.estimate_note(lay))}</p>""")
     checks = list(dict.fromkeys((lay.get("warnings") or []) + ((lt or {}).get("cautions") or [])))
     if checks:
         sec.append("<div class='flag'><b>Check before relying on these figures</b><ul>"
@@ -386,8 +386,8 @@ sun, {"no tree or wall in between; the hills taken into account" if fl.get("terr
         n += 1
     else:
         sec.append(f"<h2>{n}. Noise and shadow flicker</h2><p>Not included: "
-                   + (f"the screening of step 5 is out of date. {_e(env_old)} Run step 5 again, then build the pack again."
-                      if env_old else "run step 5 with the homes round the site, then build the pack again.") + "</p>")
+                   + (f"the screening is out of date. {_e(env_old)} Run Noise and shadow flicker again, then create this evidence again."
+                      if env_old else "run Noise and shadow flicker with the homes round the site, then create this evidence again.") + "</p>")
         n += 1
     credits = list(dict.fromkeys((wmap.get("credits") or []) + ([lt["credit"]] if lt and lt.get("credit") else [])))
     if origin.get("fetched") and bld:
@@ -403,7 +403,7 @@ sun, {"no tree or wall in between; the hills taken into account" if fl.get("terr
 <li>Land agreements, grid connection study and the energy regulator's licences.</li></ul>
 <p>The list is a reminder, not legal advice: requirements differ by country and change.</p>
 <h3>Files in this pack</h3>{_table(["File", "What it holds"], [[Path(f["file"]).name, f["what"]] for f in files])}
-<footer>{_e(ORG)}. Clean Energy. Conscious Future.<br>Built with Bohemian Wind v{_e(__version__)}, open-source software.</footer>""")
+<footer>{f'{_e(by["footer"])}<br>' if by["footer"] else ''}Prepared by: {_e(issuer.who(by))}. Made with Bohemian Wind v{_e(__version__)}, free open-source software.</footer>""")
     page = (f"<!doctype html><html lang='en'><head><meta charset='utf-8'><title>{_e(name)}: permitting support pack</title>"
             f"<style>{CSS}</style></head><body><main>{''.join(sec)}</main></body></html>")
     index = out_dir / "index.html"

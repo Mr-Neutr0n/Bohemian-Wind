@@ -1,17 +1,9 @@
-"""Bohemian Wind: from met mast data to a permitting pack. Step 1 (the data checks) is also known as Bohemian Wind QC."""
+"""Bohemian Wind: free, open-source wind project development. Its mast data checks are also known as Bohemian Wind QC."""
 
 __version__ = "0.3.10-dev"
 APP_NAME = "Bohemian Wind QC"          # printed on the data-check reports
 SUITE_NAME = "Bohemian Wind"
-ORG = "Bohemian Renewables"
+ORG = "Bohemian Renewables"           # who makes the program: About, licence, citation. Never the preparer of a user's work
 
-# [COMPLIANCE] Printed on every data-check report. Do not remove or soften.
-DISCLAIMER = (
-    "Data-quality screening prepared by Bohemian Renewables with open-source tools. "
-    "It is not an accredited or bankable assessment and must not be used for financing decisions."
-)
-# [COMPLIANCE] Shown at the foot of the application at all times. Do not remove or soften.
-APP_NOTICE = (
-    "Developer estimates prepared by Bohemian Renewables with open-source tools. Nothing here is an accredited or "
-    "bankable assessment, and it must not be used for financing decisions."
-)
+# [COMPLIANCE] The notices every screen and output carries (notices.py holds them all). Do not remove or soften.
+from .notices import APP_NOTICE, DISCLAIMER  # noqa: E402, F401

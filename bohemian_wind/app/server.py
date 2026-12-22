@@ -358,6 +358,24 @@ class App:
                 raise ProjectError(str(e)) from e
         return {"made": made, "reports": reporting.status(project), "state": self.state()}
 
+    def report_details(self) -> dict:
+        """Who this project's reports are from: the fields, whether there is a logo, and the preparer in words."""
+        from .. import issuer  # noqa: PLC0415
+        d = issuer.details(self.need_project())
+        return {**{k: d[k] for k in issuer.FIELDS}, "logo": bool(d["logo"]), "who": issuer.who(d), "named": issuer.named(d)}
+
+    def save_report_details(self, body: dict) -> dict:
+        """Keep them in the project and on this computer. They go nowhere else, and no calculation reads them."""
+        from .. import issuer  # noqa: PLC0415
+        project = self.need_project()
+        values = {k: body[k] for k in (*issuer.FIELDS, "logo") if k in body}
+        with self.lock:
+            try:
+                issuer.save(project, values)
+            except issuer.IssuerError as e:
+                raise ProjectError(str(e)) from e
+        return {"details": self.report_details(), "state": self.state()}
+
     def set_workflow(self, body: dict) -> dict:
         from .. import workflows  # noqa: PLC0415
         project = self.need_project()
@@ -545,9 +563,9 @@ class App:
             elif body.get("action") == "restore":
                 b = getattr(self, "map_before", None)
                 if not b or b["folder"] != str(p.folder) or (p.s["layout"].get("positions_file") or "") != b["saved"]:
-                    raise ProjectError("There is no move from the map to take back: the positions step 4 uses were set another way.")
+                    raise ProjectError("There is no move from the map to take back: the positions the layout uses were set another way.")
                 p.update("layout", {"positions_file": b["positions_file"]})
-                saved, self.map_before = {"restored": b["positions_file"] or "the layout as step 4 placed it"}, None
+                saved, self.map_before = {"restored": b["positions_file"] or "the layout as the program placed it"}, None
             elif body.get("action") == "boundary":
                 saved = sitemap.save_boundary(p, body.get("ring") or [])
             else:
@@ -850,7 +868,7 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: self.app.tools())
         elif path == "/api/reports":
             from .. import reporting  # noqa: PLC0415
-            self._api(lambda: {"reports": reporting.status(self.app.need_project())})
+            self._api(lambda: {"reports": reporting.status(self.app.need_project()), "details": self.app.report_details()})
         elif path == "/api/prefill":          # a tool opened from a project starts with the project's files
             from .. import workflows  # noqa: PLC0415
             q = urllib.parse.parse_qs(url.query)
@@ -905,6 +923,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start(body.get("steps") or [body.get("step")]),
             "/api/workflow": lambda: app.set_workflow(body),
             "/api/report": lambda: app.create_report(body),
+            "/api/report-details": lambda: app.save_report_details(body),
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
             "/api/sitemap": lambda: app.sitemap_action(body),

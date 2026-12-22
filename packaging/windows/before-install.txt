@@ -1,8 +1,8 @@
 Bohemian Wind
 
-From met mast data to a permitting pack: data checks, long-term correction, wind map, layout and energy, noise and shadow flicker, and the pack.
+Free, open-source wind project development: site checks, mast data, wind maps, layout and energy, noise and shadow flicker, scenarios and reports.
 
-Developer estimates prepared by Bohemian Renewables with open-source tools. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.
+Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.
 
 WHAT THIS SETUP DOES
 It installs the program for you alone, without administrator rights, with its own copy of Python and of the open-source packages it needs. It changes nothing else on this computer, and you can remove it again under Settings, Apps.

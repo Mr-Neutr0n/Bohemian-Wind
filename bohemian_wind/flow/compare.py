@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ..notices import FOOT
+
 AGREE_PCT = 2.0          # within this: close agreement
 LOOK_PCT = 5.0           # between the two: review; beyond this: investigate (a second mast, a finer model)
 # Both are provisional screening bands (assumptions.py). Two maps that agree may both be wrong: agreement between
@@ -94,7 +96,7 @@ def difference_map(a, result: dict, path, turbines: list | None = None) -> Path:
     ax.set_title("\n".join(textwrap.wrap(title, 58)), loc="left", fontsize=12, fontweight="bold")     # long model names wrap
     cb = fig.colorbar(im, ax=ax, shrink=0.8)
     cb.set_label("Difference, % of the first map (grey: not covered by both)")
-    fig.text(0.01, 0.01, "Developer estimate, Bohemian Renewables, open-source tools. Not an accredited or bankable assessment. "
+    fig.text(0.01, 0.01, FOOT + " "
              "A difference shows where the methods part, not which is right.", fontsize=7, color="#555")
     fig.tight_layout(rect=(0, 0.02, 1, 1))
     fig.savefig(path)

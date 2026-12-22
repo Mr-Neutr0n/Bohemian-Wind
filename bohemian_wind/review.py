@@ -44,6 +44,8 @@ def figures(project) -> list:
         if project.measured(clim):
             add("data", f"Measured mean wind speed at {clim['height_m']:g} m", clim["mean_ws"], f"{clim['mean_ws']:.2f} m/s", d.get("climate", ""))
             add("data", "Valid records", clim.get("recovery_pct"), f"{clim.get('recovery_pct') or 0:.1f} %", d.get("run_dir", ""))
+            if (clim.get("summary") or {}).get("position_basis"):      # a mast known from tables: how its position is known
+                add("data", "Mast position", None, clim["summary"]["position_basis"], d.get("climate", ""))
         else:
             add("data", f"Wind at {clim['height_m']:g} m, not measured ({clim['source']['name']})", clim["mean_ws"], f"{clim['mean_ws']:.2f} m/s", d.get("climate", ""))
     if lt and lt.get("long_term"):
@@ -125,6 +127,7 @@ def homes_points(project) -> list:
 
 
 def stages(project, lines: list | None = None, figs: list | None = None) -> list:
+    from .project import STEP_NAMES  # noqa: PLC0415
     lines = decide.lines(project) if lines is None else lines
     figs = figures(project) if figs is None else figs
     out, seen = [], set()
@@ -135,7 +138,7 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
             if project.result(s):
                 (stale if project.stale_reason(s) else done).append(s)
                 if project.stale_reason(s):
-                    opens.append(f"Step '{s}' is out of date: {project.stale_reason(s)}")
+                    opens.append(f"{STEP_NAMES[s]} is out of date: {project.stale_reason(s)}")
         if key == "explore":
             mine = [x for x in lines if x["key"] != "wind"]
             started = any(x["state"] != ev.UNKNOWN for x in mine)
@@ -157,7 +160,6 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
                 opens += homes_points(project)
             missing = [s for s in steps if not project.result(s) and not (s == "longterm" and project.result("data") and not project.measured())]
             if done and missing:
-                from .project import STEP_NAMES  # noqa: PLC0415
                 opens.append("Not run yet: " + ", ".join(STEP_NAMES[s] for s in missing) + ".")
             state = NOT_STARTED if not done and not stale else OUT_OF_DATE if stale and not done else POINTS_OPEN if opens else UP_TO_DATE
         mine = [o for o in dict.fromkeys(opens) if o not in seen]   # a point repeated by a later stage is counted once
@@ -169,7 +171,8 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
 
 def report(project, made: datetime | None = None) -> dict:
     """Write reports/consolidated_report.html; returns {"file", "stages", "figures", "lines"}."""
-    from .project import APP_NOTICE  # noqa: PLC0415
+    from . import issuer  # noqa: PLC0415
+    from .project import APP_NOTICE, STEP_NAMES  # noqa: PLC0415
     made = made or datetime.now()
     lines, figs = decide.lines(project), figures(project)
     st = stages(project, lines, figs)
@@ -179,7 +182,7 @@ def report(project, made: datetime | None = None) -> dict:
     for s in st:
         rows = "".join(f"<tr><td>{e(f['label'])}</td><td>{'<s>' if f['stale'] else '<b>'}{e(f['text'])}{'</s>' if f['stale'] else '</b>'}"
                        f"{'<br><small>out of date: ' + e(f['stale']) + '</small>' if f['stale'] else ''}</td>"
-                       f"<td><small>step {e(f['step'])}, run {e(f['ran_at'])}<br>inputs {e(f['inputs_mark']) or 'not marked'}"
+                       f"<td><small>{e(STEP_NAMES.get(f['step'], f['step']))}, run {e(f['ran_at'])}<br>inputs {e(f['inputs_mark']) or 'not marked'}"
                        f"{'<br>read: ' + e('; '.join(f['input_files'])) if f['input_files'] else ''}{'<br>in: ' + e(f['files']) if f['files'] else ''}</small></td></tr>"
                        for f in s["figures"])
         parts.append(f"<h2>{e(s['title'])} <span style='color:{colour[s['state']]};font-weight:600'>· {e(s['state'])}</span></h2>"
@@ -199,6 +202,7 @@ h1{{font-size:21px;margin:0 0 2px}}h2{{font-size:15px;margin:22px 0 6px}}table{{
 td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}}small,.small{{color:#555;font-size:12px}}
 .notice{{border:1px solid #c9b26a;background:#fbf6e3;padding:8px 10px;margin:12px 0}}s{{color:#888}}</style></head><body>
 <h1>{e(project.s['name'])}: consolidated report</h1><div class="small">Written {made:%d %B %Y, %H:%M} by Bohemian Wind {e(__version__)}. Stage by stage, with the trace of every figure.</div>
+{issuer.line_html(issuer.details(project))}
 <div class="notice">{e(APP_NOTICE)}</div>
 <h2>Open points</h2>
 {"<ul>" + "".join(f"<li>{e(s['title'])}: {e(o)}</li>" for s in st for o in s["open"]) + "</ul>" if any(s["open"] for s in st) else "<p class='small'>None recorded.</p>"}
@@ -214,7 +218,7 @@ solutions, published examples or values calculated independently. Neither means 
 <table><tr><th>Step</th><th>Setting</th><th>Value</th><th>Kind</th><th>From</th></tr>{a_rows}</table>
 <p class="small">{e(assumptions.count_text(len(arows), sum(r['provisional'] for r in arows)))}</p>
 <h2>How to check a figure</h2>
-<p class="small">Each figure names its step and the mark of that step's inputs. The same marks are in the project's provenance record. A step whose
+<p class="small">Each figure names its calculation and the mark of that calculation's inputs. The same marks are in the project's provenance record. A calculation whose
 inputs are unchanged gives the same figures when run again: bohemian-wind run "{e(project.folder.name)}" &lt;step&gt;.</p>
 </body></html>"""
     path = project.path("reports", "consolidated_report.html")
@@ -229,7 +233,7 @@ inputs are unchanged gives the same figures when run again: bohemian-wind run "{
 # are listed after it.
 NEXT_RULES = (
     ("no_wind", "Find out what wind the site has",
-     "Nothing about the wind has been run: no mast data, no atlas, no table (step 1).",
+     "Nothing about the wind has been run: no mast data, no atlas, no table.",
      "A mast file, or the Global Wind Atlas for a site without a mast."),
     ("not_measured", "Measure the wind at the site",
      "The wind is modelled, not measured: every energy figure downstream is an indication with a range, and no P90 is given.",
@@ -244,14 +248,14 @@ NEXT_RULES = (
      "Two sources say different things about {topics}.", "A check on the ground or in the register."),
     ("homes", "Map the homes round the site",
      "No homes are mapped: noise and shadow flicker cannot be screened, and \"none mapped\" is not \"none there\".",
-     "Buildings from open data (step 4, Get buildings) checked against imagery, or a survey."),
-    ("stale", "Run the out-of-date steps again: {steps}",
-     "These results no longer match their settings or the steps before them, so the overview leaves their figures out.",
+     "Buildings from open data (Layout and energy, Get buildings) checked against imagery, or a survey."),
+    ("stale", "Run what is out of date again: {steps}",
+     "These results no longer match their settings or the calculations before them, so the overview leaves their figures out.",
      "A completed run of each."),
     ("no_layout", "Place a first layout", "There is a wind map but no layout: energy, noise and flicker are unknown.",
-     "A run of step 4."),
-    ("no_screening", "Screen noise and shadow flicker for the layout", "The layout has not been screened (step 5).",
-     "A run of step 5."),
+     "A run of Layout and energy."),
+    ("no_screening", "Screen noise and shadow flicker for the layout", "The layout has not been screened.",
+     "A run of Noise and shadow flicker."),
     ("noise_over", "Reduce the homes over the noise level",
      "{n} homes stand over the {limit:g} dB(A) level used for screening.",
      "A layout with fewer homes over the level (the scenario manager compares them), or the real limit for this site."),
@@ -373,7 +377,7 @@ def overview(project) -> dict:
             "open_points": [{"key": s["key"], "title": s["title"], "state": s["state"], "points": s["open"]} for s in stg],
             "open_count": sum(len(s["open"]) for s in stg), "energy_caution": energy_caution(project),
             "assumptions": _assumption_counts(project),
-            "notice": "Developer-prepared screening estimates. Not for financing decisions."}
+            "notice": "Screening estimates. Not for financing decisions."}
 
 
 def _assumption_counts(project) -> dict:

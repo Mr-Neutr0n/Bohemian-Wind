@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 
 from .. import climate as _climate
+from ..notices import HOURLY_NOTE as NOTICE
 from . import EnergyError
 
 WS_STEP = 0.5
@@ -48,9 +49,6 @@ TIMESERIES = ("timeseries_by_height.csv", "timeseries_with_flags.csv")
 FILES = ("hourly_output_typical_year.csv", "hourly_output_measured.csv", "hourly_output_README.txt")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
-
-NOTICE = ("Developer estimate prepared by Bohemian Renewables with open-source tools and a generic turbine. It is not "
-          "an accredited or bankable energy yield assessment and must not be used for financing decisions.")
 
 
 def farm_table(site, wt, x, y, model: str, centres, f) -> dict:
@@ -81,7 +79,7 @@ def _read_series(run_dir: Path, height_m: float) -> tuple:
     run_dir = Path(run_dir)
     path = next((run_dir / n for n in TIMESERIES if (run_dir / n).is_file()), None)
     if path is None:
-        raise EnergyError("Step 1 left no time series of checked records (monthly summary tables have none): the "
+        raise EnergyError("The mast data check left no time series of checked records (monthly summary tables have none): the "
                           "hour-by-hour output needs the logger records.")
     head = list(pd.read_csv(path, nrows=0).columns)
     if path.name == TIMESERIES[0]:
@@ -91,11 +89,11 @@ def _read_series(run_dir: Path, height_m: float) -> tuple:
         speeds = {float(m.group(1)): c for c in head if (m := re.fullmatch(r"WS_([\d.]+)m_combined", c))}
         vanes = {c: float(m.group(1)) for c in head if (m := re.fullmatch(r"WD_([\d.]+)m_combined", c))}
     if not speeds:
-        raise EnergyError(f"Step 1's time series ({path.name}) holds no combined wind speed column.")
+        raise EnergyError(f"The mast data check's time series ({path.name}) holds no combined wind speed column.")
     h = min(speeds, key=lambda z: abs(z - height_m))
     if abs(h - height_m) > 0.6:
-        raise EnergyError(f"Step 1's time series has no wind speed at {height_m:g} m, the height of the wind climate: "
-                          "check the mast data again (step 1).")
+        raise EnergyError(f"The mast data check's time series has no wind speed at {height_m:g} m, the height of the wind climate: "
+                          "check the mast data again.")
     cols = [0] + sorted({head.index(speeds[h])} | {head.index(c) for c in vanes})     # by position: an unnamed time column too
     df = pd.read_csv(path, usecols=cols, index_col=0)
     df.index = pd.to_datetime(df.index, errors="coerce")
@@ -308,7 +306,7 @@ def write(folder, run_dir, table: dict, *, climate_height_m: float, hub_m: float
     out["measured_first"], out["measured_last"] = f"{h.index[0]:%Y-%m-%d %H:%M}", f"{h.index[-1]:%Y-%m-%d %H:%M}"
     if np.isfinite(net).any():
         out["measured_capacity_factor"] = float(np.nanmean(net) / capacity_mw)
-    notes.append("Times are the logger's clock, as step 1 read it (often UTC, sometimes local time; the logger's "
+    notes.append("Times are the logger's clock, as the mast data check read it (often UTC, sometimes local time; the logger's "
                  "settings say which). Match them with the solar data's time zone before combining.")
     readme = folder / "hourly_output_README.txt"
     readme.write_text(_readme(out, site_name, climate_height_m, hub_m, alpha, scale, vane_offset_deg, other,

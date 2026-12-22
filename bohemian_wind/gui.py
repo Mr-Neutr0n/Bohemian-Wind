@@ -34,7 +34,7 @@ def _open(path):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f"{APP_NAME} {__version__} — {ORG}")
+        self.title(f"{APP_NAME} {__version__}")
         self.geometry("860x640")
         self.minsize(720, 520)
         self.q: queue.Queue = queue.Queue()

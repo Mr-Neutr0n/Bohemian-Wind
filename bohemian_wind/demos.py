@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import lzma
-import os
 import shutil
 from pathlib import Path
 
@@ -107,18 +106,6 @@ def create(key: str, folder, log=lambda m: None) -> Project:
         rel = f.relative_to(src)
         if f.is_file() and rel.parts[0] in ("data", "longterm", "terrain", "constraints", "cfd"):
             _copy(f, folder / rel)
-    grid = folder / "terrain" / "grid.npz"
-    kfile = folder / "cfd" / "cfd_key.json"
-    if grid.is_file() and kfile.is_file():
-        # The stored CFD run belongs to this terrain: its key names the grid by the time the file was written. That
-        # time is set on the copy, then read back and written into the key, because a file system may keep file times
-        # less finely than the one the run was made on (Windows to the 100 ns), and the key must match the copy here.
-        cfd_key = json.loads(kfile.read_text(encoding="utf-8"))
-        stamp = int(cfd_key.get("terrain") or 0)
-        if stamp:
-            os.utime(grid, ns=(stamp, stamp))
-            cfd_key["terrain"] = grid.stat().st_mtime_ns
-            kfile.write_text(json.dumps(cfd_key), encoding="utf-8")
     s = project.s
     for section, values in (m.get("settings") or {}).items():
         if isinstance(values, dict) and isinstance(s.get(section), dict):
@@ -135,7 +122,7 @@ def create(key: str, folder, log=lambda m: None) -> Project:
         f"Bohemian Wind demonstration: {meta['name']}\n\n{meta['about']}\nWhat it shows: {meta['shows']}\n\n"
         f"The mast records are real and public: one World Bank wind measurement campaign, cut to the twelve calendar "
         f"months {' to '.join(m.get('selection', {}).get('window') or [])}. The figures the program gives are "
-        f"developer screening estimates for learning the program, not an assessment of this site, and not for "
+        f"screening estimates for learning the program, not an assessment of this site, and not for "
         f"financing decisions.\n\nSources and licences:\n{CREDIT}\n", encoding="utf-8")
     project.save()
     log(f"Demonstration ready: {meta['name']}. Every step runs without the internet.")

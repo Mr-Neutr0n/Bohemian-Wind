@@ -46,7 +46,7 @@
       ${tables}
       ${r.map_png ? `<img class="result" alt="Map of the boundary with the land ruled out and what the map shows" src="${r.map_png}">` : ''}
       <h2>What this rests on</h2><ul class="small">${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
-      <p class="small">To go further, open the desktop program, start a project and choose the boundary file under step 4.</p>`;
+      <p class="small">To go further, open the desktop program, start a project and choose the boundary file under Layout and energy.</p>`;
   }
   $('run').onclick = async () => {
     $('run').disabled = true; say('Checking: asking the map and the terrain for this area. This takes up to a minute ...'); $('out').innerHTML = '';

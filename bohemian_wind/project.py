@@ -33,7 +33,8 @@ import numpy as np
 
 from . import APP_NOTICE, DISCLAIMER, __version__
 from . import climate as _climate
-from . import paths
+from . import notices, paths
+from .notices import ESTIMATE_NOTE
 
 FILE = "project.json"
 STEPS = ("data", "longterm", "map", "layout", "environment", "pack")
@@ -44,8 +45,6 @@ STEP_NAMES = {"data": "Mast data", "longterm": "Long-term correction", "map": "W
               "environment": "Noise and shadow flicker", "pack": "Permitting pack"}
 NEEDS = {"data": (), "longterm": ("data",), "map": ("data",), "layout": ("map",), "environment": ("layout",),
          "pack": ("layout",)}
-ESTIMATE_NOTE = ("Developer estimate prepared by Bohemian Renewables with open-source tools. It is not an accredited or "
-                 "bankable energy yield assessment and must not be used for financing decisions.")
 DEFAULT_ALPHA = 0.14
 MAX_CELLS = 1.6e6        # terrain cells in one wind map (25 km each way in 50 m cells): beyond it the flow model's memory runs to gigabytes
 LISTED_HOMES = 500       # homes kept in the project file per list (noise, flicker), the most affected first; with more
@@ -322,6 +321,7 @@ class Project:
         if isinstance(settings.get("results"), dict) and settings["results"].get("layout"):
             from .energy import exceedance  # noqa: PLC0415
             exceedance.hold_back(settings["results"]["layout"])     # no P75 or P90 over complex terrain, old results too
+            settings["results"]["layout"]["estimate_note"] = notices.estimate_note(settings["results"]["layout"])     # today's notice, not the one of the day it ran
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
 
@@ -1178,7 +1178,7 @@ class Project:
             if turbines:
                 lay_t = self.s["layout"]
                 note = (f"Indicative layout, generic turbine of {float(lay_t.get('rated_kw') or 0) / 1000:g} MW. "
-                        "Developer estimate: positions and figures may change.")
+                        "Screening estimate: positions and figures may change.")
             p = kmz.write(self.path(*fname.split("/")), wf.grid, wf.mean_ws, name=f"{self.s['name']}: wind map at {height:g} m",
                           height_m=height, mast={"lat": site["lat"], "lon": site["lon"],
                                                  "label": "Met mast" if self.measured(clim) else "Reference point (no mast)"},
@@ -1708,9 +1708,7 @@ class Project:
             res["baseline"] = {"file": L["baseline_file"], "features": bs["features"], "receptors": bs["receptors"],
                                "categories": bs["categories"], "boundary_setback_m": rules.boundary_setback_m,
                                "warnings": bs["warnings"]}
-        res["estimate_note"] = ESTIMATE_NOTE if res.get("uncertainty") is not None else (
-            "An indication from a wind nobody measured at the site: the central figure and its range are for choosing where "
-            "to measure, not for planning. " + ESTIMATE_NOTE)
+        res["estimate_note"] = notices.estimate_note(res)
         from .terrain import utm  # noqa: PLC0415
         for p in res["positions"]:
             u = utm(p["lat"], p["lon"])
@@ -1733,7 +1731,7 @@ class Project:
         np.savez_compressed(self.path("layout", "buildable.npz"), mask=mask)
         title = f"Layout: {res['n_placed']} x {turbine.name.replace('Generic ', '')}"
         sub = (f"{self.s['name']}: {res['capacity_mw']:.1f} MW, P50 {res['p50_gwh']:.0f} GWh a year "
-               f"(developer estimate); bright area is buildable")
+               f"(screening estimate); bright area is buildable")
         kw = dict(height_m=turbine.hub_m, title=title, subtitle=sub, turbines=res["positions"], receptors=receptors,
                   mask=mask, exclusions=exclusions, boundary=boundary)
         res["map"] = self.rel(maps.wind_map(grid, wf.mean_ws, self.path("layout", "layout_map.png"), theme="dark", **kw))
