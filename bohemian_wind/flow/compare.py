@@ -6,6 +6,7 @@ that neither map was tied to can say that.
 """
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -89,7 +90,8 @@ def difference_map(a, result: dict, path, turbines: list | None = None) -> Path:
     ax.plot(0, 0, "^", ms=8, mfc="black", mec="white")
     ax.set_xlabel("km east of the reference point")
     ax.set_ylabel("km north of the reference point")
-    ax.set_title(f"{result['name_b']} minus {result['name_a']}, at {result['height_m']:g} m", loc="left", fontsize=12, fontweight="bold")
+    title = f"{result['name_b']} minus {result['name_a']}, at {result['height_m']:g} m"
+    ax.set_title("\n".join(textwrap.wrap(title, 58)), loc="left", fontsize=12, fontweight="bold")     # long model names wrap
     cb = fig.colorbar(im, ax=ax, shrink=0.8)
     cb.set_label("Difference, % of the first map (grey: not covered by both)")
     fig.text(0.01, 0.01, "Developer estimate, Bohemian Renewables, open-source tools. Not an accredited or bankable assessment. "
