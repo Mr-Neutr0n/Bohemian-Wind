@@ -164,8 +164,10 @@ def energy(project, q: str, ids=None) -> dict:
         return _answer("energy", f"{INSUFFICIENT}: there is no layout yet (step 4).", insufficient=True, would_settle="A run of step 4.")
     figs = [_fig(f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW", run, stale)]
     if lay.get("uncertainty"):
+        u = lay["uncertainty"]
         figs += [_fig(f"Net energy P50 {lay['p50_gwh']:.1f} GWh a year after {lay['wake_loss_pct']:.1f} % wake loss and {lay['other_loss_pct']:.1f} % other losses", run, stale),
-                 _fig(f"P90 over 10 years {lay['uncertainty']['p90_10_year']:.1f} GWh a year", run, stale)]
+                 _fig(f"No P75 and no P90: {u['instead']}. {u['why']}" if u.get("withheld")
+                      else f"P90 over 10 years {u['p90_10_year']:.1f} GWh a year", run, stale)]
     else:
         g = lay["range"]
         figs.append(_fig(f"About {lay['p50_gwh']:.0f} GWh a year, range {g['low_gwh']:.0f} to {g['high_gwh']:.0f} (no wind measured)", run, stale))

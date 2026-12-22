@@ -110,7 +110,8 @@ def save(project, name: str) -> dict:
             "figures": {k: lay.get(k) for k in ("n_placed", "capacity_mw", "gross_gwh", "wake_loss_pct", "other_loss_pct", "p50_gwh",
                                                  "capacity_factor")},
             "cost": ({k: lay["cost"][k] for k in ("cost_of_energy_per_mwh", "currency", "link_m")} if lay.get("cost") else None),
-            "p90_10_year_gwh": (lay.get("uncertainty") or {}).get("p90_10_year"),
+            "p90_10_year_gwh": (lay.get("uncertainty") or {}).get("p90_10_year"),    # None where it is held back
+            "exceedance_withheld": (lay.get("uncertainty") or {}).get("withheld"),
             "basis": {"layout_ran_at": lay.get("at"), "wind": lay.get("based_on"), "turbine": lay.get("turbine"),
                       "wake_model": lay.get("wake_model"), "losses": lay.get("losses"), "engine": lay.get("engine"),
                       "mast_mean_ws": lay.get("mast_mean_ws"), "given": bool(project.s["layout"].get("positions_file"))},
@@ -440,15 +441,30 @@ def _change(a, b) -> dict:
     return {"a": a, "b": b, "change": b - a, "change_pct": (100.0 * (b - a) / a) if a else None}
 
 
+def p90(project, k: dict) -> tuple:
+    """A kept layout's 10-year P90, or None and the words in its place (energy.exceedance decides, from the run set
+    aside with it when there is one)."""
+    from .energy import exceedance  # noqa: PLC0415
+    run = None
+    f = project.folder / FOLDER / RUNS / _key(project, k["name"]) / "run.json"
+    if f.is_file():
+        try:
+            run = (json.loads(f.read_text(encoding="utf-8")).get("results") or {}).get("layout")
+        except (OSError, ValueError):
+            run = None
+    return exceedance.kept_layout(k, run)
+
+
 def compare(project, a: str, b: str) -> dict:
     A, B = kept(project, a), kept(project, b)
     fa, fb = A["figures"], B["figures"]
+    (pa, why_a), (pb, why_b) = p90(project, A), p90(project, B)
     rows = {"Turbines": _change(fa["n_placed"], fb["n_placed"]), "Capacity, MW": _change(fa["capacity_mw"], fb["capacity_mw"]),
             "Gross energy, GWh a year": _change(fa["gross_gwh"], fb["gross_gwh"]),
             "Wake loss, %": _change(fa["wake_loss_pct"], fb["wake_loss_pct"]),
             "Other losses, %": _change(fa["other_loss_pct"], fb["other_loss_pct"]),
             "Net energy P50, GWh a year": _change(fa["p50_gwh"], fb["p50_gwh"]),
-            "P90 over 10 years, GWh a year": _change(A.get("p90_10_year_gwh"), B.get("p90_10_year_gwh"))}
+            "P90 over 10 years, GWh a year": {**_change(pa, pb), **({"instead": [why_a, why_b]} if why_a or why_b else {})}}
     if A.get("cost") and B.get("cost"):
         rows[f"Cost of energy, {A['cost']['currency']} per MWh"] = _change(A["cost"]["cost_of_energy_per_mwh"], B["cost"]["cost_of_energy_per_mwh"])
         rows["Cables and roads, km"] = _change(A["cost"]["link_m"] / 1000.0, B["cost"]["link_m"] / 1000.0)

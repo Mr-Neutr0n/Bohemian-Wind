@@ -899,9 +899,10 @@ def _energy_rows(lay: dict) -> list:
                 f"({lay['cost']['link_m'] / 1000:.1f} km of cables and roads; from the costs entered; not a financial model)")]
               if (lay.get("cost") or {}).get("cost_of_energy_per_mwh") else []),
             ("Capacity factor; full-load hours", f"{100 * lay['capacity_factor']:.1f} %; {lay.get('full_load_hours', 0):,.0f} h"),
-            ("Uncertainty of the energy (1 σ)", f"{u['sigma_pct']['10_year']:.1f} % over 10 years; {u['sigma_pct']['1_year']:.1f} % for a single year"),
-            ("P75 / P90, 10-year average", f"{u['p75_10_year']:.1f} / {u['p90_10_year']:.1f} GWh a year"),
-            ("P90, any single year", f"{u['p90_1_year']:.1f} GWh")]
+            *([("P75 and P90", u["instead"])] if u.get("withheld") else             # complex terrain (energy.exceedance)
+              [("Uncertainty of the energy (1 σ)", f"{u['sigma_pct']['10_year']:.1f} % over 10 years; {u['sigma_pct']['1_year']:.1f} % for a single year"),
+               ("P75 / P90, 10-year average", f"{u['p75_10_year']:.1f} / {u['p90_10_year']:.1f} GWh a year"),
+               ("P90, any single year", f"{u['p90_1_year']:.1f} GWh")])]
 
 
 def micrositing(project, path, date: datetime | None = None) -> Path:
@@ -916,8 +917,10 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
                  [f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW (generic turbine class)"], date)
     doc.control(basis=_basis(src))
     _open_points(doc, src.p, ("measure", "design"))
+    held = bool((lay.get("uncertainty") or {}).get("withheld"))     # complex terrain: no P75, no P90 (energy.exceedance)
     titles = ["Summary", "Basis: the wind at the mast", "Terrain and wind map", "Siting rules and buildable area", "Layout",
-              "Energy estimate", "Uncertainty and exceedance levels", "Noise and shadow flicker screening", "Points to check", "Files and data sources"]
+              "Energy estimate", "Uncertainty" if held else "Uncertainty and exceedance levels", "Noise and shadow flicker screening",
+              "Points to check", "Files and data sources"]
     doc.contents(titles)
 
     doc.h1(titles[0])
@@ -978,9 +981,12 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
                "Gross energy, energy after wakes, and net energy", 10.5)
     doc.table(["Group", "Loss", "%", "Basis"], [[x["group"], x["item"], f"{x['pct']:.1f}", x["basis"]] for x in lay.get("losses") or []],
               widths=[3.0, 4.6, 1.2, 7.1], caption="Losses other than wakes (developer assumptions)", numeric_from=2)
-    doc.table(["Turbine", "Free wind, m/s", "Gross, MWh", "Wake loss, %", "Net P50, MWh", "Capacity factor, %", "From mast, km", "Energy σ, %"],
+    doc.table(["Turbine", "Free wind, m/s", "Gross, MWh", "Wake loss, %", "Net P50, MWh", "Capacity factor, %", "From mast, km",
+               "Wind σ, % of speed" if held else "Energy σ, %"],
               [[p["id"], f"{p['free_ws']:.2f}", f"{p['gross_mwh']:,.0f}", f"{p['wake_loss_pct']:.1f}", f"{p['p50_mwh']:,.0f}",
-                f"{100 * p['capacity_factor']:.1f}", f"{p['dist_mast_km']:.1f}", _f(p.get("sigma_energy_pct"), 1) if p.get("sigma_energy_pct") is not None else ""]
+                f"{100 * p['capacity_factor']:.1f}", f"{p['dist_mast_km']:.1f}",
+                (_f(p.get("horizontal_unc_pct"), 1) if p.get("horizontal_unc_pct") is not None else "") if held
+                else _f(p.get("sigma_energy_pct"), 1) if p.get("sigma_energy_pct") is not None else ""]
                for p in lay["positions"]], caption="Energy by turbine", size=7.5, widths=[1.9] + [2.0] * 7)
     doc.figure(fg.turbine_bars(lay["positions"]), "Net energy and free wind speed by turbine")
     wc = lay.get("wake_checks") or {}
@@ -997,21 +1003,31 @@ def micrositing(project, path, date: datetime | None = None) -> Path:
 
     doc.h1(titles[6])
     u = lay["uncertainty"]
-    doc.table(["Term", "% of energy (1 σ)"], [[k, f"{v:.1f}"] for k, v in sorted(u["terms_energy_pct"].items(), key=lambda kv: -kv[1])],
-              widths=[12.4, 3.5], caption="Uncertainty terms, converted to energy")
-    doc.figure(fg.budget(u["terms_energy_pct"]), "Uncertainty terms, largest first")
-    doc.p(f"One per cent of wind speed changes the energy of this layout by {u['energy_per_speed']:.2f} per cent. The terms are taken as "
-          f"independent. The wind from year to year varies by about {u['iav_speed_pct']:g} % of the annual mean, which widens the figure for a "
-          "single year and for a ten-year average.")
-    doc.table(["Level", "Long term", "10-year average", "Any single year"],
-              [["Standard deviation, %"] + [f"{u['sigma_pct'][k]:.1f}" for k in ("long_term", "10_year", "1_year")],
-               ["P50, GWh a year"] + [f"{u['p50']:.1f}"] * 3,
-               ["P75, GWh a year"] + [f"{u[f'p75_{k}']:.1f}" for k in ("long_term", "10_year", "1_year")],
-               ["P90, GWh a year"] + [f"{u[f'p90_{k}']:.1f}" for k in ("long_term", "10_year", "1_year")]],
-              caption="Exceedance levels of the net energy")
-    doc.figure(fg.exceedance(u["p50"], u["sigma_pct"]), "Net energy against the probability of exceeding it", 11.5)
-    doc.flag("The uncertainty terms are a developer's working assumptions. They are not the result of an accredited assessment, and "
-             "the P75 and P90 figures are not to be used in a financing model.")
+    if held:                                      # complex terrain: the wind's uncertainty stays, the energy's goes
+        doc.flag([f"No P75 and no P90: {u['instead']}.", u["why"]], label="Check:")
+        bp = u.get("by_position") or {}
+        if bp:
+            doc.p(f"What stays is the uncertainty of the wind at the turbines, which is the reason: carrying the mast's wind to where each "
+                  f"turbine stands is uncertain by {bp['horizontal_range_pct_ws'][0]:.1f} to {bp['horizontal_range_pct_ws'][1]:.1f} % of the "
+                  f"wind speed ({bp['horizontal_pct_ws']:.1f} % weighted by energy), with {bp['turbines_complex']} turbine"
+                  f"{'s' if bp['turbines_complex'] != 1 else ''} in complex terrain. Each turbine's figure is in the table under "
+                  "Energy estimate.")
+    else:
+        doc.table(["Term", "% of energy (1 σ)"], [[k, f"{v:.1f}"] for k, v in sorted(u["terms_energy_pct"].items(), key=lambda kv: -kv[1])],
+                  widths=[12.4, 3.5], caption="Uncertainty terms, converted to energy")
+        doc.figure(fg.budget(u["terms_energy_pct"]), "Uncertainty terms, largest first")
+        doc.p(f"One per cent of wind speed changes the energy of this layout by {u['energy_per_speed']:.2f} per cent. The terms are taken as "
+              f"independent. The wind from year to year varies by about {u['iav_speed_pct']:g} % of the annual mean, which widens the figure for a "
+              "single year and for a ten-year average.")
+        doc.table(["Level", "Long term", "10-year average", "Any single year"],
+                  [["Standard deviation, %"] + [f"{u['sigma_pct'][k]:.1f}" for k in ("long_term", "10_year", "1_year")],
+                   ["P50, GWh a year"] + [f"{u['p50']:.1f}"] * 3,
+                   ["P75, GWh a year"] + [f"{u[f'p75_{k}']:.1f}" for k in ("long_term", "10_year", "1_year")],
+                   ["P90, GWh a year"] + [f"{u[f'p90_{k}']:.1f}" for k in ("long_term", "10_year", "1_year")]],
+                  caption="Exceedance levels of the net energy")
+        doc.figure(fg.exceedance(u["p50"], u["sigma_pct"]), "Net energy against the probability of exceeding it", 11.5)
+        doc.flag("The uncertainty terms are a developer's working assumptions. They are not the result of an accredited assessment, and "
+                 "the P75 and P90 figures are not to be used in a financing model.")
 
     doc.h1(titles[7])
     env = src.env
@@ -1092,6 +1108,7 @@ def summary(project, path, date: datetime | None = None) -> Path:
         t, u = lay["turbine"], lay["uncertainty"]
         rows += [("Indicative layout", f"{lay['n_placed']} × {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW, hub height {t['hub_m']:g} m (generic turbine)"),
                  ("Net energy, P50", f"{lay['p50_gwh']:.1f} GWh a year (capacity factor {100 * lay['capacity_factor']:.1f} %)"),
+                 ("P75 and P90", u["instead"]) if u.get("withheld") else             # complex terrain (energy.exceedance)
                  ("P75 / P90, 10-year average", f"{u['p75_10_year']:.1f} / {u['p90_10_year']:.1f} GWh a year (σ {u['sigma_pct']['10_year']:.1f} %)")]
     if env:
         rows.append(("Homes above the noise level / a flicker limit", f"{env['noise']['over_limit']:,} / {env['flicker']['over_limit']:,} of {env['noise']['n_receptors']:,}"))

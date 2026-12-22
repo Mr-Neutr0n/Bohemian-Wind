@@ -832,3 +832,7 @@ ol.gw li.opt .gt b { font-weight: 600; color: var(--ink-2); }
 .reports-page .rep-files a { font-size: 12.5px; }
 button.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--signal); text-decoration: underline; cursor: pointer; }
 button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+/* a tile whose figure is held back says why in its place (no P75 or P90 over complex terrain) */
+.tile .v .tile-words { font-size: 15px; line-height: 1.3; font-weight: 600; display: block; white-space: normal; }
+.note > svg, .hint > svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 6px; color: var(--warning); flex: none; }

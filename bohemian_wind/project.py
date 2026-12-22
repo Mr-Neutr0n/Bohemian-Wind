@@ -319,6 +319,9 @@ class Project:
     def __init__(self, folder, settings: dict):
         self.folder = Path(folder)
         self.s = settings
+        if isinstance(settings.get("results"), dict) and settings["results"].get("layout"):
+            from .energy import exceedance  # noqa: PLC0415
+            exceedance.hold_back(settings["results"]["layout"])     # no P75 or P90 over complex terrain, old results too
         self.halt = None             # a callable the application sets while a run may be stopped (CFD checks it)
         self.seen = None             # project.json's time as this copy last read or wrote it (changed_on_disk)
 
@@ -649,7 +652,11 @@ class Project:
             shutil.rmtree(side, ignore_errors=True)
 
     def result(self, step: str) -> dict | None:
-        return self.s["results"].get(step)
+        r = self.s["results"].get(step)
+        if step == "layout" and r is not None:      # held back when read too: a result from before the rule shows no P90
+            from .energy import exceedance  # noqa: PLC0415
+            exceedance.hold_back(r)
+        return r
 
     def _store(self, step: str, summary: dict) -> dict:
         summary = dict(summary)
@@ -1636,6 +1643,8 @@ class Project:
             for q in res["positions"]:
                 q.pop("horizontal_unc_pct", None)
                 q.pop("sigma_energy_pct", None)
+        from .energy import exceedance  # noqa: PLC0415
+        exceedance.hold_back(res)                  # complex terrain: no P75, no P90, no energy uncertainty in any file
         if res.get("cost"):
             c = res["cost"]
             log(f"Cost of energy {c['cost_of_energy_per_mwh']:.1f} {c['currency']} per MWh ({c['link_m'] / 1000:.1f} km of cables "
@@ -1740,6 +1749,9 @@ class Project:
             g = res["range"]
             log(head + f"about {res['p50_gwh']:.0f} GWh a year (range {g['low_gwh']:.0f} to {g['high_gwh']:.0f} GWh; no wind "
                        "was measured, so no exceedance levels are given).")
+        elif u.get("withheld"):
+            log(head + f"P50 {res['p50_gwh']:.0f} GWh a year (capacity factor {100 * res['capacity_factor']:.1f} %); no P75 and "
+                       f"no P90: {u['instead']}.")
         else:
             log(head + f"P50 {res['p50_gwh']:.0f} GWh a year (capacity factor {100 * res['capacity_factor']:.1f} %), "
                        f"P90 over 10 years {u['p90_10_year']:.0f} GWh.")

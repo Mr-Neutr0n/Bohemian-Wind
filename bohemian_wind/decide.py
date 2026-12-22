@@ -117,7 +117,10 @@ def facts(project) -> tuple:
         if lay.get("uncertainty"):
             u = lay["uncertainty"]
             f.append(("Net energy, P50", f"{lay['p50_gwh']:.0f} GWh a year", f"wake loss {lay['wake_loss_pct']:.1f} %, other losses {lay['other_loss_pct']:.1f} %"))
-            f.append(("P90, 10-year average", f"{u['p90_10_year']:.0f} GWh a year", f"uncertainty {u['sigma_pct']['10_year']:.1f} % of energy: the developer's working terms"))
+            if u.get("withheld"):                           # complex terrain: no P75 or P90 (energy.exceedance)
+                f.append(("P75 and P90", u["instead"], u["why"]))
+            else:
+                f.append(("P90, 10-year average", f"{u['p90_10_year']:.0f} GWh a year", f"uncertainty {u['sigma_pct']['10_year']:.1f} % of energy: the developer's working terms"))
         else:
             g = lay["range"]
             f.append(("Net energy, indication", f"about {lay['p50_gwh']:.0f} GWh a year, range {g['low_gwh']:.0f} to {g['high_gwh']:.0f}",
