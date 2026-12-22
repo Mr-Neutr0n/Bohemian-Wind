@@ -4,7 +4,7 @@ Bohemian Wind can check a mast's data folder on its own and tell you when someth
 
 ## What it does
 
-1. Looks at the data folder. If a logger file was added or changed since the last check, it runs step 1 again.
+1. Looks at the data folder. If a logger file was added or changed since the last check, it checks the mast data again.
 2. Records what is new: records added, the newest record, valid data, and any finding that was not there before.
 3. Raises an alert when the newest record is older than your limit (default 36 hours): a silent logger or a broken upload.
 

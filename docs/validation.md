@@ -17,7 +17,7 @@ measurement, site or client is in them.
 
 The results of every version are kept in [`docs/validation/`](validation/): one JSON file per version and
 [`latest.md`](validation/latest.md) as a table. The test suite fails when a case fails or when the file of the
-current version is missing or disagrees with a fresh run. More than 250 further tests with known answers are in
+current version is missing or disagrees with a fresh run. More than 400 further tests are in
 `tests/`.
 
 ### The wake benchmark
@@ -35,7 +35,7 @@ figures to set another calculation against, not answers proved here.
 How close the program comes on a real site can only be shown with real data. Such comparisons are published only
 when the data are public or their owner agrees in writing.
 
-- [**Eight public masts in Zambia**](validation/zambia-esmap.md): steps 1 and 2 on the World Bank's 80 m masts,
+- [**Eight public masts in Zambia**](validation/zambia-esmap.md): the mast data check and the long-term correction on the World Bank's 80 m masts,
   set against the campaign's own 24-month report by DNV GL. The measured mean at 80 m comes within 0.074 m/s at every
   mast; the long-term mean within 0.17 m/s, the rest being the difference between two reanalyses. It led to the rule
   that a reference that follows the mast too loosely does not correct it. Repeatable from the public files with

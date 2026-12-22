@@ -6,7 +6,7 @@ It is written for students, NGOs and anyone meeting wind resource assessment for
 
 > **[COMPLIANCE]** Demo Ridge is invented: the mast data, the terrain, the homes and the reference series are made up for teaching. The results are a developer's screening estimate prepared with open-source tools. They are not an accredited or bankable energy yield assessment and must not be used for financing decisions.
 
-Numbers are from **Bohemian Wind 0.3.7-dev**; 0.3.8-dev, 0.3.9-dev and 0.3.10-dev give the same. A later version can differ slightly; the [validation page](validation.md) records every version's results on cases with known answers.
+Numbers are from **Bohemian Wind 0.3.7-dev**; 0.3.8-dev to 0.3.10-dev and 0.4.0-dev give the same. A later version can differ slightly; the [validation page](validation.md) records every version's results on cases with known answers.
 
 ## Make the same run yourself
 
@@ -25,7 +25,7 @@ The demo needs no internet connection: its reference series and terrain come wit
 | Record | 1 October 2025 to 30 November 2026: 14 months of ten-minute data |
 | Plan | Ten turbines of 4.5 MW, a 163 m rotor and a 120 m hub |
 
-## Step 1: Mast data
+## Mast data
 
 **What it does.** It reads the logger files, joins them in time order, and flags every record that should not be used: missing, out of range, stuck, a spike, or a cup that disagrees with its twin. Flagged records are left out of everything that follows. Then it describes the wind at the mast.
 
@@ -47,7 +47,7 @@ Those are the five faults planted in the demo's data: one gap, two stuck sensors
 | 60 m | 7.18 m/s | 8.08 m/s | 2.22 |
 | 40 m | 6.77 m/s | 7.62 m/s | 2.20 |
 
-- **Shear exponent 0.147**, from the 60 and 80 m cups. It carries the wind up to the 120 m hub in step 4.
+- **Shear exponent 0.147**, from the 60 and 80 m cups. It carries the wind up to the 120 m hub in Layout and energy.
 - **Turbulence intensity 12.3 %** at 15 m/s (the representative value).
 - **Air density 0.986 kg/m³**, from the measured temperature and pressure. That is about 20 % below the sea-level value, as expected at 1,640 m. The energy calculation carries it up to hub height (0.975 kg/m³).
 
@@ -55,13 +55,13 @@ The *mean of monthly means* gives each calendar month equal weight, so a month w
 
 ![Wind speed distribution at 80 m with its Weibull fit](images/worked-example/1-weibull-80m.png)
 
-The wind comes mostly from the east. The four sectors from east-north-east to south-east bring about three quarters of the wind energy, which matters in step 4: turbines are spaced more widely along that direction than across it.
+The wind comes mostly from the east. The four sectors from east-north-east to south-east bring about three quarters of the wind energy, which matters in Layout and energy: turbines are spaced more widely along that direction than across it.
 
 <img src="images/worked-example/1-wind-rose-80m.png" alt="Share of the time by direction at 80 m: mostly east, north-east and south-east" width="420">
 
-**Try this.** Open **Findings** on the step 1 screen and match each finding to the flags in the recovery chart.
+**Try this.** Open **Findings** on the Mast data screen and match each finding to the flags in the recovery chart.
 
-## Step 2: Long-term correction
+## Long-term correction
 
 **Why.** Fourteen months is a short sample of the wind. One year can be windier or calmer than usual by several per cent, and energy changes faster than wind speed. A long reference series, here 20 years of monthly means from a reanalysis, shows whether the measured months were typical.
 
@@ -82,7 +82,7 @@ The demo's reference is invented too: it stands in for the NASA POWER monthly se
 
 **Try this.** Read the long-term factor as a statement about the measured year. A factor below 1 says the campaign was windier than usual, so the long-term estimate is lower than the raw measurement.
 
-## Step 3: Wind map
+## Wind map
 
 **What it does.** It carries the long-term wind from the mast to every point of a 16 × 16 km square, in 100 m cells, at the 120 m hub height. The flow model is a linear one that follows the terrain: hills speed the wind up, valleys slow it down.
 
@@ -96,7 +96,7 @@ The demo's reference is invented too: it stands in for the NASA POWER monthly se
 
 **The limit.** A linear model sees only the shape of the ground, with one roughness everywhere (0.05 m). It knows nothing of forests, buildings, stability or flow separation behind steep slopes. On complex terrain, the application offers a CFD map (OpenFOAM) as a second opinion, still a screening.
 
-## Step 4: Layout and energy
+## Layout and energy
 
 **Where turbines may stand.** Each siting rule removes ground, in this order:
 
@@ -144,7 +144,7 @@ On this ridge no turbine stands in complex terrain. Where one does, the program 
 - Change the setback from homes from 500 to 700 m and watch the buildable area.
 - Under **Alternative layouts**, keep this layout, try a change, and compare the two side by side.
 
-## Step 5: Noise and shadow flicker
+## Noise and shadow flicker
 
 **Noise.** Each turbine is taken as a 105 dB(A) source, and the sound is carried to each of the 40 homes with a screening method after ISO 9613-2. The limit at a home is 45 dB(A).
 
@@ -161,7 +161,7 @@ On this ridge no turbine stands in complex terrain. Where one does, the program 
 
 ![Shadow flicker: the five homes over a limit are marked with their hours a year](images/worked-example/5-shadow-flicker.png)
 
-**Try this.** In the step 5 settings, enter the share of sunshine for each month and see how far the expected hours fall.
+**Try this.** In the settings of Noise and shadow flicker, enter the share of sunshine for each month and see how far the expected hours fall.
 
 ## The permitting evidence (a report)
 

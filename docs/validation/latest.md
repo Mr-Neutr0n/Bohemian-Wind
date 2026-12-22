@@ -1,4 +1,4 @@
-# Validation cases: results of version 0.3.10-dev
+# Validation cases: results of version 0.4.0-dev
 
 Written by `bohemian-wind validate --write docs/validation`. What the cases are and what they do not show: [validation.md](../validation.md).
 
@@ -58,4 +58,4 @@ Written by `bohemian-wind validate --write docs/validation`. What the cases are 
 - **does the back row lose more than the row before it (1 = yes)**: two turbines upwind take more wind than one.
 - **farm wake loss with the rows 10 rotors apart, over that with 7**: wakes recover with distance: wider rows must lose less.
 
-> **[COMPLIANCE]** Developer estimates prepared by Bohemian Renewables with open-source tools. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.
+> **[COMPLIANCE]** Screening estimates prepared by the user with Bohemian Wind, free open-source software. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.

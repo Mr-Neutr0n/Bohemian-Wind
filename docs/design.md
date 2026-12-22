@@ -25,15 +25,3 @@ The whole rail, the project's own buttons included, fits a laptop window at 125 
 ## Look
 
 A light, calm look by default: a soft grey plane, white cards without outlines, frosted bars over the page, and one accent, Bohemian teal. When the computer is set to dark, the application follows it with the dark green plane and signal green it had before, and the maps switch to their dark versions. The application uses the computer's own typeface (Segoe UI on Windows, San Francisco on a Mac); Lato, the Bohemian house font, stays in the reports. The rail is drawn as a met mast, a boom for each step; the anemometer at its top turns while the software works. Maps use one hue for magnitude; a home's state is shown by a shape and a label as well as a colour. Printed packs use the Bohemian house style: navy `#222952`, teal `#008781`, tint `#E6F3F2`.
-
-## Roadmap
-
-| Step | Next |
-|---|---|
-| 1 Mast data | Calibration review; mast-shadow correction; a reader for NRG Symphonie raw files |
-| 2 Long-term | ERA5 and MERRA-2 hourly references; more than one method; uncertainty from the correlation |
-| 3 Flow | Real-terrain tests of the linear model (Askervein, two-mast cross-prediction); roughness-change model; a second engine for steep terrain |
-| 4 Layout and energy | A turbine library of public generic classes; a true optimiser (TOPFARM); curtailment |
-| 5 Environment | Octave-band noise; realistic flicker with cloud statistics; a zone-of-visibility map |
-| Reports | Country permit checklists, each with a source, a date and someone to keep it current; a version of the permitting evidence for a site without a mast |
-| App | A signed setup program for Windows (it exists, unsigned: [windows-installer.md](windows-installer.md)); setup programs for macOS and Linux; a hosted version for teams |

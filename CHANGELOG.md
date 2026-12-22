@@ -2,98 +2,53 @@
 
 What changed in each version of Bohemian Wind. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [semantic versioning](https://semver.org/). Until 1.0, versions ending in `-dev` are previews: settings, file formats and results may still change between them.
 
-**[COMPLIANCE]** Every version produces developer estimates only. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.
+**[COMPLIANCE]** Every version produces screening estimates only. Nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.
 
 ## [Unreleased]
 
+## [0.4.0-dev] - 2026-12-22
+
+### In short
+A new program round the same engine: start from the question you have, see how far each figure can be trusted, and make reports that carry your own name.
+
 ### Added
-- Reports, in Decide and one click from Export and every workspace: the site check record, wind resource analysis, measurements and data quality, wind flow and model comparison, layout and energy estimate, environmental and permitting evidence, scenario comparison, decision record, project summary and full project report, each with what it holds, whether its calculations are up to date and how many points are open, and one button to create it. Creating one runs no calculation, and a report whose calculations are out of date is held back. Also `reports FOLDER [--create KEY]` and the assistant's `reports`.
-- Every report lists its open points on its first page; the Word reports count them on the cover.
-- The permitting evidence says the evidence label of the model behind each figure, and which site topics nobody has checked yet: protected areas, heritage, airfields, telecoms, land and the grid.
-- Workflows by goal: the six tasks of the home screen, and a choice of your own steps, each a list of what to open in order, shared by the screen, the command line (`workflows`, `run FOLDER --workflow NAME`) and the assistant interface.
-- A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly output, mast time series, boundary and settings.
-- Five demonstrations on real, public wind measurements: Sujawal (Pakistan), Mpika (Zambia), Adigala (Ethiopia), Kagbeni (Nepal) and Launakalana (Papua New Guinea), each on a different kind of ground and ready to run every step offline.
-- Scenarios: keep a layout, make a new one from it with turbines removed or moved, compare them, rename them and restore any of them without running it again; each remembers the one it came from.
-- Choose a turbine and remove it in a new scenario: a preliminary figure shows at once, and the original stays as it was.
-- A project now opens on its overview: layout, energy, the measurement campaign, land, homes, data gaps, recent changes and the next thing to investigate, with its reason.
-- Model comparison: every wind flow model that can run on the site and every wake model on the layout side by side, with runtime and evidence label, never ranked.
-- Ask Bohemian, in the right panel: ask why a turbine yields less, what removing one would do or what is missing, and the answer quotes the completed runs it comes from, or says the evidence is insufficient and what would settle it. A change comes as a proposal that runs only when you approve it. It works offline; a language model on your own computer can help recognise questions, and never supplies a figure. It can be switched off in settings.
-- An optional 3D view of the site map: the project's own terrain with the wind map, zones, homes and turbines, from no outside service. It loads only when switched on and leaves the 2D map as it was.
-- Every table of more than three rows sorts by any column: click its heading, and again for the other way.
-- A table of more than ten rows has a filter: type a few words and only the rows that hold them stay, with a count.
-- Drag a turbine onto land the last run's siting rules leave out (an excluded area, a setback, steep ground, outside the boundary) and the site map marks it and says so at once, before any run.
-- Add a turbine on the site map: click where it should stand and a preliminary estimate of its energy and of what it costs the others shows at once; run the updated layout and it joins the layout as the next turbine.
-- The wind map is also written as a GIS raster on WGS84 latitude and longitude (GeoTIFF, or an ASCII grid where GeoTIFF cannot be written), for values to click, contour and style in QGIS; the permitting pack carries it.
-- A project run from QGIS or the command line while the program's window is open is taken as it now is: the window shows the new results and no longer saves its older copy over them.
-- `results` lists each step's cautions beside its figures.
-- Correct a wind map with masts: compare the Global Wind Atlas, or any wind map, with masts' long-term means, correct it by one factor or by distance to each mast, and see each correction tested by predicting every mast from the others; the map as given is kept beside the corrected ones.
-- `bench`: time start-up, the demonstration's six steps and the live preview on your own computer, with peak memory, saved with the computer's description so two machines can be compared.
-- LiDAR files: the data availability the instrument reports for each height is read, and ten minutes it rated below 80 % are flagged and left out at that height, with the count and their effect in the findings.
-- FOXES (Fraunhofer IWES, MIT) joins the model comparison as a third wake engine when installed (`pip install foxes`): its Jensen and Gaussian wakes on the same wind, layout and turbine curve, Experimental, never the default.
-- A new check on the mast data: a cup that disagrees grossly with the cups at other heights for a week (a scaling, wiring or height-label fault) is flagged for those days and left out, and its twin at the same height is used instead. Before, a cup reading ten times its twin could be taken as the top-height wind.
-- Every assumption behind a project's steps is said for what it is: the program's provisional starting value or a value you set. Mark a value as a rule that applies, with where it is written, from the overview, the command line or the assistant interface; no number changes. The Word reports and the consolidated report end with the models used, their evidence level and these assumptions, and the project summary gives the next investigation with its reason.
-- The World Bank's public masts and LiDAR profiles in the layouts published for Ethiopia, Nepal, Pakistan, Papua New Guinea, the Maldives, Samoa and Bangladesh now open like any other measurement file, with the site details from the text header beside them.
-- Drag a turbine on the site map and a preliminary estimate of the energy shows at once, beside the completed run it is measured against. It is marked Preliminary, is never saved and never reaches a report; the full calculation runs when you ask, and only its result is kept.
-- A run of step 4 can be cancelled at any point: what it had written is put back, and the last completed result and its files stay exactly as they were. Return to original takes a move back without a rerun. Turbines dragged while a run is going on stay a draft and are not replaced by its result.
-- The site map opens on the turbines, so each can be told apart and dragged.
-- The site check says what every setting is: a provisional assumption, a rule you entered, or your own value, on the screen, in the decision record and in the saved run. Homes and other buildings, roads and power lines each have their own distance; steep ground is marked rather than ruled out unless you ask; slopes show in percent and degrees; give a rotor diameter and a rated power and the capacity is counted from turbine spacing. Screening profiles keep your values for a country, a stage or a turbine class.
-- A map that shows nothing is never taken as an empty site: the site check no longer judges how complete the map is from a count, and shows when the map was last edited instead.
-- A new frame for the program. The home screen asks what you would like to do and offers six tasks; a task that needs no project opens at once. Four workspaces (Explore, Measure, Design, Decide) sit in a top bar, with undo for the last changed setting and an export list that holds back anything out of date. The panels left and right fold away and can be dragged wider.
-- A layout and a noise screening can be seen as a map, a chart or a table: a turbine or a home chosen in one is chosen in all three and described in the panel on the right, with the model's label, whether the run is complete, and its source.
-- When a file cannot be read, terrain is missing, the sound power is not entered or a run does not finish, the screen says what is missing and how to go on, and keeps the last completed result and what you typed. A terrain tile you already have can be loaded from your computer.
-- A new look in navy and teal with the Inter typeface, carried with the program, in light and dark.
-- Instrument diagnostics (Experimental, optional, offline): each anemometer checked against what the others say it should read, beside the rule-based checks. It suggests stretches to look at and never changes the data; its scoreboard shows where it does no better than a plain physical check.
-- A private rights register for measurement data, kept on your computer only: whose each data set is, what its owner agreed to, and a check of what a folder or project's data may be used for.
-- One consolidated report for a project: each stage with its state and open points, and every figure with the step, the run and the inputs it comes from. It is written for a site without a mast too.
-- The site check can run as a small web page (`bohemian-wind pilot`): draw a boundary in a browser and take the boundary file on into the desktop program. Files to host it yourself are in `deploy/azure/`.
-- An interactive site map in the program: terrain, wind map, boundary, zones, homes and turbines on one map that works offline. Drag a turbine and the layout runs again from where you put it; draw a site boundary on the map; swipe the wind map over the terrain. A street map from the internet is there if you switch it on.
-- Every kept layout of a project in one table, with the parcels its turbines stand on and the land rights recorded for each.
-- Baseline 1 against Baseline 2: the features added, removed and changed, each with the land and capacity it takes or gives back.
-- Road, cable and grid line lengths for a layout: as the crow flies, and routed over the ground round steep slopes.
-- Generation against a demand profile, hour by hour, with an export limit: what the site uses itself, exports, curtails and imports.
-- Where to put the mast: candidate positions compared by how well each would speak for the turbines, with a field checklist to print.
-- Every model now says how far it has been tested on four levels (Experimental, Calculation-verified, Measurement-validated, Recommended for a defined application), with the evidence beside the label. A calculation check is no longer presented as more than that.
-- Site check from a boundary (KML, KMZ or GeoJSON): the land left after buildings, main roads, power lines, protected areas and steep ground, a capacity with its assumptions, the nearest substation and a wind indication, from public maps.
-- Every topic is now said in one of five states (confirmed present, confirmed absent, none mapped, conflicting, unknown) with its source and a confidence, and a one-page decision record can be written for a site check or a project.
-- A site without a mast can be screened: step 1 takes the wind from the Global Wind Atlas or from a table of sectors, and the wind map, layout, noise and shadow flicker run from it. The energy is then a range, with no P90, because nobody measured the wind.
-- "Wind at a place without a mast" in the toolbox gives the mean, rose, Weibull shape and shear at a point on its own.
-- Compare two wind maps of the same site (for example the terrain model against the CFD run) and see where they agree, where they part and by how much at each turbine.
-- Compare two wake models on the same layout and wind; FLORIS can be used as a second, independent wake engine when it is installed (Experimental).
-- **The wind farm's output hour by hour** (step 4, written with every layout), for hybrid design tools that size solar and batteries beside the wind farm, and for anyone who needs the farm's shape over the day and the year. Two files beside the turbine table: `hourly_output_typical_year.csv`, 8,760 hours whose energy is the P50, and `hourly_output_measured.csv`, every hour the mast measured, in the logger's time. Each hour gives the wind at the hub, its direction, and the farm's output with no wakes, after wakes and after the other losses, in MW. The mast's records are averaged to hours, carried to the hub with the step's shear and long-term scale, and run through the layout's own PyWake table of output by direction and speed. Each month of the typical year is the measured month with the most hours, its gaps filled from another year or the month's mean day, and every hour says which. All speeds are then multiplied by one factor so that the year gives the P50; the factor is shown, and called out when it is more than 5 % from 1. Step 4 shows the year month by month and the hour of the day with the most and the least output. A README beside the files says how they were made.
-- SymphoniePRO runs of step 1 keep the wind direction used at each height in their time series, as the other formats do.
-- **Try it on a real mast**: [a twenty-minute exercise](docs/try-it-on-a-real-mast.md) on two public files of the Mpika mast in Zambia, with the figures to expect and the campaign report's beside them. Linked beside the download buttons.
-- Step 1 says which logger files need converting before the folder is chosen (raw SymphoniePRO `.rld` and Symphonie `.rwd`), and what to do; the README has the same table.
-- The build server can check that an ordinary Windows user without administrator rights installs the setup program where Setup proposes, runs the demo and removes it (`check.py standard-user`; it reports and does not yet stop a build), and a workflow runs the same on a released setup program on two generations of Windows. On the 0.3.10-dev setup program it passed on both: installed in 48 and 35 seconds, the demo in 42 and 31 seconds, nothing left behind.
+- **Start with a task.** Six tasks on the home screen, each a guided workflow that lists what it needs and runs only what is missing or out of date; or choose your own steps. No mast is needed to start.
+- **Four workspaces**: Explore, Measure, Design and Decide, with every tool one click away and free to everyone.
+- **Five demonstrations on real public measurements**: Sujawal (Pakistan), Mpika (Zambia), Adigala (Ethiopia), Kagbeni (Nepal) and Launakalana (Papua New Guinea), each with a year of World Bank mast records and a CFD wind map, ready to run offline.
+- **Site check from a boundary** (KML, KMZ or GeoJSON): the land left after buildings, roads, power lines, protected areas and steep ground, a capacity range with its assumptions, the nearest substation and a wind indication. No mast needed.
+- **A site without a mast** can be screened from the Global Wind Atlas or a table of sectors. The energy is then a range with no P90, because nobody measured the wind.
+- **Interactive site map**, offline: drag, add or remove a turbine and see a preliminary energy estimate at once; draw a boundary; optional 3D terrain.
+- **Scenarios**: keep a layout, try changes from it, compare energy, homes affected, land, lengths and cost, and restore any of them without running it again.
+- **Model comparison**: wind maps and wake models side by side on your site, never ranked, with FLORIS and FOXES as optional second wake engines.
+- **Ten reports**, each listing the points still open on its first page, from a one-page decision record to a full report that traces every figure to its inputs.
+- **Your reports carry your name**: add your name, organisation, logo, number prefix and foot line once, and every report uses them. They stay on your computer.
+- **Ask Bohemian**: plain questions answered from your completed runs, offline. It never invents a figure and changes nothing without your approval.
+- **An evidence label on every model** (Experimental, Calculation-verified, Measurement-validated, Recommended for a defined use), with what it rests on. A label never limits who may use a model.
+- **Every assumption said for what it is**: a provisional starting value, your own value, a rule that applies or a measured value, with its source, on the screen and in the reports.
+- **More for measurement**: the World Bank's public masts and LiDAR profiles from eight countries open as they are published; a LiDAR's own data availability is used; a check that finds a cup reading many times its neighbours; an optional learned sensor check (Experimental); a private register of data rights.
+- **More for planning**: candidate mast positions compared, road, cable and grid line lengths, generation against a demand profile with an export limit, the farm's output hour by hour for hybrid design tools, and two baselines of a site compared.
+- **Correct a wind map with masts**: the Global Wind Atlas or any wind map against your masts, with each correction tested by predicting every mast from the others.
+- **For GIS and scripts**: the wind map as a GIS raster, every tool from the command line and from AI assistants, and `bench` to time the program on your own computer.
 
 ### Changed
-- Where one turbine or more stands in complex terrain, the program gives no P75, no P90 and no uncertainty on the energy, whatever the wind map method, and says "needs an independent flow study" in their place: on every screen, in every report, file and answer, and for every kept scenario. Over steep ground its way of carrying the wind's uncertainty into the energy came out far too small (at Kagbeni 7 % on the energy against 47 % on the wind). The P50 stays with its caution, and so does the wind speed uncertainty at each turbine. A project or a kept scenario from before this opens up to date and shows no old P90; a result too old to tell asks for a new run. Sites with no turbine on complex terrain keep every figure as before.
-- The permitting pack is the Environmental and permitting evidence report, written from Reports with the same folder and files; Permitting is no longer a step in the project explorer, and a project last left on the pack opens on Reports.
-- The decision record puts its open points just under the question, on its first page.
-- The guided workflow follows the workflow you choose, with a switch at its top; a calculation a step needs that has not run is listed first. A project started from a home card takes that card's workflow, a demonstration opens on what it was made to show, and an older project on Design a wind farm.
-- Calculated is not settled: the overview says how many calculations are up to date and how many points are still open, and lists them by stage in a Still open card. "Complete" became "Up to date" for a run. The stage reviews keep every warning, the most serious first and a repeated one once, and no longer ask for a permitting pack. Homes over a shadow flicker limit (worst case) are an open point of Design and a rule of the next investigation, after the noise rule. The P50 shows the most serious caution it rests on.
-- Run workflow takes the place of Run all six steps: it runs the calculations the workflow needs that are missing or out of date, in order, and never builds a report. When all are up to date the main button is Create a report; Run again is in the panel's More.
-- A new look: a light top bar with Explore, Measure, Design and Decide menus, the project explorer with its scenarios on the left, the inspector and the guided workflow on the right, four headline figures on the overview, and a switch between light and dark.
-- The screening notice can be read in full from the status line with one click.
-- The overview's headline for homes gives the noise and the shadow flicker counts side by side; a count above zero reads amber.
-- The Noise and flicker task says what it checks: noise and shadow flicker at every home.
-- The site map's controls take less room, so more of the map is in view.
-- `demo` on the command line makes a demonstration on public data; `--invented` makes the invented Demo Ridge.
-- With no project open, the left panel no longer lists six steps that cannot be used yet: the home screen's tasks lead the way. With a project open, the guided path is plainer and each step name fits on one line.
-- Step 1 names both means of the top height: the mean of all valid records and the mean of monthly means, which the later steps carry. They differ when some calendar months were measured more often than others (6.06 and 6.11 m/s at Mpika).
-- The README no longer says the demo runs in about ten seconds: it gives the times measured, from about half a minute to a few minutes.
-- The README says who develops and supports the program, and how the Store publisher and the copyright holder relate.
-- The README says that where a turbine stands in complex terrain the program gives the P50 alone and says the P75 and P90 need an independent flow study.
+- **Reports belong to the people who make them.** No report names Bohemian Renewables as its preparer, and the sentence against copying is gone from the foot of every page. It no longer applies to reports made with earlier versions either: those belong to the people who made them.
+- **No P75 or P90 over complex terrain.** Where a turbine stands on ground too steep for the program's wind models, it gives the P50 alone and says the P75 and P90 need an independent flow study: on every screen, in every report and for every kept scenario.
+- **A new look**, light and dark, with the project and its scenarios on the left and what you selected on the right.
+- **Calculated is not settled**: the overview counts the calculations that are up to date and, beside them, the points still open, the most serious first.
+- Calculations are called by their names on every screen and in every report, not by step numbers.
+- The permitting pack is now a report, *Environmental and permitting evidence*, with the same folder and files. It says which site topics nobody has checked yet.
+- Homes over a shadow flicker limit are shown beside homes over the noise level, and are an open point of the design.
+- The word *Benchmarked* is retired: a calculation check is no longer presented as more than that.
+- The README, the privacy page and the page on AI describe the program as it is now.
 
 ### Fixed
-- A project left on Reports opens there again, and the Export menu names the environmental and permitting evidence instead of a sixth step.
-- The wind flow and model comparison report is written before any layout has run, with no figure at the turbines.
-- Reports stay readable on a small window with both panels open, and a message moves aside when the right panel opens while it shows.
-- Opening the site map from the map of step 4 or 5 shows the site map.
-- A demonstration's stored CFD map is found on Windows too, so step 3 and the model comparison use it without OpenFOAM.
-- The model comparison keeps every column in view beside both panels, and says how long a stored CFD run took rather than how long reading it took.
-- A message from the program no longer covers the panel on the right, and the difference maps of the model comparison keep their whole title.
-- A project last left on the site map no longer breaks the start screen the next time the program is opened.
-- A PDF copy that is not made now says what Microsoft Word or LibreOffice reported (Word not installed for other programs to use, access refused, a report open in Word, or the converter's own message), where it used to suggest an open report whatever the cause. A Word that cannot be used is asked once, not at every step.
+- A project that is copied, restored from a backup or kept in a synced folder keeps its CFD run, which used to start again for hours. When a new run is needed, the earlier one is kept beside it.
+- Reports have their page numbers again, and say how a mast's position is known when it was inferred.
+- *Measurements and data quality* says why it cannot be written for a mast known only from summary tables, where it used to stop with an error.
+- The first click on a map chooses the turbine or home you clicked. It could be missed, because the page moved under the pointer.
+- A cancelled run leaves the last completed result and its files exactly as they were.
+- A project run from QGIS or the command line while the window is open is taken as it now is, not written over.
+- A PDF copy that is not made says what Word or LibreOffice reported.
 
 ## [0.3.10-dev] - 2026-12-17
 
@@ -337,7 +292,8 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.4.0-dev...HEAD
+[0.4.0-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...v0.4.0-dev
 [0.3.10-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...v0.3.10-dev
 [0.3.9-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...v0.3.9-dev
 [0.3.8-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.7-dev...v0.3.8-dev

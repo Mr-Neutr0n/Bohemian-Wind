@@ -1,12 +1,12 @@
 name: Something does not work
-description: A step stops, a result looks wrong, or the setup program misbehaves.
+description: A calculation stops, a result looks wrong, or the setup program misbehaves.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
         > [!WARNING]
-        > **[COMPLIANCE] Do not post data.** No mast data, logger files, time series, client or site names, coordinates, reports or screenshots of a client's project. Show the problem with the demo project (first screen, **Open the demo project**) or with invented values.
+        > **[COMPLIANCE] Do not post data.** No mast data, logger files, time series, client or site names, coordinates, reports or screenshots of a client's project. Show the problem with a demonstration (home screen, **Try a demonstration**) or with invented values.
 
         A security problem goes to the **Security** tab instead, where only the maintainers see it.
   - type: input
@@ -33,12 +33,18 @@ body:
     attributes:
       label: Where it happens
       options:
-        - 1. Mast data
-        - 2. Long-term correction
-        - 3. Wind map
-        - 4. Layout and energy
-        - 5. Noise and shadow flicker
-        - 6. Permitting pack
+        - Home, workflows or overview
+        - Site check or site map
+        - Mast data
+        - Long-term correction
+        - Wind map
+        - Model comparison
+        - Layout and energy
+        - Noise and shadow flicker
+        - Scenarios
+        - Reports
+        - Another tool
+        - Ask Bohemian
         - Starting, installing or removing
         - Elsewhere
     validations:
@@ -53,9 +59,9 @@ body:
     id: again
     attributes:
       label: How to make it happen again
-      description: With the demo project or invented data, if you can.
+      description: With a demonstration or invented data, if you can.
       placeholder: |
-        1. Open the demo project
+        1. Open a demonstration (say which)
         2. ...
   - type: textarea
     id: log
