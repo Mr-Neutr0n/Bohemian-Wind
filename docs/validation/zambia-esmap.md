@@ -35,7 +35,7 @@ its table and page.
 Wind speeds in m/s; BW is Bohemian Wind. The report's measured mean (its Table 4-1) is a mean of monthly means, so
 Bohemian Wind's mean of monthly means is the figure set against it. α is the shear exponent: the report's average
 over its heights (Table 4-5; the exact recipe is not given), Bohemian Wind's the 60-80 m exponent it carries the wind
-upward with. *Bohemian Wind's long-term mean at 80 m carried to 130 m with its own α, outside the program: step 2
+upward with. *Bohemian Wind's long-term mean at 80 m carried to 130 m with its own α, outside the program: the long-term correction
 stops at the mast's top height.
 
 **Measured statistics: reproduced.** The 80 m mean is within 0.074 m/s of the report at every mast (0.035 m/s on
@@ -43,7 +43,7 @@ average), data recovery within 0.41 percentage points, air density within 0.01 k
 with MERRA-2 within 0.03 of the report's own MERRA-2 column.
 
 **Shear: close at most masts.** Within 0.03 of the report at five of the eight; 0.074 above it at Mwinilunga and
-0.055 below it at Malawi (+0.004 on average). Step 1 already warns at Mwinilunga and Lusaka that the exponent is
+0.055 below it at Malawi (+0.004 on average). The mast data check already warns at Mwinilunga and Lusaka that the exponent is
 outside the usual range.
 
 **Long-term: the reference decides.** The report used ERA5 at every mast (r squared 0.94 to 0.99) and found MERRA-2
@@ -60,8 +60,8 @@ but not applied, and the measured mean of monthly means stands for the long term
 uncorrected campaign. At Choma this gives 6.36 m/s against the report's 6.3. Over the eight masts the long-term mean at
 80 m now differs from the report's by 0.087 m/s on average (largest 0.17 m/s, at Chanka), against 0.122 m/s
 (largest 0.34 m/s) before. Every other figure is unchanged: the ESMAP reader gives exactly what the converter used for
-0.3.8-dev gave. With ERA5 given as a second reference, step 2 can also carry whichever of the two follows the mast more
-closely ([the workflow](../workflow.md#2-long-term-correction)); this comparison was run without one.
+0.3.8-dev gave. With ERA5 given as a second reference, the long-term correction can also carry whichever of the two follows the mast more
+closely ([the workflow](../workflow.md#long-term-correction)); this comparison was run without one.
 
 ## Limits
 

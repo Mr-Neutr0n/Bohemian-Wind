@@ -70,9 +70,9 @@ def tests(work: Path) -> None:
     shutil.rmtree(demo, ignore_errors=True)
     r = run([python, "-m", "bohemian_wind", "demo", demo], cwd=work)
     if r.returncode or not any((demo / "permitting").glob("pack_*/index.html")):
-        raise CheckError("the demo project did not run through all six steps inside the bundle.")
+        raise CheckError("the demo project did not run every calculation and its permitting evidence inside the bundle.")
     shutil.rmtree(demo, ignore_errors=True)
-    say("The demo project ran through all six steps inside the bundle.")
+    say("The demo project ran every calculation and its permitting evidence inside the bundle.")
 
 
 # ---------- the installer ----------
@@ -149,11 +149,11 @@ def installer(out: Path) -> None:
             raise CheckError(f"the installed copy looks outside its folder {inside}: {stray}")
         say(f"   Bohemian Wind {version} from {where}")
 
-        say("3. The demo project, all six steps, by the installed copy")
+        say("3. The demo project, every calculation and its permitting evidence, by the installed copy")
         demo = scratch / "demo project"
         r = run([python, "-m", "bohemian_wind", "demo", demo], env=env, cwd=scratch)
         if r.returncode or not any((demo / "permitting").glob("pack_*/index.html")):
-            raise CheckError("the demo project did not run through all six steps in the installed copy.")
+            raise CheckError("the demo project did not run every calculation and its permitting evidence in the installed copy.")
 
         say("4. The installed start, as the Start-menu entry runs it (no console), then a second start, then stop")
         port = 8765
@@ -328,14 +328,14 @@ def msix(out: Path) -> None:
         if not wait_for(lambda: not ping(port), 60):
             raise CheckError("the packaged program did not stop when asked.")
 
-        say("4. The demo project, all six steps, inside the package's context")
+        say("4. The demo project, every calculation and its permitting evidence, inside the package's context")
         # A Store app's writes under AppData go to a private copy; the demo folder is elsewhere, as a user's projects are.
         powershell(f"Invoke-CommandInDesktopPackage -PackageFamilyName '{family}' -AppId App "
                    f"-Command '{where / 'python' / 'python.exe'}' -Args '-m bohemian_wind demo {demo}'",
                    "the demo could not be started inside the package")
         if not wait_for(lambda: any((demo / "permitting").glob("pack_*/index.html")), 1200, 5):
-            raise CheckError(f"the demo project did not run through all six steps inside the package (in {demo}).")
-        say("   ran through all six steps")
+            raise CheckError(f"the demo project did not run every calculation and its permitting evidence inside the package (in {demo}).")
+        say("   ran every calculation and its permitting evidence")
     finally:
         say("5. Remove it, and the check's certificate")
         subprocess.run(["powershell.exe", "-NoProfile", "-Command",  # noqa: S603,S607
@@ -477,7 +477,7 @@ def standard_user_verdict(res: dict, version: str) -> list:
         if res.get("version") != version:
             bad.append(f"the installed copy answers as version {res.get('version')!r}, the setup program is {version}")
         if res.get("demo_exit") != 0 or not res.get("demo_pack"):
-            bad.append(f"the demo did not run through all six steps for the user (exit {res.get('demo_exit')}; see demo.log)")
+            bad.append(f"the demo did not run every calculation and its permitting evidence for the user (exit {res.get('demo_exit')}; see demo.log)")
         if not res.get("removed") or res.get("still_registered"):
             bad.append("the removal left the program or its entry in Windows behind")
     return bad

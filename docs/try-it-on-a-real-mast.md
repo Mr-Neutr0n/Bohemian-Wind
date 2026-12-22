@@ -23,16 +23,16 @@ Download both in a browser (the site does not allow scripted downloads) and put 
 The first holds the ten-minute records, the second the sensor heights and the mast's position. To check a download
 in PowerShell: `(Get-FileHash .\wind-measurements_zambia_mpika_wb-esmap_qc.csv).Hash`.
 
-## 2. Run steps 1 and 2
+## 2. Check the mast data, then correct to the long term
 
 1. Start Bohemian Wind and choose **Create project**. Name it *Mpika*; leave the site details empty, since the header
    sheet carries the position.
-2. Open **1. Mast data**. Under *Folder with the logger files* choose the folder with the two files, then **Check the
+2. Open **Mast data**. Under *Folder with the logger files* choose the folder with the two files, then **Check the
    mast data**. On a laptop this takes under a minute.
-3. Open **2. Long-term correction** and run it with the settings as they are. It downloads the reference for the
+3. Open **Long-term correction** and run it with the settings as they are. It downloads the reference for the
    site (NASA POWER, MERRA-2) and needs the internet for a few seconds.
 
-From the command line, the same with a copy of this repository: `python main.py qc FOLDER` for step 1.
+From the command line, the same with a copy of this repository: `python main.py qc FOLDER` for the mast data check.
 
 ## 3. What you should get
 
@@ -52,7 +52,7 @@ Run with Bohemian Wind 0.3.10-dev and with the version on `main` on 19 December 
 **Two means, both right.** The mean of all valid records (6.06 m/s) counts every ten minutes the same. The record runs
 25 months, so some calendar months were measured three times and others twice, and the plain mean leans towards the
 months measured more often. The mean of monthly means (6.11 m/s) gives every calendar month the same weight, and it is
-what the report's Table 4-1 uses. Step 1 shows both, each with its name; the later steps carry the monthly one.
+what the report's Table 4-1 uses. The mast data check shows both, each with its name; the later calculations carry the monthly one.
 
 **Why the long-term means differ.** The report corrected with ERA5 over 2002 to 2018; Bohemian Wind downloads
 MERRA-2 and uses 2006 to 2025. Different reanalyses and different years give different long-term factors. All eight
@@ -67,7 +67,7 @@ masts, and what was changed in the program because of the comparison, are in
   kilometres apart, and no public site with two masts a few kilometres apart has been found to test a wind map on.
   Those steps are tested on invented cases with known answers ([Validation](validation.md)).
 - The public file says that it contains unchecked periods and that its quality control ends on 23 December 2018.
-  Bohemian Wind passes both notes on in step 1.
+  Bohemian Wind passes both notes on in its findings.
 
 If your figures differ from the table, [open an issue](https://github.com/MugambiD/bohemian-wind/issues) with the
 version you ran: that is exactly the report this page is for.

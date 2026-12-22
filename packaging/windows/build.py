@@ -439,8 +439,8 @@ def write_readme(bundle: Path, version: str) -> None:
     notice = about()[1]
     (bundle / "README.txt").write_text(f"""Bohemian Wind {version}
 
-From met mast data to a permitting pack: data checks, long-term correction, wind map, layout and energy, noise and
-shadow flicker, and the pack.
+Free, open-source wind project development: site checks, mast data, wind maps, layout and energy, noise and shadow
+flicker, scenarios and reports.
 
 {notice}
 

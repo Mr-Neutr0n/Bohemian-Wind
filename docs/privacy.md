@@ -1,13 +1,15 @@
 # Privacy
 
 Bohemian Wind is a program that runs on your own computer. This page says what it does with data. It applies to every
-way of getting it: the setup program, the Microsoft Store and the source code.
+way of getting it: the setup program, the Microsoft Store and the source code. It is written for version 0.4.0; earlier
+versions do less of what is listed here, and nothing more.
 
 ## What stays on your computer
 
 - Your projects, the measurement data you open, the turbine layouts, homes and other files you give it, and every
   result it makes. Projects are kept where you choose (by default `Documents\Bohemian Wind`).
-- Its settings and its log, in the folder `.bohemian-wind` of your user folder.
+- Its settings and its log, in the folder `.bohemian-wind` of your user folder. Your report details (name, organisation,
+  logo, foot line) are kept there and in the project, and go only into the reports you create.
 
 The program has no account and no sign-in. It sends nothing about you, your projects or your use of it to Bohemian
 Renewables or anyone else: no analytics, no crash reports, no advertising.
@@ -16,17 +18,25 @@ Renewables or anyone else: no analytics, no crash reports, no advertising.
 
 | When | From | What the service receives |
 |---|---|---|
-| Long-term correction (step 2) | NASA POWER (power.larc.nasa.gov) | the site's latitude and longitude and the years asked for |
+| Long-term correction | NASA POWER (power.larc.nasa.gov) | the site's latitude and longitude and the years asked for |
 | Terrain for the wind map | the public SRTM tiles on Amazon S3 (elevation-tiles-prod) | which 1° tiles cover the site |
+| Site check, when you let it ask the map | OpenStreetMap through public Overpass servers | the area around your boundary, as a bounding box |
 | "Get buildings" | OpenStreetMap through public Overpass servers; Microsoft's Global ML Building Footprints (Azure storage and its README on GitHub) | the area around the site, as a bounding box or tile names |
+| The online street map, off until you switch it on | OpenStreetMap's map tiles (tile.openstreetmap.org) | which map tiles you look at, so roughly where the site is |
 
-Like any web request, each of these also tells the service your computer's internet address, and the program names itself and its version (for example `bohemian-wind/0.3.9`). Their own privacy
-terms apply to what they receive. The program asks for nothing else from the internet.
+Like any web request, each of these also tells the service your computer's internet address, and the program names itself and its version (for example `bohemian-wind/0.4.0`). Their own privacy
+terms apply to what they receive. Your measurements are never part of a request. The program asks for nothing else from
+the internet, and once a project's reference data are there it runs offline.
 
-## AI assistants
+## AI, inside and outside the program
 
-The program has no AI assistant of its own. If you connect one (see [AI and your data](ai-and-data.md)), what it sees
-and where it sends it is governed by that assistant, not by Bohemian Wind.
+- **Ask Bohemian**, the question panel, recognises your question by its words and answers from your completed runs. It
+  works offline. You can point it at a language model running on this same computer; an address anywhere else is refused.
+- **The learned sensor check** (Experimental, optional) runs on your computer and changes no data.
+
+Neither sends anything anywhere. If you connect an outside assistant (see [AI and your data](ai-and-data.md)), what it sees
+and where it sends it is
+governed by that assistant, not by Bohemian Wind.
 
 ## Removing it
 

@@ -46,8 +46,8 @@ def panel(scale: int, bold: str, regular: str) -> Image.Image:
 
     centred("Bohemian Wind", 186 * scale, ImageFont.truetype(bold, 20 * scale), INK)
     small = ImageFont.truetype(regular, 11 * scale)
-    centred("From met mast data", 218 * scale, small, MUTED)
-    centred("to a permitting pack", 233 * scale, small, MUTED)
+    centred("Free, open-source wind", 218 * scale, small, MUTED)
+    centred("project development", 233 * scale, small, MUTED)
     d.line([(w // 2 - 16 * scale, 344 * scale), (w // 2 + 16 * scale, 344 * scale)], fill=TEAL, width=2 * scale)
     centred("Bohemian Renewables", 352 * scale, ImageFont.truetype(regular, 10 * scale), MUTED)
     return im

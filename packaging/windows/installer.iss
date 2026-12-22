@@ -79,8 +79,8 @@ Type: filesandordirs; Name: "{app}\licenses"
 Source: "{#Bundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "From met mast data to a permitting pack"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "From met mast data to a permitting pack"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "Free, open-source wind project development"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; IconFilename: "{app}\icon.ico"; Comment: "Free, open-source wind project development"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "{#Start}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

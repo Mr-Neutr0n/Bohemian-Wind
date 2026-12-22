@@ -6,7 +6,7 @@ Revision 1.0 · December 2026 · Bohemian Renewables · Bohemian baseline format
 > [!CAUTION]
 > **[COMPLIANCE]** The default buffers in this guide are screening values chosen for Bohemian Wind. They are not any country's rules and not a substitute for the setbacks in national law, by-laws, utility wayleaves, aviation decisions or an ESIA. Where the rules at the site say otherwise, the rules at the site win. Bohemian Wind's results are developer estimates prepared with open-source tools: nothing here is an accredited or bankable assessment, and it must not be used for financing decisions.
 
-This guide is for every developer, GIS analyst and field team who prepares a site baseline, whether or not they use Bohemian Wind. Part D sets out one file format with strict rules; [Bohemian Wind](../README.md) reads it in step 4 and checks it the moment it is chosen. Every example in this guide is invented: it describes no real project.
+This guide is for every developer, GIS analyst and field team who prepares a site baseline, whether or not they use Bohemian Wind. Part D sets out one file format with strict rules; [Bohemian Wind](../README.md) reads it in Layout and energy and checks it the moment it is chosen. Every example in this guide is invented: it describes no real project.
 
 ## The seven hold points
 
@@ -199,7 +199,7 @@ A feature can change any of these for itself: Buffer_m, NoBuild and Receptor in 
 | Group | Category | Drawn as | Default buffer | No-build | Receptor | Note |
 |---|---|---|---|---|---|---|
 | People | **Home, lived in** | point, area | 500 m |  | yes | Draw a home on its own as a point, or as its outline. A noise and shadow flicker receptor. |
-| People | **Village or settlement** | area | 500 m |  | yes | A group of homes as one outline. Add receptor points on its edge facing the site, or step 5 takes the nearest point of the outline. |
+| People | **Village or settlement** | area | 500 m |  | yes | A group of homes as one outline. Add receptor points on its edge facing the site, or the noise and flicker screening takes the nearest point of the outline. |
 | People | **School** | point, area | 500 m |  | yes |  |
 | People | **Clinic or hospital** | point, area | 500 m |  | yes |  |
 | People | **Place of worship** | point, area | 500 m |  | yes |  |
@@ -429,7 +429,7 @@ Every photo has a position and a bearing, and its file name or number is in the 
 *The Bohemian baseline format, version 1: one file with strict rules, checked by software.*
 
 <!-- lead -->
-A baseline travels as one file, with a name that says what it is and a set of rules that a machine can check. The rules below are the ones Bohemian Wind applies when a baseline is chosen in step 4, and the ones `bohemian-wind baseline check` applies from the command line.
+A baseline travels as one file, with a name that says what it is and a set of rules that a machine can check. The rules below are the ones Bohemian Wind applies when a baseline is chosen in Layout and energy, and the ones `bohemian-wind baseline check` applies from the command line.
 
 ### 9.1 The ten rules
 
@@ -592,18 +592,18 @@ A Baseline 2 report of ten to twenty pages, plus annexes, usually holds:
 *What the software does with each part of the file.*
 
 <!-- lead -->
-In Bohemian Wind, choose the file under **Site baseline** in step 4 (Layout and energy). It is checked at once; a file with errors is not taken, and the check list opens to show why. A file that passes takes the place of the exclusion zones, homes and boundary files.
+In Bohemian Wind, choose the file under **Site baseline** in Layout and energy. It is checked at once; a file with errors is not taken, and the check list opens to show why. A file that passes takes the place of the exclusion zones, homes and boundary files.
 
 | Part of the file | Where it is used | How |
 |---|---|---|
-| ProjectArea | Step 4 | Turbines stand inside it, a rotor radius from its edge |
-| StudyArea | Steps 4 and 5 | Inside it, the baseline's receptors count; buildings fetched from open data count only beyond it |
-| Point, Line, Polygon | Step 4 | Each feature removes its no-build area and its buffer; each category is a line in the record of siting rules |
-| Receptor (and receptor outlines) | Step 5 | One receptor per ID, at its point nearest the turbines, for noise and shadow flicker |
-| Buffers | Step 4 | Yours for a category, else the feature's Buffer_m, else the default; changed under "Buffers by category" |
+| ProjectArea | Layout and energy | Turbines stand inside it, a rotor radius from its edge |
+| StudyArea | Layout and energy; Noise and shadow flicker | Inside it, the baseline's receptors count; buildings fetched from open data count only beyond it |
+| Point, Line, Polygon | Layout and energy | Each feature removes its no-build area and its buffer; each category is a line in the record of siting rules |
+| Receptor (and receptor outlines) | Noise and shadow flicker | One receptor per ID, at its point nearest the turbines, for noise and shadow flicker |
+| Buffers | Layout and energy | Yours for a category, else the feature's Buffer_m, else the default; changed under "Buffers by category" |
 | Exclusion, Buffer | Check only | Compared with what the software draws from the features |
 | Survey | Check only | Kept as the record of the field work |
-| The whole baseline | Step 6 | The pack holds the baseline as used (shapefiles and KMZ, with each buffer, the receptors and the exclusion and buffer areas drawn), its check list, and the turbines as a shapefile |
+| The whole baseline | Environmental and permitting evidence | The pack holds the baseline as used (shapefiles and KMZ, with each buffer, the receptors and the exclusion and buffer areas drawn), its check list, and the turbines as a shapefile |
 
 *Table 10. The baseline in Bohemian Wind.*
 
@@ -617,7 +617,7 @@ bohemian-wind baseline categories        the category list with its default buff
 ```
 
 > [!TIP]
-> **Pro tip.** Start a new baseline from `bohemian-wind baseline template`, or from "Make an empty baseline" in step 4. The layers, fields and coordinate system are set, and the category list comes in the zip. It is the shortest way to a file that passes the check.
+> **Pro tip.** Start a new baseline from `bohemian-wind baseline template`, or from "Make an empty baseline" in Layout and energy. The layers, fields and coordinate system are set, and the category list comes in the zip. It is the shortest way to a file that passes the check.
 
 ## 13 Data protection and consent
 

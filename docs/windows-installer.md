@@ -54,16 +54,16 @@ for every change to `main`:
    list in `notices.json`, if the Python programs are not signed by the Python Software Foundation, or if the
    bundle's own Python cannot import everything while being offered another Python's settings.
 2. **Every test of the repository, run by the bundle's own Python** (`check.py tests`), then the demo project
-   through all six steps.
+   through every calculation and its permitting evidence.
 3. **The setup program** (`build.py installer`, Inno Setup).
-4. **Install it, use it, remove it** (`check.py installer`): a silent installation; the demo project through all six
-   steps from the installed copy; the installed start, as the Start-menu entry runs it; a second start; a stop on
+4. **Install it, use it, remove it** (`check.py installer`): a silent installation; the demo project through every
+   calculation from the installed copy; the installed start, as the Start-menu entry runs it; a second start; a stop on
    request; an end by itself after its last window is closed; then the removal, which must leave no file, no
    Start-menu entry and no entry under *Apps*.
 5. **The same by an ordinary user** (`check.py standard-user`): a Windows user made for the check, in the group
    *Users* only and with no administrator rights, installs where Setup proposes
-   (`AppData\Local\Programs\Bohemian Wind`), asks the installed copy for its version, runs the demo through all six
-   steps and removes the program; the user is removed again. New in December 2026: this step reports and does not yet
+   (`AppData\Local\Programs\Bohemian Wind`), asks the installed copy for its version, runs the demo through every
+   calculation and removes the program; the user is removed again. New in December 2026: this step reports and does not yet
    stop a build. The workflow *standard-user install* runs the same on a released setup program. On the 0.3.10-dev
    setup program (19 December 2026, GitHub's Windows Server 2022 and 2025 machines) the installation took 48 and 35
    seconds and the demo 42 and 31 seconds, with nothing left behind. These are servers, not Windows 10 or 11 PCs:
@@ -102,8 +102,8 @@ because that folder cannot be written. The build stops if a path inside the pack
 
 On the build server, after the setup program has been checked and kept, the package is signed with a certificate
 made for the check, installed by Windows, started from its Start-menu entry (in the package's context), checked to
-answer as the right version from the package's folder, asked to stop, given the demo project to run through all six
-steps inside the package's context, and removed. Only then is it kept, as `BohemianWind-MSIX`.
+answer as the right version from the package's folder, asked to stop, given the demo project to run through every
+calculation inside the package's context, and removed. Only then is it kept, as `BohemianWind-MSIX`.
 
 The package is not signed: the Store signs what it publishes, and Store installs show no SmartScreen warning. It
 carries the identity Partner Center reserved for the app (Product identity), kept in

@@ -1,6 +1,6 @@
 """Bohemian Wind: free, open-source wind project development. Its mast data checks are also known as Bohemian Wind QC."""
 
-__version__ = "0.3.10-dev"
+__version__ = "0.4.0-dev"
 APP_NAME = "Bohemian Wind QC"          # printed on the data-check reports
 SUITE_NAME = "Bohemian Wind"
 ORG = "Bohemian Renewables"           # who makes the program: About, licence, citation. Never the preparer of a user's work

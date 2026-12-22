@@ -1,9 +1,9 @@
 # Contributing
 
-1. **No data in the repository.** No mast data, converted exports, time series, client names, coordinates or reports. Tests use data written by the test itself or openly licensed samples.
+1. **No client or private data in the repository.** No private mast data, converted exports, time series, client names, coordinates or reports. The five demonstrations use public World Bank measurements under CC BY 4.0, credited in `bohemian_wind/demo_sites/SOURCES.md`; tests use those, data written by the test itself or other openly licensed samples. New public data comes only with its licence and credit.
 2. **A test with every change.** A known answer or a planted fault that the change must get right.
 3. **Run the tests before you push:** `python -m pytest tests -q`. The tests that plant faults in a year of real mast data need brightwind's `demo_data.csv` (MIT licence, inside its wheel on PyPI): point `BW_DEMO_CSV` at it, or they are skipped on your computer and run on the build server.
-4. **Keep the compliance notice.** The disclaimer printed on reports must not be removed or softened.
+4. **Keep the compliance notice.** The notice on screens and reports must not be removed or softened. All of it is in `bohemian_wind/notices.py`. A report belongs to the user who made it: nothing the program writes names its maker as the preparer.
 5. **Write for the user.** Messages and reports in plain words; no jargon where a plain word will do.
 6. **No manufacturer data.** Turbines are generic. Power, thrust and sound curves from a manufacturer never enter the repository.
 7. **No standard text.** Describe a standard's method in your own words; never paste its text.
