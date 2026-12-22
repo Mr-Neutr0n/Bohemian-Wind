@@ -144,7 +144,7 @@ def test_a_reported_figure_traces_to_its_input_and_run(tmp_path):
     html = (p.folder / rep["file"]).read_text(encoding="utf-8")
     assert net["inputs_mark"] in html and f"{lay['p50_gwh']:.1f} GWh a year" in html and "accredited" in html and "no overall score" in html.lower()
     states = {s["key"]: s["state"] for s in rep["stages"]}
-    assert states["measure"] in ("complete", "complete with open points") and states["design"] == "complete with open points"       # step 5 not run
+    assert states["measure"] in ("up to date", "up to date, points open") and states["design"] == "up to date, points open"       # step 5 not run
     # change an input: the figure is shown as out of date, with the reason, and its mark no longer matches the settings
     p.update("layout", {"n_turbines": 8})
     rep2 = review.report(p)

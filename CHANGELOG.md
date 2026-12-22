@@ -64,6 +64,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ### Changed
 - The guided workflow follows the workflow you choose, with a switch at its top; a calculation a step needs that has not run is listed first. A project started from a home card takes that card's workflow, a demonstration opens on what it was made to show, and an older project on Design a wind farm.
+- Calculated is not settled: the overview says how many calculations are up to date and how many points are still open, and lists them by stage in a Still open card. "Complete" became "Up to date" for a run. The stage reviews keep every warning, the most serious first and a repeated one once, and no longer ask for a permitting pack. Homes over a shadow flicker limit (worst case) are an open point of Design and a rule of the next investigation, after the noise rule. The P50 shows the most serious caution it rests on.
 - Run workflow takes the place of Run all six steps: it runs the calculations the workflow needs that are missing or out of date, in order, and never builds a report. When all are up to date the main button is Create a report; Run again is in the panel's More.
 - A new look: a light top bar with Explore, Measure, Design and Decide menus, the project explorer with its scenarios on the left, the inspector and the guided workflow on the right, four headline figures on the overview, and a switch between light and dark.
 - The screening notice can be read in full from the status line with one click.

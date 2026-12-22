@@ -44,9 +44,16 @@ def test_the_next_investigation_follows_the_fixed_rules_in_order(project):
     assert review.overview(p)["next"]["rule"] == "no_screening"
     p.run("environment", log=quiet)
     o = review.overview(p)
-    assert o["next"]["rule"] == "unknown" and "Land rights" in o["next"]["what"]
+    # homes over a shadow flicker limit are a rule of their own, straight after the noise rule (doc 61)
+    assert p.result("environment")["flicker"]["over_limit"] > 0
+    assert o["next"]["rule"] == "flicker_over" and "worst case" in o["next"]["why"]
+    assert any(x["rule"] == "unknown" and "Land rights" in x["what"] for x in o["also"])
     numbers = [r[0] for r in review.NEXT_RULES]
-    assert o["next"]["rule_number"] == numbers.index("unknown") + 1
+    assert o["next"]["rule_number"] == numbers.index("flicker_over") + 1 == numbers.index("noise_over") + 2
+    design = next(s for s in o["open_points"] if s["key"] == "design")
+    assert any("shadow flicker limit in the worst case" in t for t in design["points"])
+    assert not any("permitting pack" in t.lower() for x in o["open_points"] for t in x["points"])       # a report is never a step
+    assert o["open_count"] == sum(len(x["points"]) for x in o["open_points"])
 
 
 def test_every_figure_names_its_run_and_carries_the_weakest_label(project):

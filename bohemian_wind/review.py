@@ -2,7 +2,9 @@
 inputs it comes from.
 
 Four stages, as a developer walks them: Explore (the site), Measure (the wind), Design (the layout), Decide. A stage
-is "complete", "complete with open points", "out of date" or "not started": no score, the open points are listed.
+is "up to date", "up to date, points open", "out of date" or "not started": no score, the open points are listed. A
+calculation that is up to date matches its inputs; it settles nothing, so its open points stay in view: every warning
+of a step, the most serious first and a repeated one once, and the homes over a noise or shadow flicker level.
 The report is one HTML page. Each figure carries its trace: the step that made it, when that step ran, the mark of
 the step's inputs (the same mark the provenance record keeps), and the files it read. A figure of a step that is
 out of date is shown struck through with the reason, never as if it still stood.
@@ -65,10 +67,64 @@ def figures(project) -> list:
     return out
 
 
+UP_TO_DATE, POINTS_OPEN, OUT_OF_DATE, NOT_STARTED = "up to date", "up to date, points open", "out of date", "not started"
+
+
+def severity(text: str, kind: str = "warnings") -> int:
+    """How serious a warning is, for the order of the open points: a model used outside its range first, then the
+    other warnings, then the cautions. The steps' own order is kept within each."""
+    t = str(text).lower()
+    if "outside its range" in t or "outside the range" in t:
+        return 0
+    return 1 if kind == "warnings" else 2
+
+
+def warnings_of(project, steps) -> list:
+    """Every warning and caution of the steps, the most serious first, each text once."""
+    found = []
+    for s in steps:
+        r = project.result(s) or {}
+        for kind in ("warnings", "cautions"):
+            for i, w in enumerate(r.get(kind) or []):
+                found.append((severity(w, kind), steps.index(s), i, str(w)))
+    return list(dict.fromkeys(w for *_, w in sorted(found)))
+
+
+def key_sentence(text: str) -> str:
+    """The part of a warning that says what is wrong: for a model outside its range, that clause; else the first sentence."""
+    import re  # noqa: PLC0415
+    parts = [x.strip() for x in re.split(r"(?<=[.;])\s+", str(text)) if x.strip()]
+    hit = next((x for x in parts if "outside its range" in x.lower() or "outside the range" in x.lower()), None)
+    out = (hit or (parts[0] if parts else str(text))).rstrip(";")
+    return out if out.endswith(".") else out + "."
+
+
+def energy_caution(project) -> str | None:
+    """The most serious caution the energy figure rests on, in one line (shown under the P50)."""
+    if not project.result("layout"):
+        return None
+    w = warnings_of(project, ["layout", "map"])
+    return key_sentence(w[0]) if w else None
+
+
+def homes_points(project) -> list:
+    """Homes over the noise level and over a shadow flicker limit, as open points of Design."""
+    env = project.result("environment")
+    if not env or project.stale_reason("environment"):
+        return []
+    out, nz, fl = [], env["noise"], env["flicker"]
+    if nz.get("over_limit"):
+        out.append(f"{nz['over_limit']:,} of {nz['n_receptors']:,} homes are over the {float(nz.get('limit_dba') or 0):g} dB(A) noise level used for screening.")
+    if fl.get("over_limit"):
+        out.append(f"{fl['over_limit']:,} of {fl['n_receptors']:,} homes are over a shadow flicker limit in the worst case "
+                   "(the astronomical case: the sun always out and the rotor always facing it).")
+    return out
+
+
 def stages(project, lines: list | None = None, figs: list | None = None) -> list:
     lines = decide.lines(project) if lines is None else lines
     figs = figures(project) if figs is None else figs
-    out = []
+    out, seen = [], set()
     for key, title in STAGES:
         steps = [s for s, st in STEP_STAGE.items() if st == key]
         opens, done, stale = [], [], []
@@ -81,28 +137,29 @@ def stages(project, lines: list | None = None, figs: list | None = None) -> list
             mine = [x for x in lines if x["key"] != "wind"]
             started = any(x["state"] != ev.UNKNOWN for x in mine)
             opens += [f"{x['topic']}: {x['state']}." for x in ev.weakest(mine)]
-            state = "not started" if not started else "complete with open points" if opens else "complete"
-        elif key == "decide":
+            state = NOT_STARTED if not started else POINTS_OPEN if opens else UP_TO_DATE
+        elif key == "decide":                      # a report is never a step: no permitting pack is asked for here
             rec = (project.folder / "decision" / "decision_record.html").is_file()
             if not rec:
                 opens.append("No decision record has been written yet.")
-            if project.result("pack") is None:
-                opens.append("The permitting pack has not been built" + ("" if not project.result("data") or project.measured() else " (it needs a measured wind)") + ".")
-            state = "not started" if not rec and not project.result("pack") else "complete with open points" if opens else "complete"
+            state = NOT_STARTED if not rec else POINTS_OPEN if opens else UP_TO_DATE
         else:
             if key == "measure" and project.result("data"):
                 if not project.measured():
                     opens.append("No wind was measured at the site: everything downstream is an indication.")
                 elif not (project.result("longterm") or {}).get("long_term"):
                     opens.append("No long-term correction has been made.")
-            for s in done:
-                r = project.result(s)
-                opens += [str(w) for w in (r.get("warnings") or [])[:3]] + [str(c) for c in (r.get("cautions") or [])[:3]]
+            opens += warnings_of(project, done)                     # every warning, the most serious first
+            if key == "design":
+                opens += homes_points(project)
             missing = [s for s in steps if not project.result(s) and not (s == "longterm" and project.result("data") and not project.measured())]
             if done and missing:
-                opens.append("Not run yet: " + ", ".join(missing) + ".")
-            state = "not started" if not done and not stale else "out of date" if stale and not done else "complete with open points" if opens else "complete"
-        out.append({"key": key, "title": title, "state": state, "open": list(dict.fromkeys(opens)),
+                from .project import STEP_NAMES  # noqa: PLC0415
+                opens.append("Not run yet: " + ", ".join(STEP_NAMES[s] for s in missing) + ".")
+            state = NOT_STARTED if not done and not stale else OUT_OF_DATE if stale and not done else POINTS_OPEN if opens else UP_TO_DATE
+        mine = [o for o in dict.fromkeys(opens) if o not in seen]   # a point repeated by a later stage is counted once
+        seen.update(mine)
+        out.append({"key": key, "title": title, "state": state, "open": mine,
                     "figures": [f for f in figs if STEP_STAGE.get(f["step"]) == key]})
     return out
 
@@ -114,7 +171,7 @@ def report(project, made: datetime | None = None) -> dict:
     lines, figs = decide.lines(project), figures(project)
     st = stages(project, lines, figs)
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
-    colour = {"complete": "#1d6f5c", "complete with open points": "#8a6d1a", "out of date": "#a33a2a", "not started": "#666"}
+    colour = {UP_TO_DATE: "#1d6f5c", POINTS_OPEN: "#8a6d1a", OUT_OF_DATE: "#a33a2a", NOT_STARTED: "#666"}
     parts = []
     for s in st:
         rows = "".join(f"<tr><td>{e(f['label'])}</td><td>{'<s>' if f['stale'] else '<b>'}{e(f['text'])}{'</s>' if f['stale'] else '</b>'}"
@@ -193,6 +250,11 @@ NEXT_RULES = (
     ("noise_over", "Reduce the homes over the noise level",
      "{n} homes stand over the {limit:g} dB(A) level used for screening.",
      "A layout with fewer homes over the level (the scenario manager compares them), or the real limit for this site."),
+    ("flicker_over", "Reduce the homes over a shadow flicker limit",
+     "{n} homes are over a shadow flicker limit in the worst case: the astronomical case, with the sun always out and the "
+     "rotor always facing it.",
+     "A layout with fewer homes over the limit, the expected hours with the site's sunshine and wind, or the real limit "
+     "for this site. Turbines can also be stopped at the minutes that cause it."),
     ("unknown", "Answer what nobody has checked yet: {topics}",
      "Nobody has recorded a check on {topics}.", "A person's recorded check, with who and when."),
     ("decision", "Write the decision record", "Nothing open stops a decision: the record has not been written yet.",
@@ -280,6 +342,8 @@ def overview(project) -> dict:
         applies.append(("no_screening", {}))
     if homes and homes["noise_over"] and not homes["stale"]:
         applies.append(("noise_over", {"n": homes["noise_over"], "limit": float(homes["noise_limit_dba"] or 0)}))
+    if homes and homes["flicker_over"] and not homes["stale"]:
+        applies.append(("flicker_over", {"n": f"{homes['flicker_over']:,}"}))
     unknown = [x["topic"] for x in lines if x["state"] == ev.UNKNOWN and x["key"] != "wind"]
     if unknown:
         applies.append(("unknown", {"topics": ", ".join(unknown)}))
@@ -301,6 +365,8 @@ def overview(project) -> dict:
             "scenario": sc["current"], "campaign": campaign, "land": land, "constraints": constraints, "homes": homes,
             "gaps": gaps, "stale": {s: project.stale_reason(s) for s in stale}, "changes": [{"at": a, "what": w} for a, w in changes],
             "next": nxt[0] if nxt else None, "also": nxt[1:4], "stages": [{"title": s["title"], "state": s["state"], "open": s["open"][:4]} for s in stg],
+            "open_points": [{"key": s["key"], "title": s["title"], "state": s["state"], "points": s["open"]} for s in stg],
+            "open_count": sum(len(s["open"]) for s in stg), "energy_caution": energy_caution(project),
             "assumptions": _assumption_counts(project),
             "notice": "Developer-prepared screening estimates. Not for financing decisions."}
 
