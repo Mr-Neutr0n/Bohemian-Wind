@@ -136,13 +136,6 @@ def test_each_demonstration_carries_its_cfd_map_and_the_stored_run_is_used_witho
     def no_openfoam(*a, **k):
         raise AssertionError("OpenFOAM was started: the stored run should have been used")
     monkeypatch.setattr(cfd, "run", no_openfoam)
-    # As on Windows, where a file's time is kept to 100 ns: the stored run must still be found
-    import os
-    real_utime = os.utime
-
-    def coarse_utime(path, *a, ns=None, **k):
-        return real_utime(path, *a, ns=None if ns is None else tuple(t // 100 * 100 for t in ns), **k)
-    monkeypatch.setattr(os, "utime", coarse_utime)
     p = demos.create("zambia-mpika", tmp_path / "Mpika", log=quiet)
     for step in ("data", "longterm"):
         p.run(step, log=quiet)
@@ -151,3 +144,41 @@ def test_each_demonstration_carries_its_cfd_map_and_the_stored_run_is_used_witho
     said = []
     r = p.run("map", log=said.append)
     assert any("using the stored run" in m for m in said) and 5 < r["min_ws"] < r["max_ws"] < 9
+
+    # The run belongs to the terrain's content, not to when its file was written: a copy whose files carry other times
+    # (another disk, a backup, a synced folder) keeps it. Found when a project was copied and its three-hour run was lost.
+    import json
+    import os
+    import shutil
+    from bohemian_wind.project import Project
+    copy = tmp_path / "A copy"
+    shutil.copytree(p.folder, copy)
+    for f in copy.rglob("*"):
+        if f.is_file():
+            os.utime(f, (1_700_000_000, 1_700_000_000))
+    q = Project.open(copy)
+    (copy / "maps" / f"windfield_{q.s['map']['height_m']:g}m.json").unlink()      # so that the map is drawn from the CFD run again
+    said = []
+    again = q.run("map", log=said.append)
+    assert any("using the stored run" in m for m in said) and again["max_ws"] == r["max_ws"] and again["min_ws"] == r["min_ws"]
+
+    # A key of an earlier version names the terrain by its file's time: taken while that time still holds, give or take
+    # the two seconds some disks keep times to, and named by content from then on. Another time is another terrain.
+    kfile, grid = copy / "cfd" / "cfd_key.json", copy / "terrain" / "grid.npz"
+    now = json.loads(kfile.read_text(encoding="utf-8"))
+    kfile.write_text(json.dumps({**now, "terrain": grid.stat().st_mtime_ns + 900_000_000}), encoding="utf-8")
+    (copy / "maps" / f"windfield_{q.s['map']['height_m']:g}m.json").unlink()
+    q.run("map", log=quiet)
+    assert json.loads(kfile.read_text(encoding="utf-8")) == now
+    kfile.write_text(json.dumps({**now, "terrain": grid.stat().st_mtime_ns + 60_000_000_000}), encoding="utf-8")
+    (copy / "maps" / f"windfield_{q.s['map']['height_m']:g}m.json").unlink()
+    monkeypatch.setattr(cfd, "find_openfoam", lambda: "somewhere")
+
+    def stopped(grid_, centres, out, *a, **k):                       # a new run, stopped before it finishes
+        assert not (out / "cfd.npz").is_file() and list((out / "earlier").glob("*/cfd.npz"))       # the earlier run stands aside, whole
+        raise cfd.CfdError("stopped")
+    monkeypatch.setattr(cfd, "run", stopped)
+    with pytest.raises(ProjectError, match="stopped"):
+        q.run("map", log=quiet)
+    assert (copy / "cfd" / "cfd.npz").is_file() and (copy / "cfd" / "cfd_key.json").is_file()      # and is put back
+    assert not list((copy / "cfd" / "earlier").glob("*"))

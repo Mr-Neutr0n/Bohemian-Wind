@@ -42,7 +42,7 @@ ENGINE_NAMES = {"linear": "Own linear flow model (terrain speed-up)",
                 "atlas": "Global Wind Atlas pattern, scaled to the mast",
                 "cfd": "CFD with OpenFOAM (steady RANS; hours of computing)"}
 STEP_NAMES = {"data": "Mast data", "longterm": "Long-term correction", "map": "Wind map", "layout": "Layout and energy",
-              "environment": "Noise and shadow flicker", "pack": "Permitting pack"}
+              "environment": "Noise and shadow flicker", "pack": "Environmental and permitting evidence"}
 NEEDS = {"data": (), "longterm": ("data",), "map": ("data",), "layout": ("map",), "environment": ("layout",),
          "pack": ("layout",)}
 DEFAULT_ALPHA = 0.14
@@ -645,7 +645,7 @@ class Project:
             if failed:
                 raise RunCancelled("The run was cancelled, but some files could not be put back as they were, most likely because "
                                    "another program has them open: " + "; ".join(failed) + f". The copies set aside are kept in {side}. "
-                                   "Close the files and run the step again.") from None
+                                   "Close the files and run it again.") from None
             shutil.rmtree(side, ignore_errors=True)
             raise
         else:
@@ -741,8 +741,7 @@ class Project:
         for n in NEEDS.get(step, ()):
             why = self.stale_reason(n)
             if why:
-                raise ProjectError(f"'{STEP_NAMES[n]}' (step {STEPS.index(n) + 1}) is out of date. {why} "
-                                   "Run it again, then this step.")
+                raise ProjectError(f"'{STEP_NAMES[n]}' is out of date. {why} Run it again, then this one.")
 
     def state(self) -> dict:
         out = {k: v for k, v in self.s.items() if k != "results"}
@@ -765,7 +764,7 @@ class Project:
     def climate(self) -> dict:
         r = self.result("data")
         if not r or not r.get("climate") or not self.path(r["climate"]).is_file():
-            raise ProjectError("Check the mast data first (step 1): the later steps work from its wind climate.")
+            raise ProjectError("Check the mast data first: the later steps work from its wind climate.")
         return _climate.load(self.path(r["climate"]))
 
     def source(self) -> str:
@@ -784,7 +783,7 @@ class Project:
         elev = s.get("elevation_m") if s.get("elevation_m") is not None else c.get("elevation_m")
         if need_position and (lat is None or lon is None):
             raise ProjectError("The mast position is not known: the logger files give none. Enter the latitude and "
-                               "longitude under 'Mast data', check the data again (step 1), then run this step.")
+                               "longitude under 'Mast data', check the data again, then run this again.")
         return {"lat": lat, "lon": lon, "elevation_m": elev}
 
     def speed_scale(self, clim: dict | None = None) -> dict:
@@ -798,7 +797,7 @@ class Project:
         r = self.result("longterm")
         why = self.stale_reason("longterm")
         if why:
-            raise ProjectError(f"The long-term correction is out of date. {why} Run step 2 (long-term correction) "
+            raise ProjectError(f"The long-term correction is out of date. {why} Run Long-term correction "
                                "again, then this step, so both rest on the same data.")
         return _climate.speed_scale(clim, r)
 
@@ -841,8 +840,8 @@ class Project:
         v = lt.get("vane_check")
         if v and float(v.get("offset_applied_deg") or 0.0) != self.vane_offset()[0]:
             cautions = [c for c in cautions if c != v.get("caution")]
-            cautions.append("The vane correction was changed after the vane north check of step 2 (long-term correction): "
-                            "run step 2 again to check the wind direction with the new correction.")
+            cautions.append("The vane correction was changed after the vane north check of the long-term correction: "
+                            "run Long-term correction again to check the wind direction with the new correction.")
         return out + cautions
 
     def site_checks(self, grid, clim: dict) -> tuple:
@@ -857,7 +856,7 @@ class Project:
         steep = float(grid.steep_share_round(0.0, 0.0, budget.STEEP_RADIUS_M, budget.STEEP_LIMIT_PCT)[0])
         info = {"position_check": pos, "steep_share_mast_pct": round(steep, 1), "complex_terrain": budget.is_complex(steep)}
         if pos is None and d.get("pressure_hpa") is None and d.get("mean") is not None and "pressure_valid_pct" not in d:
-            info["position_check_note"] = "Run step 1 again to check the mast's position against its barometer."
+            info["position_check_note"] = "Check the mast data again to check the mast's position against its barometer."
         out = [pos["caution"]] if pos and pos["caution"] else []
         return info, out
 
@@ -1096,7 +1095,9 @@ class Project:
         if m["engine"] == "cfd":
             key["cfd"] = self.cfd_key(clim, offset)
         store, meta = self.folder / "maps" / f"windfield_{height_m:g}m.npz", self.folder / "maps" / f"windfield_{height_m:g}m.json"
-        if store.is_file() and meta.is_file() and json.loads(meta.read_text(encoding="utf-8")) == key:
+        stored = self._stored_key(meta) if store.is_file() else {}
+        if stored and (stored == key or ({**stored, "cfd": None} == {**key, "cfd": None} and "cfd" in key
+                                         and self._same_cfd(stored.get("cfd"), key["cfd"]))):
             return fields.WindField.load(store)
         grid = self.grid()
         if m["engine"] == "cfd":
@@ -1119,17 +1120,35 @@ class Project:
 
     def cfd_key(self, clim: dict, offset: float) -> dict:
         """What a stored CFD run must match to be used: the terrain, the area, the roughness, the cell size and the
-        wind directions (sectors turned by the vane correction)."""
+        wind directions (sectors turned by the vane correction). The terrain is named by its content, so a project that
+        is copied, restored from a backup or kept in a synced folder keeps its run."""
         from .flow import cfd  # noqa: PLC0415
         m = self.s["map"]
         res = str(m.get("cfd_resolution") or "quick")
         if res not in cfd.RESOLUTIONS:
             raise ProjectError(f"Unknown CFD cell size '{res}'. Choose quick, standard or fine.")
         centres = (_climate.sector_arrays(clim)[0] + offset) % 360.0
-        gfile = self.folder / "terrain" / "grid.npz"
-        stamp = gfile.stat().st_mtime_ns if gfile.is_file() else 0
         return {"version": cfd.VERSION, "resolution": res, "cell_m": cfd.RESOLUTIONS[res], "z0_m": float(m["z0_m"]),
-                "half_km": float(m["half_km"]), "centres": [round(float(c), 2) for c in centres], "terrain": stamp}
+                "half_km": float(m["half_km"]), "centres": [round(float(c), 2) for c in centres],
+                "terrain": _file_mark(self.folder / "terrain" / "grid.npz")}
+
+    def _same_cfd(self, stored, key: dict) -> bool:
+        """Is this the stored run's key? Up to 0.3.10-dev it named the terrain by the time its file was written: such a
+        run is taken when that time is the file's, give or take the two seconds that some file systems keep times to."""
+        if stored == key:
+            return True
+        was = stored.get("terrain") if isinstance(stored, dict) else None
+        gfile = self.folder / "terrain" / "grid.npz"
+        return (isinstance(was, int) and was > 0 and {**stored, "terrain": ""} == {**key, "terrain": ""} and gfile.is_file()
+                and abs(gfile.stat().st_mtime_ns - was) <= 2_000_000_000)
+
+    @staticmethod
+    def _stored_key(path) -> dict:
+        try:
+            got = json.loads(Path(path).read_text(encoding="utf-8"))
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError):
+            return {}
 
     def ensure_cfd(self, grid, clim: dict, offset: float, log=print) -> dict:
         """The stored CFD run when it matches the map's settings, else a new one (hours: see cfd.estimate)."""
@@ -1137,19 +1156,36 @@ class Project:
         key = self.cfd_key(clim, offset)
         out = self.folder / "cfd"
         kfile = out / "cfd_key.json"
-        if (out / "cfd.npz").is_file() and kfile.is_file() and json.loads(kfile.read_text(encoding="utf-8")) == key:
+        stored = self._stored_key(kfile)
+        if (out / "cfd.npz").is_file() and stored and self._same_cfd(stored, key):
+            if stored != key:                    # a key of an earlier version: named by content from now on
+                kfile.write_text(json.dumps(key), encoding="utf-8")
             log("CFD: using the stored run.")
             return key
         if cfd.find_openfoam() is None:
             raise ProjectError("The CFD method needs OpenFOAM. The Windows setup program installs it with Bohemian Wind; "
                                "on Linux install the openfoam package. Or choose the own flow model.")
         s = cfd.Settings(cell_m=key["cell_m"], z0_m=key["z0_m"])
+        parts = [out / n for n in ("cfd.npz", "cfd.json", "cfd_key.json")]
+        aside = None
+        if parts[0].is_file() and stored:        # a run that took hours is kept beside the new one, never written over
+            aside = out / "earlier" / f"{datetime.fromtimestamp(parts[0].stat().st_mtime):%Y%m%d-%H%M%S}"
+            aside.mkdir(parents=True, exist_ok=True)
+            for f in parts:
+                if f.is_file():
+                    f.replace(aside / f.name)
+            log(f"CFD: the settings or the terrain have changed, so the run is made again. The earlier one is kept in {self.rel(aside)}.")
         kfile.unlink(missing_ok=True)
         try:
             cfd.run(grid, key["centres"], out, key["half_km"] * 1000.0, s, log=log, stop=getattr(self, "halt", None))
         except cfd.CfdError as e:
+            if aside is not None:                # stopped or failed: the earlier run stands as it was
+                for f in parts:
+                    if (aside / f.name).is_file():
+                        (aside / f.name).replace(f)
+                shutil.rmtree(aside, ignore_errors=True)
             if str(e) == "stopped":
-                raise ProjectError("The CFD run was stopped. Nothing of it was kept; run step 3 again to start it afresh.") from e
+                raise ProjectError("The CFD run was stopped. Nothing of it was kept; run the wind map again to start it afresh.") from e
             raise ProjectError(f"The CFD run did not finish: {e}") from e
         kfile.write_text(json.dumps(key), encoding="utf-8")
         return key
@@ -1344,7 +1380,7 @@ class Project:
         if not self.measured(clim):
             raise ProjectError("There is nothing to correct: the wind of this project comes from "
                                f"{clim['source']['name'].split(',')[0]}, which is a long-term mean already. Go on to the wind "
-                               "map (step 3).")
+                               "map.")
         cfg = self.s["longterm"]
         if cfg.get("source") == "file":
             monthly, daily = self.resolve(cfg.get("monthly_file")), self.resolve(cfg.get("daily_file"))
@@ -1594,12 +1630,12 @@ class Project:
                 raise ProjectError((f"None of the {len(given)} turbine positions given lies" if len(given) > 1 else "The turbine position given does not lie")
                                    + f" within {rules.radius_km:g} km of the mast (the nearest is "
                                    f"{min(g['dist_km'] for g in given):.1f} km away). The mast's data stand for the wind near it: set a larger "
-                                   "search radius under the siting rules of this step and a wider wind map (step 3), or check the positions file.")
+                                   "search radius under the siting rules of this step and a wider wind map, or check the positions file.")
             out = [g["name"] for g in within if not grid.inside(g["x"], g["y"])]
             if out:
                 raise ProjectError(f"{len(out)} of the {len(within)} turbine positions within {rules.radius_km:g} km of the mast "
                                    f"{'lies' if len(out) == 1 else 'lie'} outside the mapped area ({', '.join(out[:5])}"
-                                   f"{' and others' if len(out) > 5 else ''}). Widen the wind map (step 3) or correct the positions file.")
+                                   f"{' and others' if len(out) > 5 else ''}). Widen the wind map or correct the positions file.")
             given = within
             fixed = (np.array([g["x"] for g in given]), np.array([g["y"] for g in given]))
             n = len(given)
@@ -1769,7 +1805,7 @@ class Project:
         data = self.result("data") or {}
         try:
             if not data.get("run_dir"):
-                raise EnergyError("Step 1 left no run folder: check the mast data again.")
+                raise EnergyError("Mast data left no run folder: check the mast data again.")
             out = hourly.write(self.path("layout", "x").parent, self.path(data["run_dir"]), table,
                                climate_height_m=float(clim["height_m"]), hub_m=turbine.hub_m, alpha=float(alpha),
                                scale=float(scale), vane_offset_deg=self.vane_offset()[0], other=float(other),
@@ -1796,7 +1832,7 @@ class Project:
         self._guard("environment")
         lay = self.result("layout")
         if not lay:
-            raise ProjectError("Place the turbines first (step 4).")
+            raise ProjectError("Place the turbines first.")
         E = self.s["environment"]
         lw = _num(E.get("sound_power_dba"), "Sound power level", 85, 120)
         limit = _num(E.get("noise_limit_dba"), "Noise limit", 20, 80)
@@ -1812,7 +1848,7 @@ class Project:
         if not receptors and outside:
             raise ProjectError(f"{'The only home lies' if len(outside) == 1 else f'All {len(outside):,} homes lie'} outside "
                                "the terrain of the wind map, so there is nothing to assess. Draw the wind map over a wider "
-                               "area (step 3) and place the turbines again, or check the positions in the homes file.")
+                               "area and place the turbines again, or check the positions in the homes file.")
         if not receptors:
             raise ProjectError("There are no homes in the project yet. Under 'Layout and energy', get the buildings from "
                                "open data, or choose a file with one "
@@ -1918,7 +1954,7 @@ class Project:
                 cautions.append(
                     f"{_homes(near, 'was', 'were')} not assessed, though within {reach / 1000:.1f} km of a turbine and so near "
                     "enough for noise over the level used or for shadow flicker: the terrain of the wind map ends before "
-                    f"{'it' if near == 1 else 'them'}. Draw the wind map over a wider area (step 3), then run steps 4 and 5 again.")
+                    f"{'it' if near == 1 else 'them'}. Draw the wind map over a wider area, then run Layout and energy, then Noise and shadow flicker, again.")
         else:                                   # the list of an earlier run no longer holds
             (self.folder / "environment" / "homes_not_assessed.csv").unlink(missing_ok=True)
         edge = self.buildings_edge_m(grid, tx, ty)
@@ -1928,7 +1964,7 @@ class Project:
                 + (f"A turbine stands {edge / 1000:.1f} km from the edge of that area" if edge >= 0 else "A turbine stands outside that area")
                 + f", and noise over the level used or shadow flicker can reach {reach / 1000:.1f} km from a turbine: homes "
                 "beyond the edge are not in the data. Get the buildings again (the area follows the settings as they are "
-                "now), then run steps 4 and 5 again.")
+                "now), then run Layout and energy, then Noise and shadow flicker, again.")
         out["cautions"] = cautions
         for c in cautions:
             log(f"  Caution: {c}")
@@ -1945,7 +1981,7 @@ class Project:
             try:
                 if layouts.demo_alternatives(self):
                     log(f"  Demo: the layout is kept as '{layouts.DEMO_BASE}', with a copy '{layouts.DEMO_TRY}' in which three turbines "
-                        "are moved. Under 'Alternative layouts' in step 4, use its positions, run steps 4 and 5, keep it and compare.")
+                        "are moved. Under 'Alternative layouts' in Layout and energy, use its positions, run Layout and energy, then Noise and shadow flicker, keep it and compare.")
             except Exception:  # noqa: BLE001  (a convenience of the demo: it never stops the step)
                 pass
         return out
@@ -1956,10 +1992,10 @@ class Project:
         from .permitting import pack  # noqa: PLC0415
         self._guard("pack")
         if not self.result("layout"):
-            raise ProjectError("Place the turbines first (step 4): the pack is built round the layout.")
+            raise ProjectError("Place the turbines first: the pack is built round the layout.")
         if not self.measured():
             raise ProjectError("The permit pack is built on a measured wind. This project has no mast: measure first, or "
-                               "use the screens and files of steps 3 to 5 as an indication.")
+                               "use the screens and files of the wind map, the layout and the screening as an indication.")
         out = pack.build(self, log=log)
         return self._store("pack", out)
 

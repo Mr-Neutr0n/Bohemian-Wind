@@ -136,6 +136,14 @@ def test_the_steps_and_the_reports_run_on_summary_tables(tmp_path):
     from bohemian_wind.reports import kit  # noqa: PLC0415
     for t in (wra, summ):                                                                       # [COMPLIANCE] on every report
         assert t.count(kit.NOTICE) >= 2
+    # how the position is known is said wherever the position is, and a report on records says there are none
+    from bohemian_wind import decide, reporting  # noqa: PLC0415
+    basis = spec["site"]["position_basis"]
+    assert basis and basis in wra and basis in summ and any(basis in str(f) for f in decide.facts(p)[0])
+    row = reporting.status(p, "measurements")
+    assert not row["can_create"] and "summary tables" in row["why_not"]
+    with pytest.raises(reporting.ReportError, match="summary tables"):
+        reporting.create(p, "measurements", log=lambda m: None)
 
 
 def _rose(path, times, ws=6.0, wd=90.0):
