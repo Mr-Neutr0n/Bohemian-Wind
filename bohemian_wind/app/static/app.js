@@ -135,8 +135,7 @@
     const d = document.createElement('div');
     if (bad) d.className = 'bad';
     d.textContent = msg;
-    const side = $('#inspector'), right = !$('#shell').classList.contains('no-right') && side && side.offsetWidth;
-    $('#toast').style.right = (right ? side.offsetWidth + 18 : 18) + 'px';
+    placeToasts();
     $('#toast').appendChild(d);
     setTimeout(() => d.remove(), bad ? 11000 : 5500);
   }
@@ -430,6 +429,14 @@
     shell.classList.toggle('no-left', !UI.left || bare); shell.classList.toggle('no-right', !UI.right || (bare && view === 'home'));
     if (UI.lw) shell.style.setProperty('--rail', UI.lw + 'px'); else shell.style.removeProperty('--rail');
     if (UI.rw) shell.style.setProperty('--side', UI.rw + 'px'); else shell.style.removeProperty('--side');
+    placeToasts();
+  }
+  // messages stay clear of the right panel, also when it opens or closes while one is showing
+  function placeToasts() {
+    const t = $('#toast'), side = $('#inspector');
+    if (!t) return;
+    const right = !shell.classList.contains('no-right') && side && side.offsetWidth;
+    t.style.right = (right ? side.offsetWidth + 18 : 18) + 'px';
   }
   // Export offers only what a finished, up-to-date step left: a result that is out of date is named, and held back.
   function exportItems() {
@@ -546,6 +553,7 @@
     return `${pick}<p class="gw-intro">${esc(g.text)}. Close this panel at any time and carry on from the menus.</p>${own}<ol class="gw">${rows}</ol>${next}${main}${then}`;
   }
   function renderInspector() {
+    shell.classList.toggle('no-right', !UI.right || ((!S || !S.project) && view === 'home')); placeToasts();
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
     const tabs = S.project ? `<div class="itabs" role="tablist" aria-label="Right panel"><button type="button" role="tab" data-tab="inspect" aria-selected="${UI.tab !== 'guide'}">Inspector</button><button type="button" role="tab" data-tab="guide" aria-selected="${UI.tab === 'guide'}">Guided workflow</button></div>` : '';
     if (S.project && UI.tab === 'guide') { side.innerHTML = tabs + guidePanel(); return; }
