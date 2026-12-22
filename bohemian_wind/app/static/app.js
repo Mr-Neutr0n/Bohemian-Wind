@@ -131,6 +131,8 @@
     const d = document.createElement('div');
     if (bad) d.className = 'bad';
     d.textContent = msg;
+    const side = $('#inspector'), right = !$('#shell').classList.contains('no-right') && side && side.offsetWidth;
+    $('#toast').style.right = (right ? side.offsetWidth + 18 : 18) + 'px';
     $('#toast').appendChild(d);
     setTimeout(() => d.remove(), bad ? 11000 : 5500);
   }
@@ -616,7 +618,7 @@
       needs: 'Wind maps are compared over a site, so this works in a project with a wind map. Open a demonstration to see every model side by side on a real site.' },
     { key: 'farm', icon: 'farm', ws: 'Design', title: 'Design a wind farm', text: 'Start or open a complete wind project', step: 'layout',
       needs: 'A wind farm is designed in a project: the wind, the terrain, the turbines and the homes round them. Create one, open one, or open a demonstration on public data.' },
-    { key: 'impact', icon: 'impact', ws: 'Design', title: 'Noise and flicker', text: 'Assess environmental impacts',
+    { key: 'impact', icon: 'impact', ws: 'Design', title: 'Noise and flicker', text: 'Check noise and shadow flicker at every home',
       choose: [['tool:noise', 'Noise at homes'], ['tool:flicker', 'Shadow flicker at homes']], needs: 'Each runs on its own from a file of turbines and a file of homes. No mast and no project needed.' },
     { key: 'compare', icon: 'compare', ws: 'Decide', title: 'Compare scenarios', text: 'Compare alternative development configurations', step: 'scenarios',
       needs: 'Scenarios are layouts kept in a project, so the comparison works in a project that has run its layout.' },
@@ -818,9 +820,9 @@
 
   // The overview (doc 60, A6): a slim header with no photograph and no coordinates, four headline figures each with
   // its run, its evidence label and whether it is complete, then where the project stands and what to look at next.
-  function kpiCard(title, value, unit, go, st, label, src, extra = '') {
+  function kpiCard(title, value, unit, go, st, label, src, extra = '', cls = '') {
     const rs = st ? runState(st) : null;
-    return `<button type="button" class="kpi" data-go="${go}"><span class="k">${esc(title)}</span>
+    return `<button type="button" class="kpi${cls ? ' ' + cls : ''}" data-go="${go}"><span class="k">${esc(title)}</span>
       <span class="v">${value == null ? '–' : value}${value == null || !unit ? '' : `<small>${esc(unit)}</small>`}</span>
       <span class="src">${esc(src)}</span>${rs ? `<span class="kpi-ev">${label ? labelChip(label) : ''}${stateHtml(rs)}${extra}</span>` : ''}</button>`;
   }
@@ -833,7 +835,8 @@
       + kpiCard('Data recovery', dr && dr.recovery_pct != null ? num(dr.recovery_pct, 1) : null, '%', 'data', dr ? d : null, lab('resource', 'mast'), dr ? (measured ? 'Mast analysis, 1. Mast data' : 'No mast: not measured') : 'Mast analysis not run yet')
       + kpiCard('Installed capacity', lr ? num(lr.capacity_mw, 1) : null, 'MW', 'layout', lr ? lay : null, '', lr ? `${lr.n_placed} turbines, 4. Layout and energy` : 'Turbine layout not run yet')
       + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', P.map.engine), lr ? `Energy calculation, wake model ${(model('wake', P.layout.wake) || {}).name || P.layout.wake}` : 'Energy calculation not run yet')
-      + kpiCard('Homes above limit', er ? num(er.noise.over_limit, 0) : null, er ? `of ${num(er.noise.n_receptors, 0)} for noise` : '', 'environment', er ? env : null, lab('noise'), er ? `Noise screening; ${num(er.flicker.over_limit, 0)} over a shadow flicker limit` : 'Noise screening not run yet')
+      + kpiCard('Homes above a limit', er ? [['noise', er.noise.over_limit], ['flicker', er.flicker.over_limit]].map(([w, n]) => `<span${n > 0 ? ' class="hot"' : ''}>${num(n, 0)}<small> ${w}</small></span>`).join('') : null, '', 'environment', er ? env : null, lab('noise'),
+          er ? `Of ${num(er.noise.n_receptors, 0)} homes. Flicker is the astronomical worst case` : 'Noise and flicker screening not run yet', '', 'pair')
       + `</div>`;
   }
   function demoGuide() {
@@ -1526,18 +1529,18 @@
     if (!document.querySelector('.sitemap-page #sitemap')) {
       if (SM.map) { SM.map.remove(); SM.map = null; SM.markers = []; SM.adding = false; SM.homes = []; }
       main.innerHTML = `<div class="page step-page sitemap-page"><header><div class="step">Site map</div><h1>${esc(S.project.name)}</h1>
-        <p>The site on one map: terrain, wind, boundary, zones, homes and turbines. Drag a turbine and a preliminary estimate of the energy shows at once; the full calculation runs when you ask, and only its result is kept. It works with no connection.</p></header>
+        <p>Terrain, wind, boundary, zones, homes and turbines on one map, with no connection needed. Drag a turbine and a preliminary estimate shows at once; the full calculation runs when you ask, and only its result is kept.</p></header>
         <div class="card smbar"><div class="links">
-          <button class="btn primary" type="button" data-sm="save" disabled>Run updated layout</button>
-          <button class="btn" type="button" data-sm="undo" disabled>Return to original</button>
-          <button class="btn" type="button" data-sm="add">Add a turbine</button>
-          <button class="btn" type="button" data-sm="stoprun" hidden>Cancel the run</button>
-          <button class="btn" type="button" data-sm="draw">Draw a site boundary</button>
-          <button class="btn" type="button" data-sm="finish" hidden>Finish the boundary</button>
-          <button class="btn quiet" type="button" data-sm="cancel" hidden>Cancel</button>
-          <button class="btn quiet" type="button" data-sm="3d" aria-pressed="false" title="Optional: the terrain in 3D, with the wind map and the turbines draped over it. Off by default; the 2D map stays as it is.">3D terrain</button></div>
-          <div class="smswipe"><label for="sm-swipe">Swipe: wind map over the terrain</label><input id="sm-swipe" type="range" min="0" max="100" value="100"></div>
-          <label class="smonline"><input type="checkbox" id="sm-online"> Street map from the internet (OpenStreetMap). This sends the area you look at to its servers.</label>
+          <button class="btn primary small" type="button" data-sm="save" disabled>Run updated layout</button>
+          <button class="btn small" type="button" data-sm="undo" disabled>Return to original</button>
+          <button class="btn small" type="button" data-sm="add">Add a turbine</button>
+          <button class="btn small" type="button" data-sm="stoprun" hidden>Cancel the run</button>
+          <button class="btn small" type="button" data-sm="draw">Draw a site boundary</button>
+          <button class="btn small" type="button" data-sm="finish" hidden>Finish the boundary</button>
+          <button class="btn quiet small" type="button" data-sm="cancel" hidden>Cancel</button>
+          <button class="btn quiet small" type="button" data-sm="3d" aria-pressed="false" title="Optional: the terrain in 3D, with the wind map and the turbines draped over it. Off by default; the 2D map stays as it is.">3D terrain</button></div>
+          <div class="smrow"><div class="smswipe"><label for="sm-swipe">Swipe: wind map over terrain</label><input id="sm-swipe" type="range" min="0" max="100" value="100"></div>
+          <label class="smonline"><input type="checkbox" id="sm-online"> Street map from the internet <small>This sends the area you look at to OpenStreetMap's servers.</small></label></div>
           <p class="smline" id="sm-line" role="status"></p>
           <p class="hint" id="sm-note"></p></div>
         <div id="sitemap" class="sitemap" role="application" aria-label="Map of the site"></div>

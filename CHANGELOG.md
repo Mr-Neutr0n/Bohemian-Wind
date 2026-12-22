@@ -63,6 +63,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ### Changed
 - A new look: a light top bar with Explore, Measure, Design and Decide menus, the project explorer with its scenarios on the left, the inspector and the guided workflow on the right, four headline figures on the overview, and a switch between light and dark.
 - The screening notice can be read in full from the status line with one click.
+- The overview's headline for homes gives the noise and the shadow flicker counts side by side; a count above zero reads amber.
+- The Noise and flicker task says what it checks: noise and shadow flicker at every home.
+- The site map's controls take less room, so more of the map is in view.
 - `demo` on the command line makes a demonstration on public data; `--invented` makes the invented Demo Ridge.
 - With no project open, the left panel no longer lists six steps that cannot be used yet: the home screen's tasks lead the way. With a project open, the guided path is plainer and each step name fits on one line.
 - Step 1 names both means of the top height: the mean of all valid records and the mean of monthly means, which the later steps carry. They differ when some calendar months were measured more often than others (6.06 and 6.11 m/s at Mpika).
@@ -73,6 +76,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - Opening the site map from the map of step 4 or 5 shows the site map.
 - A demonstration's stored CFD map is found on Windows too, so step 3 and the model comparison use it without OpenFOAM.
 - The model comparison keeps every column in view beside both panels, and says how long a stored CFD run took rather than how long reading it took.
+- A message from the program no longer covers the panel on the right, and the difference maps of the model comparison keep their whole title.
 - A project last left on the site map no longer breaks the start screen the next time the program is opened.
 - A PDF copy that is not made now says what Microsoft Word or LibreOffice reported (Word not installed for other programs to use, access refused, a report open in Word, or the converter's own message), where it used to suggest an open report whatever the cause. A Word that cannot be used is asked once, not at every step.
 

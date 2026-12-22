@@ -781,3 +781,18 @@ details.ask { margin-top: 16px; }
 /* The map's empty background and the form controls take the program's colours, light or dark */
 #main .leaflet-container { background: var(--raised); }
 input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--signal); }
+/* The overview's cards keep their space below the next investigation */
+.ov-grid { margin-top: 14px; }
+/* Two headline figures in one card (homes above the noise and the flicker limit); one above zero reads amber */
+.kpi.pair .v { font-size: 24px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.kpi .v .hot { color: var(--warning); }
+/* The site map's controls in two slim rows */
+.smbar { gap: 8px; padding: 10px 14px; }
+.smrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; }
+.smrow .smswipe { flex: 0 1 auto; flex-wrap: nowrap; font-size: 13.5px; color: var(--ink-2); }
+.smrow .smswipe input { flex: 0 1 180px; width: 180px; }
+.smrow .smonline { font-size: 13.5px; align-items: center; }
+.smrow .smonline small { color: var(--muted); font-size: 12.5px; }
+.smbar p:empty { display: none; }
+/* A small button, for toolbars such as the site map's */
+.btn.small, .btn.primary.small { min-height: 32px; padding: 5px 12px; font-size: 13.5px; border-radius: 9px; }
