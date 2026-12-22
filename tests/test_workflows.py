@@ -283,3 +283,18 @@ def test_reports_from_the_command_line_the_assistant_and_a_project_left_on_the_p
     (tmp_path / "config.json").write_text(json.dumps({"recent": [{"folder": str(run_demo.folder), "name": "L", "last_view": "pack"}]}), encoding="utf-8")
     app = srv.App()
     assert app.recent()[0]["last_view"] == "reports"
+
+
+def test_the_flow_report_is_written_before_any_layout(run_demo, monkeypatch):
+    """Compare wind flow needs no layout: its report is written with no figure at the turbines (found by the browser
+    walk of 22 Dec, where it stopped on a missing figure)."""
+    from bohemian_wind import reporting
+    p = run_demo
+    rec = {"at": "2999-01-01 00:00:00", "folder": str(p.folder / "tools" / "model_lineup_none"),
+           "result": {"data": {"height_m": 120.0, "flow": [{"model": "Own linear flow model", "mean_ms": 7.1, "mean_at_turbines_ms": None,
+                                                              "energy_gwh": None, "label": "Experimental"}], "wake": []},
+                      "images": [], "cautions": []}}
+    monkeypatch.setattr(workflows, "latest_tool_run", lambda project, key: rec if key == "model_lineup" else None)
+    made = reporting.create(p, "flow", log=quiet)
+    html = (p.folder / made["files"][0]).read_text(encoding="utf-8")
+    assert "Own linear flow model" in html and "7.10" in html and "None" not in html

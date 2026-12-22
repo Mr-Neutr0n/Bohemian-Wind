@@ -117,6 +117,8 @@
   const monthName = s => { const m = /^(\d{4})-(\d{2})/.exec(String(s)); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(s); };
   const fileUrl = (rel, v) => '/files/' + TOKEN + '/' + String(rel).split('/').map(encodeURIComponent).join('/') + (v ? '?v=' + encodeURIComponent(v) : '');
   const stepOf = key => S.project.steps.find(s => s.key === key);
+  // where a run of several calculations is: never "6 of 6", which read as the six steps of old
+  const runPos = () => { const n = job.steps.length, i = Math.min(job.done.length + 1, n); return i === n ? 'the last calculation of this run' : `calculation ${i} of ${n} in this run`; };
   const compass = deg => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 
   async function api(path, body) {
@@ -724,6 +726,7 @@
     const calcWords = r => r.calculations.length ? r.calculations.map(c => `${esc(c.title)}: ${esc((STATUS_WORD[c.state] || c.state).toLowerCase())}`).join(' · ') : '';
     const row = r => {
       const state = !r.can_create ? `<span class="runstate none">${ICON.ring}${esc(r.why_not)}</span>`
+        : !r.calculations.length ? `<span class="runstate none">${ICON.ring}No calculation needed first</span>`
         : r.up_to_date ? `<span class="runstate complete">${ICON.check}Calculations up to date</span>` : `<span class="runstate stale">${ICON.warn}Out of date</span>`;
       const files = r.files.length ? `<div class="links rep-files">${r.files.map(f => `<a href="${fileUrl(f, REP.stamp)}" target="_blank" rel="noopener">${esc(f.split('/').pop())}</a>`).join('')}</div>` : '';
       return `<tr${r.key === mine ? ' class="cur"' : ''} id="rep-${esc(r.key)}"><td><b>${esc(r.title)}</b>${r.key === mine ? ' <span class="chip cur">This workflow\'s report</span>' : ''}<br><small>${esc(r.holds)}</small>
@@ -844,7 +847,7 @@
 
   function workingPanel() {
     const cur = job.current || job.steps[Math.min(job.done.length, job.steps.length - 1)];
-    const many = job.steps.length > 1 ? ` (step ${Math.min(job.done.length + 1, job.steps.length)} of ${job.steps.length} in this run)` : '';
+    const many = job.steps.length > 1 ? ` (${runPos()})` : '';
     return `<section class="card"><div class="working">${ICON.cups}<div><h2 id="w-title">Working: ${esc(stepTitle(cur).toLowerCase())}${many}</h2>
       <p class="note">${S.project && S.project.map.engine === 'cfd' && ['map', 'layout', 'environment', 'pack'].includes(cur) ? 'A CFD run takes from an hour to several. You can close this window: the run goes on, and starting Bohemian Wind again brings you back to it.' : 'This can take from a few seconds to a few minutes.'} You can look at the other steps meanwhile.</p>
       ${S.project && S.project.map.engine === 'cfd' && cur === 'map' ? '<button class="btn" type="button" data-act="halt">Stop the CFD run</button>' : ''}
@@ -927,7 +930,7 @@
     const g = p.workflow, prog = g ? g.progress : null;
     const mainBtn = g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
       : `<button class="btn primary" type="button" data-act="run-workflow"${running ? ' disabled' : ''}>Run workflow</button>`;
-    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog ? ` · ${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date` : ''}${OV.data && OV.stamp === ovStamp() ? ` · <a href="#still-open" data-act="open-points">${OV.data.open_count} point${OV.data.open_count === 1 ? '' : 's'} open</a>` : ''}</p></div>
+    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog && prog.total ? ` · ${prog.up_to_date === prog.total ? (prog.total === 1 ? 'its calculation up to date' : `all ${prog.total} calculations up to date`) : `${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date`}` : ''}${OV.data && OV.stamp === ovStamp() ? ` · <a href="#still-open" data-act="open-points">${OV.data.open_count} point${OV.data.open_count === 1 ? '' : 's'} open</a>` : ''}</p></div>
       <div class="acts">${mainBtn}
       <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></header><div class="page" style="padding-top:0">`;
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
@@ -1196,7 +1199,7 @@
     let kind, icon, head, detail;
     if (running && pageOf(now) === key) {
       kind = 'busy'; icon = ICON.cups; head = 'Working';
-      detail = job.steps.length > 1 ? `Step ${Math.min(job.done.length + 1, job.steps.length)} of ${job.steps.length} in this run. The working log is below.` : 'The working log is below.';
+      detail = job.steps.length > 1 ? `${runPos().replace(/^./, c => c.toUpperCase())}. The working log is below.` : 'The working log is below.';
     } else if (running) {
       kind = 'busy'; icon = ICON.cups; head = 'Working on another step';
       detail = `${STEP[now].n}. ${esc(STEP[now].title)}. This step can run once it has finished.`;
