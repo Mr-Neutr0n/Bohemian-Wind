@@ -292,7 +292,7 @@ This is a corrective release for 0.3.3-dev. If you have a summary-tables project
 
 Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py`, still included). Its history is not in this repository.
 
-[Unreleased]: https://github.com/MugambiD/bohemian-wind/compare/v0.4.0-dev...HEAD
+[Unreleased]: https://github.com/MugambiD/bohemian-wind/commits/main
 [0.4.0-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.10-dev...v0.4.0-dev
 [0.3.10-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.9-dev...v0.3.10-dev
 [0.3.9-dev]: https://github.com/MugambiD/bohemian-wind/compare/v0.3.8-dev...v0.3.9-dev
@@ -307,9 +307,9 @@ Before 0.2.0-dev, Bohemian Wind was a stand-alone data-check window (`qc_main.py
 [0.3.0-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.3.0-dev
 [0.2.7-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.2.7-dev
 [0.2.6-dev]: https://github.com/MugambiD/bohemian-wind/releases/tag/v0.2.6-dev
-[0.2.5-dev]: https://github.com/MugambiD/bohemian-wind/commit/9e42b7f
-[0.2.4-dev]: https://github.com/MugambiD/bohemian-wind/commit/3d7490c
-[0.2.3-dev]: https://github.com/MugambiD/bohemian-wind/commit/88aa359
-[0.2.2-dev]: https://github.com/MugambiD/bohemian-wind/commit/f5ce380
-[0.2.1-dev]: https://github.com/MugambiD/bohemian-wind/commit/07b591f
-[0.2.0-dev]: https://github.com/MugambiD/bohemian-wind/commit/98a2cbd
+[0.2.5-dev]: https://github.com/MugambiD/bohemian-wind/commit/202dbcc
+[0.2.4-dev]: https://github.com/MugambiD/bohemian-wind/commit/099f001
+[0.2.3-dev]: https://github.com/MugambiD/bohemian-wind/commit/cf1b75c
+[0.2.2-dev]: https://github.com/MugambiD/bohemian-wind/commit/841585f
+[0.2.1-dev]: https://github.com/MugambiD/bohemian-wind/commit/2aee60c
+[0.2.0-dev]: https://github.com/MugambiD/bohemian-wind/commit/c374fa2

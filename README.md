@@ -146,7 +146,7 @@ Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md). Every change
 
 ## Work with us
 
-Bohemian Wind is built and supported by **Danson Mugambi**, founder of **Bohemian Renewables (Africa)**, a renewable energy project development consultancy in Kenya. The Microsoft Store lists him as the publisher; the copyright is Bohemian Renewables'.
+Bohemian Wind is a product of **Bohemian Renewables (Africa)**, a renewable energy project development consultancy in Kenya. It is a tool: the reports you make with it are yours and carry your name or your company's, not ours.
 
 Want an analysis run for you, training for your team, or a model added? [Open an issue](https://github.com/MugambiD/bohemian-wind/issues) or start a [discussion](https://github.com/MugambiD/bohemian-wind/discussions). Every question is answered.
 
