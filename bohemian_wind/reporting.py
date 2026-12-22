@@ -233,10 +233,11 @@ def create(project, key: str, log=print) -> dict:
         rec = workflows.latest_tool_run(project, "model_lineup")
         r, folder = rec["result"], f / "tools" / rec["folder"].replace("\\", "/").split("/")[-1]
         d = r.get("data") or {}
-        flow = "".join(f"<tr><td>{e(x['model'])}</td><td>{x['mean_ms']:.2f}</td><td>{x['mean_at_turbines_ms']:.2f}</td>"
-                       f"<td>{'' if x.get('energy_gwh') is None else format(x['energy_gwh'], '.1f')}</td><td>{e(x['label'])}</td></tr>" for x in d.get("flow") or [])
-        wake = "".join(f"<tr><td>{e(x['model'])}</td><td>{x['wake_loss_pct']:.2f}</td><td>{x['after_wakes_gwh']:.1f}</td><td>{e(x['label'])}</td></tr>"
-                       for x in d.get("wake") or [])
+        n = lambda v, f: "" if v is None else format(v, f)  # noqa: E731     (no layout yet: no figure at the turbines)
+        flow = "".join(f"<tr><td>{e(x.get('model'))}</td><td>{n(x.get('mean_ms'), '.2f')}</td><td>{n(x.get('mean_at_turbines_ms'), '.2f')}</td>"
+                       f"<td>{n(x.get('energy_gwh'), '.1f')}</td><td>{e(x.get('label'))}</td></tr>" for x in d.get("flow") or [])
+        wake = "".join(f"<tr><td>{e(x.get('model'))}</td><td>{n(x.get('wake_loss_pct'), '.2f')}</td><td>{n(x.get('after_wakes_gwh'), '.1f')}</td>"
+                       f"<td>{e(x.get('label'))}</td></tr>" for x in d.get("wake") or [])
         pics = []
         for im in r.get("images") or []:
             src = folder / im["file"]

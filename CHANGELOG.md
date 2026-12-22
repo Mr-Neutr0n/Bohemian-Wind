@@ -85,6 +85,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 
 ### Fixed
 - A project left on Reports opens there again, and the Export menu names the environmental and permitting evidence instead of a sixth step.
+- The wind flow and model comparison report is written before any layout has run, with no figure at the turbines.
 - Opening the site map from the map of step 4 or 5 shows the site map.
 - A demonstration's stored CFD map is found on Windows too, so step 3 and the model comparison use it without OpenFOAM.
 - The model comparison keeps every column in view beside both panels, and says how long a stored CFD run took rather than how long reading it took.
