@@ -33,24 +33,24 @@ CREDIT = ("Mast data: World Bank via ENERGYDATA.info, under a project funded by 
 
 # the order is the order on the screen: one site for each kind of ground
 SITES = (
-    {"key": "pakistan-sujawal", "name": "Sujawal, Pakistan", "country": "Pakistan", "terrain": "Coastal plain",
+    {"key": "pakistan-sujawal", "name": "Sujawal, Pakistan", "country": "Pakistan", "terrain": "Coastal plain", "workflow": "farm",
      "about": "Flat land near the Arabian Sea with a strong, steady monsoon wind.",
      "shows": "Wakes in a strong wind, a long-term reference that follows the mast closely, and homes spread "
               "across open farmland."},
-    {"key": "zambia-mpika", "name": "Mpika, Zambia", "country": "Zambia", "terrain": "Plateau",
+    {"key": "zambia-mpika", "name": "Mpika, Zambia", "country": "Zambia", "terrain": "Plateau", "workflow": "measure",
      "about": "Open woodland on a high plateau, with a mast of the classic layout (two cups at each height).",
      "shows": "Two cups per height compared and the one outside the mast's wake chosen; the seasons of a "
               "trade-wind climate."},
-    {"key": "ethiopia-adigala", "name": "Adigala, Ethiopia", "country": "Ethiopia", "terrain": "Dry lowland hills",
+    {"key": "ethiopia-adigala", "name": "Adigala, Ethiopia", "country": "Ethiopia", "terrain": "Dry lowland hills", "workflow": "measure",
      "about": "Dry hills of the Somali region below the Ethiopian escarpment.",
      "shows": "A shorter campaign (eleven full months) and what the checks say about a wind vane whose "
               "directions do not agree with the reanalysis."},
-    {"key": "nepal-kagbeni", "name": "Kagbeni, Nepal", "country": "Nepal", "terrain": "Himalayan valley",
+    {"key": "nepal-kagbeni", "name": "Kagbeni, Nepal", "country": "Nepal", "terrain": "Himalayan valley", "workflow": "flow",
      "about": "A mast at about 3,000 m in the Kali Gandaki valley, where a strong valley wind blows each afternoon.",
      "shows": "Steep terrain: the own linear model warns, and the CFD map shows what the mountains do to the wind. "
               "Gaps in the records, said as such."},
     {"key": "png-launakalana", "name": "Launakalana, Papua New Guinea", "country": "Papua New Guinea",
-     "terrain": "Tropical coast",
+     "terrain": "Tropical coast", "workflow": "compare",
      "about": "A coastal site in the tropics with a light wind.",
      "shows": "What the program says when the wind is marginal and the long-term reference follows the mast "
               "loosely."},
@@ -130,6 +130,7 @@ def create(key: str, folder, log=lambda m: None) -> Project:
     if m.get("buildings"):
         s["results"]["buildings"] = m["buildings"]
     s["demo_site"] = key
+    s["workflow"] = meta.get("workflow") or "farm"          # it opens on what it was made to show
     (folder / "README.txt").write_text(
         f"Bohemian Wind demonstration: {meta['name']}\n\n{meta['about']}\nWhat it shows: {meta['shows']}\n\n"
         f"The mast records are real and public: one World Bank wind measurement campaign, cut to the twelve calendar "

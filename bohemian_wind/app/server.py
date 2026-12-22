@@ -230,9 +230,9 @@ class App:
         self.refresh_from_disk()
         running = next((j.view(len(j.log)) for j in self.jobs.values() if j.status == "running"), None)
         from ..intake import ACCEPTED  # noqa: PLC0415
-        from .. import demos  # noqa: PLC0415
+        from .. import demos, workflows  # noqa: PLC0415
         out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
-                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue()),
+                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), workflows=workflows.listing()),
                "recent": self.recent(),
                "project": None, "job": running}
         if self.project:
@@ -243,6 +243,7 @@ class App:
             from .. import layouts  # noqa: PLC0415
             out["project"]["scenarios"] = layouts.table(self.project)
             out["project"]["lineup"] = self.latest_tool_run("model_lineup")
+            out["project"]["workflow"] = workflows.guide(self.project)
             out["project"]["layouts"] = {"kept": layouts.listing(self.project), "sets": layouts.sets(self.project),
                                          "compare": getattr(self, "compare", None) if getattr(self, "compare_for", None) == str(self.project.folder) else None}
         return out
@@ -804,6 +805,11 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: sitemap.data(self.app.need_project()))
         elif path == "/api/tools":
             self._api(lambda: self.app.tools())
+        elif path == "/api/prefill":          # a tool opened from a project starts with the project's files
+            from .. import workflows  # noqa: PLC0415
+            q = urllib.parse.parse_qs(url.query)
+            self._api(lambda: {"tool": (q.get("tool") or [""])[0],
+                               "values": workflows.prefill(self.app.need_project(), (q.get("tool") or [""])[0])})
         elif path == "/api/overview":
             from .. import review  # noqa: PLC0415
             self._api(lambda: review.overview(self.app.need_project()))
