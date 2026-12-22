@@ -316,7 +316,7 @@
   // home screen's six tasks are the way in.
   const EXPLORER = [['Measurements', ['data', 'longterm']], ['Wind resource', ['map', 'compare']], ['Turbines', ['layout']],
     ['Homes and impacts', ['environment']], ['Permitting', ['pack']]];
-  const STATUS_WORD = { done: 'Complete', stale: 'Out of date', ready: 'Ready to run', blocked: 'Waiting for inputs', running: 'Calculating' };
+  const STATUS_WORD = { done: 'Up to date', stale: 'Out of date', ready: 'Ready to run', blocked: 'Waiting for inputs', running: 'Calculating' };
   const stepState = key => (job && job.status === 'running' && (job.current || job.steps[0]) === key) ? 'running' : stepOf(key).status;
   function renderRail() {
     const p = S.project;
@@ -347,7 +347,7 @@
     if (job && job.status === 'running' && job.current === st.key) return { kind: 'run', text: 'Running', icon: ICON.ring };
     if (!st.result) return { kind: 'none', text: 'Not run', icon: ICON.ring };
     if (st.status !== 'done') return { kind: 'stale', text: 'Out of date', icon: ICON.warn };
-    return { kind: 'complete', text: 'Complete', icon: ICON.check };
+    return { kind: 'complete', text: 'Up to date', icon: ICON.check };
   }
   const stateHtml = x => `<span class="runstate ${x.kind}">${x.icon}${esc(x.text)}</span>`;
   // what a screen's results rest on: the models, the state of the run and the source, said once for the whole screen
@@ -355,7 +355,7 @@
     if (v.startsWith('tool:')) {
       const t = TB && TB.tools.find(x => x.key === v.slice(5));
       const shown = toolResult && t && toolResult.tool === t.key;
-      return t ? { models: [{ name: t.title, label: t.label }], state: shown ? { kind: 'complete', text: 'Complete', icon: ICON.check } : { kind: 'none', text: 'Not run', icon: ICON.ring },
+      return t ? { models: [{ name: t.title, label: t.label }], state: shown ? { kind: 'complete', text: 'Up to date', icon: ICON.check } : { kind: 'none', text: 'Not run', icon: ICON.ring },
         source: shown ? `Run of ${when(toolResult.at)}, saved with its inputs` : '' } : null;
     }
     if (!S.project || !STEP[v] || v === 'buildings') return null;
@@ -569,7 +569,7 @@
     const e = evidenceFor(view);
     if (e) h += `<h2>Evidence</h2><div class="ev">${e.models.map(m => `<div class="row">${labelChip(m.label)}<b>${esc(m.name)}</b></div>`).join('')}
         <div class="row">${stateHtml(e.state)}${e.source ? `<span>${esc(e.source)}</span>` : ''}</div></div>
-      <p style="margin-top:8px">The label says how far the model has been tested. “Complete” says the run finished: it does not make the model validated.</p>`;
+      <p style="margin-top:8px">The label says how far the model has been tested. “Up to date” says the run matches its inputs: it does not make the model validated, and it settles nothing.</p>`;
     if (S.project && UI.ask) h += askPanel();
     h += `<h2>Read as</h2><p>Developer-prepared screening estimates. Not for financing decisions.</p>`;
     side.innerHTML = h;
@@ -856,7 +856,8 @@
     return `<div class="kpis">`
       + kpiCard('Data recovery', dr && dr.recovery_pct != null ? num(dr.recovery_pct, 1) : null, '%', 'data', dr ? d : null, lab('resource', 'mast'), dr ? (measured ? 'Mast analysis, 1. Mast data' : 'No mast: not measured') : 'Mast analysis not run yet')
       + kpiCard('Installed capacity', lr ? num(lr.capacity_mw, 1) : null, 'MW', 'layout', lr ? lay : null, '', lr ? `${lr.n_placed} turbines, 4. Layout and energy` : 'Turbine layout not run yet')
-      + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', P.map.engine), lr ? `Energy calculation, wake model ${(model('wake', P.layout.wake) || {}).name || P.layout.wake}` : 'Energy calculation not run yet')
+      + kpiCard(measured ? 'Net energy · P50' : 'Energy indication', lr ? num(lr.p50_gwh, 0) : null, 'GWh/year', 'layout', lr ? lay : null, lab('flow', P.map.engine), lr ? `Energy calculation, wake model ${(model('wake', P.layout.wake) || {}).name || P.layout.wake}` : 'Energy calculation not run yet',
+          lr && OV.data && OV.stamp === ovStamp() && OV.data.energy_caution ? `<span class="kpi-caution">${ICON.warn}${esc(OV.data.energy_caution)}</span>` : '')
       + kpiCard('Homes above a limit', er ? [['noise', er.noise.over_limit], ['flicker', er.flicker.over_limit]].map(([w, n]) => `<span${n > 0 ? ' class="hot"' : ''}>${num(n, 0)}<small> ${w}</small></span>`).join('') : null, '', 'environment', er ? env : null, lab('noise'),
           er ? `Of ${num(er.noise.n_receptors, 0)} homes. Flicker is the astronomical worst case` : 'Noise and flicker screening not run yet', '', 'pair')
       + `</div>`;
@@ -889,7 +890,7 @@
     const g = p.workflow, prog = g ? g.progress : null;
     const mainBtn = g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
       : `<button class="btn primary" type="button" data-act="run-workflow"${running ? ' disabled' : ''}>Run workflow</button>`;
-    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog ? ` · ${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date` : ''}</p></div>
+    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog ? ` · ${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date` : ''}${OV.data && OV.stamp === ovStamp() ? ` · <a href="#still-open" data-act="open-points">${OV.data.open_count} point${OV.data.open_count === 1 ? '' : 's'} open</a>` : ''}</p></div>
       <div class="acts">${mainBtn}
       <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></header><div class="page" style="padding-top:0">`;
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
@@ -925,7 +926,7 @@
   }
   function traced(f, label) {
     if (!f) return '<p class="note">Not run yet.</p>';
-    return `<div class="ov-fig">${esc(f.text)}</div>${label ? labelChip(label) + ' ' : ''}${f.stale ? state_('near', 'Out of date') : state_('ok', 'Complete')}
+    return `<div class="ov-fig">${esc(f.text)}</div>${label ? labelChip(label) + ' ' : ''}${f.stale ? state_('near', 'Out of date') : state_('ok', 'Up to date')}
       <p class="ov-src">From ${esc(f.step)}, run ${esc(f.ran_at)} · inputs ${esc(f.inputs_mark)}${f.files ? ' · ' + esc(f.files) : ''}${f.stale ? '<br>' + esc(f.stale) : ''}</p>`;
   }
   function overviewCards() {
@@ -935,6 +936,10 @@
     let h = n ? card('Next investigation', `<div class="next-inv"><p><b>${esc(n.what)}</b></p><p class="note">Why: ${esc(n.why)}</p>
         <p class="note">What would change it: ${esc(n.would_change_it)}</p><p class="ov-src">Rule ${n.rule_number} of the decision record's fixed list, tried in order. Not an AI suggestion.</p></div>
         ${o.also.length ? `<details class="more"><summary>Also open (${o.also.length})</summary><ul>${o.also.map(x => `<li>${esc(x.what)}: ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}`) : '';
+    const opened = (o.open_points || []).filter(x => x.points.length);
+    h += `<section class="card still-open" id="still-open"><h2>Still open <small>${o.open_count} point${o.open_count === 1 ? '' : 's'}</small></h2>
+      <p class="note">A calculation up to date matches its inputs. These points are not settled by it: each says what is open and why.</p>
+      ${opened.length ? opened.map(x => `<h3>${esc(x.title)}</h3><ul>${x.points.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`).join('') : '<p class="note">None recorded.</p>'}</section>`;
     h += '<div class="ov-grid">';
     h += card('Layout', o.layout ? traced(o.layout.capacity) + `<p class="note">${esc(o.layout.turbine || '')}${o.scenario ? ` · scenario <a href="#" data-go="scenarios">${esc(o.scenario)}</a>` : ' · <a href="#" data-go="scenarios">not kept as a scenario</a>'}</p>
         <p class="ov-src">Boundary: ${o.boundary ? esc(o.boundary.state) + (o.boundary.source ? ', ' + esc(o.boundary.source) : '') : 'unknown'}</p>` : '<p class="note">No layout yet. <a href="#" data-go="layout">4. Layout and energy</a></p>');
@@ -945,7 +950,7 @@
         : `<p class="note">No mast: the wind comes from ${esc(c.source || 'a model')}. ${state_('near', 'Not measured')}</p>`) : '<p class="note">No wind yet. <a href="#" data-go="data">1. Mast data</a></p>');
     h += card('Land', o.land ? `<p>${state_(o.land.state === 'unknown' ? 'near' : 'ok', o.land.state)} ${esc(o.land.topic)}</p><p class="ov-src">${esc(o.land.note || '')}</p>` : '<p class="note">Not recorded.</p>');
     h += card('Homes and constraints', (hm ? `<div class="ov-fig">${num(hm.noise_over, 0)}<small> of ${num(hm.assessed, 0)} homes over ${num(hm.noise_limit_dba, 0)} dB(A)</small></div>
-        <p class="note">${num(hm.flicker_over, 0)} over a shadow flicker limit (worst case) · ${hm.stale ? state_('near', 'Out of date') : state_('ok', 'Complete')} run ${esc(hm.ran_at)}</p>` : '<p class="note">Not screened yet.</p>')
+        <p class="note">${num(hm.flicker_over, 0)} over a shadow flicker limit (worst case) · ${hm.stale ? state_('near', 'Out of date') : state_('ok', 'Up to date')} run ${esc(hm.ran_at)}</p>` : '<p class="note">Not screened yet.</p>')
         + `<ul class="ov-src">${o.constraints.map(x => `<li>${esc(x.topic)}: ${esc(x.state)}</li>`).join('')}</ul>`);
     h += card('Data gaps', o.gaps.length || Object.keys(o.stale).length ? `<ul>${o.gaps.map(g => `<li>${esc(g)}</li>`).join('')}${Object.entries(o.stale).map(([k, w]) => `<li>${esc(k)} out of date: ${esc(w)}</li>`).join('')}</ul><p class="ov-src">"None mapped" is not "none there".</p>` : '<p class="note">None recorded.</p>');
     h += card('Recent changes', `<ul>${o.changes.map(x => `<li><small>${esc(x.at)}</small> ${esc(x.what)}</li>`).join('')}</ul><p class="ov-src">From the run record (provenance.json) and the kept scenarios.</p>`);
@@ -2234,6 +2239,7 @@
       logLines = []; render(true); poll();
     });
     else if (what === 'create-report') { view = 'pack'; menuOpen = null; render(); }
+    else if (what === 'open-points') { const c = $('#still-open'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     else if (what === 'cancel-run') act(async () => { a.disabled = true; await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); });
     else if (what === 'halt') act(async () => { a.disabled = true; await api('/api/stop', {}); toast('Stopping the CFD run.'); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));

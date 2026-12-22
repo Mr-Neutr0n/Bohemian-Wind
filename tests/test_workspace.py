@@ -155,7 +155,7 @@ def test_the_canvas_shows_one_result_as_map_chart_or_table_with_one_selection():
 
 def test_complete_describes_the_run_and_the_label_describes_the_model():
     ev = JS[JS.index("function runState"):JS.index("function renderFoot")]
-    for word in ("'Running'", "'Not run'", "'Out of date'", "'Complete'"):
+    for word in ("'Running'", "'Not run'", "'Out of date'", "'Up to date'"):         # "Complete" became "Up to date" (doc 61)
         assert word in ev
     assert "it does not make the model validated" in JS and "never limits who may use it" in JS
     export = JS[JS.index("function exportItems"):JS.index("function renderInspector")]

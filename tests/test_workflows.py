@@ -162,3 +162,30 @@ def test_the_application_keeps_the_workflow_and_runs_only_what_it_needs(tmp_path
     for part in ('data-act="run-workflow"', 'data-act="create-report"', 'data-act="run-workflow-again"', "Optional, never a step", "It never builds a report"):
         assert part in guide
     assert "Run all six steps" not in JS and "Run workflow" in home and "prog.up_to_date} of ${prog.total} calculation" in home
+
+
+def test_calculated_is_not_settled_at_kagbeni(tmp_path, monkeypatch):
+    """Part 4 on the steepest demonstration: every calculation up to date, and its open points in plain sight: the
+    homes over the flicker limit, the linear wind map outside its range, the loose long-term reference, the eight
+    months, and the site topics nobody has checked. The caution under the P50 is the most serious one."""
+    from bohemian_wind import review
+    real = socket.socket.connect
+    monkeypatch.setattr(socket.socket, "connect", lambda self, addr: (_ for _ in ()).throw(OSError("offline"))
+                        if isinstance(addr, tuple) and addr[0] not in ("127.0.0.1", "::1") else real(self, addr))
+    p = demos.create("nepal-kagbeni", tmp_path / "Kagbeni", log=quiet)
+    for step in workflows.CALCS:
+        p.run(step, log=quiet)
+    o = review.overview(p)
+    pts = [t for s in o["open_points"] for t in s["points"]]
+    text = " ".join(pts)
+    fl = p.result("environment")["flicker"]["over_limit"]
+    assert fl > 0 and f"{fl:,} of {p.result('environment')['flicker']['n_receptors']:,} homes are over a shadow flicker limit in the worst case" in text
+    assert "outside its range" in text and "r squared 0.04" in text and "Only 8 of the 12 calendar months" in text
+    unknown = [x for x in o["open_points"] if x["key"] == "explore"][0]["points"]
+    assert sum(": unknown." in t for t in unknown) >= 6                             # the topics nobody has checked
+    design = [x for x in o["open_points"] if x["key"] == "design"][0]["points"]
+    assert "outside its range" in design[0]                                           # the most serious first
+    assert len(pts) == len(set(pts))                                                  # a repeated warning counted once
+    assert "outside its range" in o["energy_caution"]
+    g = workflows.guide(p, "flow")
+    assert g["progress"]["up_to_date"] == g["progress"]["total"] - 1                  # the model comparison has not run yet

@@ -807,3 +807,9 @@ ol.gw li.opt .gt b { font-weight: 600; color: var(--ink-2); }
 .gw-report, .gw-then { margin-top: 10px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gw-more { margin-top: 8px; }
 .gw-more summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
+/* What a calculation up to date does not settle: the points still open, and the caution under the P50 */
+.still-open { margin-top: 14px; }
+.still-open h3 { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 12px 0 4px; }
+.still-open ul { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-2); display: grid; gap: 4px; }
+.kpi .kpi-caution { flex-basis: 100%; display: flex; gap: 6px; align-items: flex-start; color: var(--warning); font-size: 12px; line-height: 1.35; margin-top: 4px; text-align: left; }
+.kpi .kpi-caution svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
