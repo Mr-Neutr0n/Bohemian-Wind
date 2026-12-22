@@ -82,6 +82,7 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - Step 1 names both means of the top height: the mean of all valid records and the mean of monthly means, which the later steps carry. They differ when some calendar months were measured more often than others (6.06 and 6.11 m/s at Mpika).
 - The README no longer says the demo runs in about ten seconds: it gives the times measured, from about half a minute to a few minutes.
 - The README says who develops and supports the program, and how the Store publisher and the copyright holder relate.
+- The README says that where a turbine stands in complex terrain the program gives the P50 alone and says the P75 and P90 need an independent flow study.
 
 ### Fixed
 - A project left on Reports opens there again, and the Export menu names the environmental and permitting evidence instead of a sixth step.
