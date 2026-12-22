@@ -94,8 +94,8 @@ def run(a: dict, out: Path, log) -> dict:
     p = open_project(a["project"])
     names = [x["name"] for x in layouts.listing(p)]
     if not names:
-        raise ToolError("This project has no kept layouts yet. In step 4, under 'Alternative layouts', keep the layout you have, "
-                        "change it, run steps 4 and 5 and keep it again under another name.")
+        raise ToolError("This project has no kept layouts yet. In Layout and energy, under 'Alternative layouts', keep the layout you have, "
+                        "change it, run Layout and energy, then Noise and shadow flicker, and keep it again under another name.")
     parcels = read_parcels(a["parcels"]) if a.get("parcels") else None
     cols, data = [], []
     for n in names:
@@ -140,7 +140,7 @@ def run(a: dict, out: Path, log) -> dict:
         if open_n:
             cautions.append(f"'{worst['name']}' has {open_n} turbine{'s' if open_n != 1 else ''} on land with no rights recorded or outside every parcel.")
     if not all(d["screened"] for d in data):
-        cautions.append("Not every layout was kept with its noise and flicker screening: run step 5 before keeping a layout, to compare the homes affected.")
+        cautions.append("Not every layout was kept with its noise and flicker screening: run Noise and shadow flicker before keeping a layout, to compare the homes affected.")
     try:
         for i in range(1, len(names)):
             cautions += [w for w in layouts.compare(p, names[0], names[i])["warnings"] if w not in cautions and "screening" not in w]

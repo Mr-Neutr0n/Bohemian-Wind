@@ -89,11 +89,11 @@ def test_a_changed_setting_puts_its_step_and_the_later_ones_out_of_date(project)
     state = {s["key"]: s for s in p.state()["steps"]}
     assert state["layout"]["why"] == "It rests on 'Wind map', which is out of date." and state["environment"]["redo"] == ["map", "layout"]
     # nothing new is built on an out-of-date result, whichever way the step is started
-    with pytest.raises(ProjectError, match=r"'Wind map' \(step 3\) is out of date. A setting or a file .* Run it again, then this step"):
+    with pytest.raises(ProjectError, match=r"'Wind map' is out of date. A setting or a file .* Run it again, then this one"):
         p.run("layout", log=quiet)
-    with pytest.raises(ProjectError, match=r"'Layout and energy' \(step 4\) is out of date"):
+    with pytest.raises(ProjectError, match=r"'Layout and energy' is out of date"):
         p.run_pack(log=quiet)
-    with pytest.raises(ProjectError, match=r"'Layout and energy' \(step 4\) is out of date"):
+    with pytest.raises(ProjectError, match=r"'Layout and energy' is out of date"):
         p.run("environment", log=quiet)
     p.update("data", {"shear_alpha": None})
     assert all_done(p)
@@ -101,7 +101,7 @@ def test_a_changed_setting_puts_its_step_and_the_later_ones_out_of_date(project)
     p.update("site", {"elevation_m": 2100})
     assert set(statuses(p).values()) == {"stale"} and p.stale_reason("data") == CHANGED
     assert p.stale_reason("longterm") == "It rests on 'Mast data', which is out of date."
-    with pytest.raises(ProjectError, match=r"'Mast data' \(step 1\) is out of date"):
+    with pytest.raises(ProjectError, match=r"'Mast data' is out of date"):
         p.run("longterm", log=quiet)
     p.update("site", {"elevation_m": elevation})
     assert all_done(p)
@@ -142,7 +142,7 @@ def test_a_reference_file_or_a_homes_file_that_changes_counts_as_a_changed_setti
     months[first] = months[first] + 0.5
     ref.write_text(json.dumps(r) + "\n", encoding="utf-8")
     assert statuses(p) == {"data": "done", "longterm": "stale", "map": "stale", "layout": "stale", "environment": "stale", "pack": "stale"}
-    with pytest.raises(ProjectError, match="The long-term correction is out of date. A setting or a file .* Run step 2"):
+    with pytest.raises(ProjectError, match="The long-term correction is out of date. A setting or a file .* Run Long-term correction again"):
         p.run("map", log=quiet)                                           # the map needs step 1 only, but uses step 2 when it is there
     ref.write_bytes(kept)
     assert all_done(p)
@@ -214,7 +214,7 @@ def test_a_second_pack_on_the_same_day_does_not_write_into_the_first(project):
     names = {f.name for f in second.iterdir()}
     assert not names & {"map_noise.png", "map_shadow_flicker.png", "noise_at_homes.csv", "shadow_flicker_at_homes.csv"}
     page = (second / "index.html").read_text(encoding="utf-8")
-    assert "Not included: the screening of step 5 is out of date." in page and "Run step 5 again, then build the pack again." in page
+    assert "Not included: the screening is out of date." in page and "Run Noise and shadow flicker again, then create this evidence again." in page
     assert {f.name: f.read_bytes() for f in first.iterdir()} == before      # the pack that may have gone out is as it was
     assert p.status("pack") == "done" and p.status("environment") == "stale"      # built without the screening, and says so
     p.run("environment", log=quiet)
@@ -274,7 +274,7 @@ def test_homes_outside_the_terrain_are_counted_listed_and_weighed(project, tmp_p
     assert [(r["home"], r["within_reach_of_noise_or_flicker"]) for r in rows] == [("Edge farm", "yes"), ("Far town", "no")]
     assert rows[0]["why_not_assessed"] == "outside the terrain of the wind map" and float(rows[0]["nearest_turbine_m"]) == pytest.approx(2450.0, abs=2.0)
     assert len(env["cautions"]) == 1 and env["cautions"][0].startswith(f"1 home was not assessed, though within {reach / 1000:.1f} km of a turbine")
-    assert "Draw the wind map over a wider area (step 3)" in env["cautions"][0]
+    assert "Draw the wind map over a wider area" in env["cautions"][0]
     assert any("2 of the 43 homes lie outside the terrain of the wind map and were not assessed" in ln for ln in lines)
     out = p.run("pack", log=quiet)
     folder = p.folder / out["folder"]

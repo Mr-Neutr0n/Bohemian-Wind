@@ -64,7 +64,7 @@ def tile(project, z: int, x: int, y: int) -> bytes:
     from .terrain import Grid  # noqa: PLC0415
     f = project.folder / "terrain" / "grid.npz"
     if not f.is_file():
-        raise FileNotFoundError("The project has no terrain yet (step 3).")
+        raise FileNotFoundError("The project has no terrain yet: run the wind map first.")
     if not (0 <= z <= 16 and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
         raise ValueError("No such tile.")
     return encode(heights(Grid.load(f), z, x, y))

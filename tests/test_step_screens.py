@@ -17,7 +17,7 @@ def test_every_step_screen_has_the_run_bar_then_the_settings_then_the_results():
 
 def test_the_run_bar_says_where_the_step_stands_and_stays_in_view():
     parts = JS[JS.index("function runBarParts"):JS.index("function runBar(")]
-    for head in ("'Working'", "'Working on another step'", "'Waiting for an earlier step'", "'Out of date'", "'Up to date'", "'Not run yet'"):
+    for head in ("'Working'", "'Working on another calculation'", "'Waiting for an earlier calculation'", "'Out of date'", "'Up to date'", "'Not run yet'"):
         assert head in parts
     assert "st.why" in parts and "data-first" in parts           # the reason, and the earlier steps run first
     assert re.search(r"\.runbar \{[^}]*position: sticky;[^}]*top: 0;", CSS)

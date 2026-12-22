@@ -1,6 +1,7 @@
 """Compare two flow methods (or two settings of one) on a project's terrain and wind climate."""
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 
 from . import Param, Tool, ToolError, common, register
@@ -45,7 +46,7 @@ def run(a: dict, out: Path, log) -> dict:
                 p.ensure_cfd(grid, clim, offset, log)
             gwa = p.resolve(m.get("gwa_dir")) if eng == "atlas" else None
             if eng == "atlas" and not gwa:
-                raise ToolError("The atlas pattern needs the project's folder of Global Wind Atlas files (step 3 settings).")
+                raise ToolError("The atlas pattern needs the project's folder of Global Wind Atlas files (the wind map's settings).")
             log(f"{model.name} at {height:g} m ...")
             made[key] = fields.wind_field(grid, clim, height, eng, z0_m=z0, lt_factor=factor, alpha=alpha, gwa_dir=gwa,
                                           keep_half_m=float(m["half_km"]) * 1000.0, rotate_deg=offset, cfd_dir=p.folder / "cfd")
@@ -96,7 +97,7 @@ def _engines() -> tuple:
 register(Tool(
     "flow_compare", "Compare two wind maps", "Design",
     "Set two flow methods, or two settings of one, against each other on a project's terrain: where they agree and where they part.",
-    [Param("project", "Project folder", "folder", required=True, help="A project whose mast data has been checked (step 1)."),
+    [Param("project", "Project folder", "folder", required=True, help="A project whose mast data has been checked."),
      Param("a", "First method", "choice", default="linear", choices=_engines()),
      Param("b", "Second method", "choice", default="linear", choices=_engines()),
      Param("height_m", "Height above ground", "number", unit="m", low=10, high=300, help="Default: the project's map height."),
@@ -129,7 +130,7 @@ def run_wake(a: dict, out: Path, log) -> dict:
         p = Project.open(a["project"])
         lay = p.result("layout")
         if not lay:
-            raise ToolError("This project has no layout yet: place the turbines first (step 4).")
+            raise ToolError("This project has no layout yet: place the turbines first.")
         clim = p.climate()
         scale = p.speed_scale(clim)["scale"]
         alpha, _ = p.alpha(clim)
@@ -180,10 +181,10 @@ def run_wake(a: dict, out: Path, log) -> dict:
             "tables": [{"title": "Turbine by turbine", "head": ["Turbine", "Wake loss first, %", "Wake loss second, %", "Difference, points",
                                                                  "After wakes first, MWh", "After wakes second, MWh"], "rows": rows,
                         "note": "Both engines were given the reference point's wind at every turbine (no terrain speed-up), the same "
-                                "generic curve and the same turbulence, so the figures differ from step 4's, which gives each turbine its own wind."}],
+                                "generic curve and the same turbulence, so the figures differ from the layout's own, which gives each turbine its own wind."}],
             "cautions": ["Two wake models agreeing does not prove either. The spread between them is a measure of what is not known "
                          "about the wake loss of this layout."],
-            "notes": [f"Step 4's own result ({lay['wake_model_name']}, each turbine in its own wind): wake loss {lay['wake_loss_pct']:.2f} %."],
+            "notes": [f"The layout's own result ({lay['wake_model_name']}, each turbine in its own wind): wake loss {lay['wake_loss_pct']:.2f} %."],
             "files": [{"file": "wake_by_turbine.csv", "what": "Every turbine under both models"}],
             "models_used": [f"wake:{first}", f"wake:{second}"],
             "data": {"first": first, "second": second, "wake_loss_first_pct": l1, "wake_loss_second_pct": l2,
@@ -200,7 +201,7 @@ def _wake_keys() -> tuple:
 register(Tool(
     "wake_compare", "Compare two wake models", "Design",
     "A second opinion on a layout's wake loss: two wake models, or two engines (PyWake and FLORIS), on the same wind and layout.",
-    [Param("project", "Project folder", "folder", required=True, help="A project with a layout (step 4)."),
+    [Param("project", "Project folder", "folder", required=True, help="A project with a layout."),
      Param("first", "First wake model", "choice", choices=_wake_keys(), help="Default: the one the layout was made with."),
      Param("second", "Second wake model", "choice", default="floris_gauss", choices=_wake_keys())],
     run_wake, gives="The wake loss under both models, turbine by turbine, and where they part most.", label="Experimental",
@@ -232,7 +233,7 @@ def _side_by_side(fields_: list, names: list, turbines: list, path) -> None:
                        vmin=lo, vmax=hi, cmap="viridis")
         if turbines:
             ax.plot([t["x"] / 1000 for t in turbines], [t["y"] / 1000 for t in turbines], "k^", ms=4)
-        ax.set_title(n, fontsize=9)
+        ax.set_title("\n".join(textwrap.wrap(n, 34)), fontsize=9)       # long model names wrap instead of running into the next map
         ax.set_xlabel("km east of the reference point", fontsize=8)
         ax.tick_params(labelsize=7)
     axes[0][0].set_ylabel("km north", fontsize=8)
@@ -280,13 +281,13 @@ def run_lineup(a: dict, out: Path, log) -> dict:
             # Never started from here (it takes hours): a stored run is read, and reading one needs no OpenFOAM.
             if not (p.folder / "cfd" / "cfd.npz").is_file():
                 skipped.append({"model": mod.name, "why": "no CFD run in this project yet: it takes hours, so it is started "
-                                                          "from step 3, never from here" + ("" if ok else f" ({why})")})
+                                                          "from the wind map, never from here" + ("" if ok else f" ({why})")})
                 continue
         elif not ok:
             skipped.append({"model": mod.name, "why": why})
             continue
         if key == "atlas" and not p.resolve(m.get("gwa_dir")):
-            skipped.append({"model": mod.name, "why": "needs the project's folder of Global Wind Atlas files (step 3 settings)"})
+            skipped.append({"model": mod.name, "why": "needs the project's folder of Global Wind Atlas files (the wind map's settings)"})
             continue
         log(f"{mod.name} at {height:g} m ...")
         t0 = _time.perf_counter()
@@ -386,17 +387,17 @@ def run_lineup(a: dict, out: Path, log) -> dict:
     common.write_csv(out / "flow_at_turbines.csv", ["turbine"] + [r["key"] for r in flow_rows], rows_t)
     tables = [{"title": "Wind flow models on this site", "head": ["Method", "Mean wind, m/s", "At the turbines, m/s",
                                                                     "Energy, GWh a year (preliminary)", "Runtime, s", "Evidence label"],
-               "rows": [[r["model"] + (" (step 3's map)" if r["reference"] else ""), f"{r['mean_ms']:.2f}",
+               "rows": [[r["model"] + (" (the map in use)" if r["reference"] else ""), f"{r['mean_ms']:.2f}",
                          "" if r["mean_at_turbines_ms"] is None else f"{r['mean_at_turbines_ms']:.2f}",
                          "" if r["energy_gwh"] is None else f"{r['energy_gwh']:.1f}", f"{r['seconds']:.1f}", r["label"]] for r in flow_rows],
-               "note": f"Heights {height:g} m. Energy: step 4's completed result for each turbine, scaled by how much more or less "
+               "note": f"Heights {height:g} m. Energy: the layout's completed result for each turbine, scaled by how much more or less "
                        "wind the method gives there (no new wake run): preliminary, never in a report."}]
     if wake_rows:
         tables.append({"title": "Wake models on this layout", "head": ["Model", "Wake loss, %", "After wakes, GWh a year", "Runtime, s", "Evidence label"],
-                       "rows": [[r["model"] + (" (step 4's model)" if r["reference"] else ""), f"{r['wake_loss_pct']:.2f}",
+                       "rows": [[r["model"] + (" (the model in use)" if r["reference"] else ""), f"{r['wake_loss_pct']:.2f}",
                                  f"{r['after_wakes_gwh']:.1f}", f"{r['seconds']:.2f}", r["label"]] for r in wake_rows],
                        "note": "Every wake model is given the reference point's wind at every turbine, the same generic curve and "
-                               "turbulence, so the losses differ from step 4's, which gives each turbine its own wind."})
+                               "turbulence, so the losses differ from the layout's own, which gives each turbine its own wind."})
     if turbines:
         tables.append({"title": "Turbine by turbine: mean wind, m/s", "head": ["Turbine"] + [r["model"] for r in flow_rows], "rows": rows_t,
                        "note": "Every method is tied to the mast, so they agree there by construction."})
@@ -420,6 +421,6 @@ def run_lineup(a: dict, out: Path, log) -> dict:
 register(Tool(
     "model_lineup", "Every model on this site", "Design",
     "Each wind flow model that can run here and each wake model, side by side on the project: wind, energy, runtime and evidence label. Nothing is ranked.",
-    [Param("project", "Project folder", "folder", required=True, help="A project whose wind map has been run (step 3); with a layout (step 4) it adds energy and wakes.")],
+    [Param("project", "Project folder", "folder", required=True, help="A project whose wind map has been run; with a layout it adds energy and wakes.")],
     run_lineup, gives="Both tables, maps side by side, a difference map for each method, and the wind of every method at every turbine.",
     example=_lineup_example))
