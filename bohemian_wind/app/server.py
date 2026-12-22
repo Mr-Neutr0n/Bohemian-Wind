@@ -232,7 +232,8 @@ class App:
         from ..intake import ACCEPTED  # noqa: PLC0415
         from .. import demos, workflows  # noqa: PLC0415
         out = {"app": dict(describe(), projects_home=str(projects_home()), formats=ACCEPTED, assistant_model=load_config().get("assistant_model"),
-                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), workflows=workflows.listing()),
+                           reloaded_at=getattr(self, "reloaded_at", None), demos=demos.catalogue(), workflows=workflows.listing(),
+                           workflow_items=[{"key": k, "title": v[0], "kind": v[1]} for k, v in workflows.ITEMS.items()]),
                "recent": self.recent(),
                "project": None, "job": running}
         if self.project:
@@ -270,6 +271,9 @@ class App:
                 safe = "".join(c if c.isalnum() or c in " -_()" else "_" for c in name).strip() or "project"
                 folder = str(projects_home() / safe)
             self.set_project(Project.create(folder, name, body.get("lat"), body.get("lon"), body.get("elevation_m")))
+            if body.get("workflow"):                # a project started from a home card takes that card's workflow
+                from .. import workflows  # noqa: PLC0415
+                workflows.choose(self.project, str(body["workflow"]))
         elif action == "open":
             self.set_project(Project.open((body.get("folder") or "").strip()))
         elif action == "demo":
@@ -328,9 +332,30 @@ class App:
     def busy(self) -> bool:
         return any(j.status == "running" for j in self.jobs.values())
 
+    def run_workflow(self, body: dict) -> dict:
+        """Run the workflow's calculations that are missing or out of date, in order; never a report."""
+        from .. import workflows  # noqa: PLC0415
+        project = self.need_project()
+        try:
+            steps = workflows.todo(project, str(body.get("workflow") or workflows.chosen(project)), again=bool(body.get("again")))
+        except workflows.WorkflowError as e:
+            raise ProjectError(str(e)) from e
+        if not steps:
+            raise ProjectError("Every calculation of this workflow is up to date. Create a report, or run it again from the menu.")
+        return self.start(steps)
+
+    def set_workflow(self, body: dict) -> dict:
+        from .. import workflows  # noqa: PLC0415
+        project = self.need_project()
+        try:
+            workflows.choose(project, str(body.get("workflow") or ""), body.get("steps"))
+        except workflows.WorkflowError as e:
+            raise ProjectError(str(e)) from e
+        return self.state()
+
     def start(self, steps: list) -> dict:
         project = self.need_project()
-        steps = [s for s in steps if s in Project.RUNNERS]       # the six steps, and fetching the buildings for step 4
+        steps = [s for s in steps if s in Project.RUNNERS or s == "compare"]   # the six steps, the buildings, the model comparison
         if not steps:
             raise ProjectError("Nothing to run.")
         if self.busy():
@@ -344,7 +369,11 @@ class App:
                 for step in steps:
                     job.current = step
                     try:
-                        project.run(step, log=job.say)
+                        if step == "compare":          # the model comparison, run as one of a workflow's calculations
+                            from .. import workflows  # noqa: PLC0415
+                            workflows.run_one(project, "compare", log=job.say)
+                        else:
+                            project.run(step, log=job.say)
                         job.done.append(step)
                     except ProjectError as e:
                         job.error, job.kind, job.status = str(e), error_kind(e), "error"
@@ -856,7 +885,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/layout": lambda: app.layout_action(body),
             "/api/attach": lambda: app.change(lambda p: p.attach(str(body.get("kind")), body.get("path") or "")),
             "/api/baseline": lambda: app.baseline_action(body),
-            "/api/run": lambda: app.start(body.get("steps") or [body.get("step")]),
+            "/api/run": lambda: app.run_workflow(body) if body.get("workflow") is not None else app.start(body.get("steps") or [body.get("step")]),
+            "/api/workflow": lambda: app.set_workflow(body),
             "/api/stop": lambda: app.halt(),
             "/api/watch": lambda: app.set_watch(body),
             "/api/sitemap": lambda: app.sitemap_action(body),

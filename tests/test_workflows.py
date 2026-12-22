@@ -125,3 +125,40 @@ def test_the_command_line_and_the_assistant_list_the_workflows(run_demo, capsys)
     listed = json.loads(mcp.call("list_workflows", {}))
     assert [w["key"] for w in listed["workflows"]] == list(workflows.KEYS)
     assert json.loads(mcp.call("list_workflows", {"folder": str(run_demo.folder)}))["key"] == workflows.chosen(run_demo)
+
+
+def test_the_application_keeps_the_workflow_and_runs_only_what_it_needs(tmp_path, monkeypatch):
+    """Parts 2 and 3: the guide's choice is kept in the project file; a project from a home card takes its workflow;
+    Run workflow starts only the missing calculations; the screen offers Run workflow, then Create a report."""
+    import time
+    from bohemian_wind.app import server
+    monkeypatch.setattr(server, "projects_home", lambda: tmp_path / "projects")
+    monkeypatch.setattr(server, "CONFIG", tmp_path / "config.json")
+    app = server.App()
+    st = app.project_action({"action": "new", "name": "From a card", "workflow": "impact"})
+    assert st["project"]["workflow"]["key"] == "impact"
+    assert st["project"]["workflow"]["todo"] == ["data", "map", "layout", "environment"]        # what it needs, the wind first
+    st = app.set_workflow({"workflow": "measure"})
+    assert st["project"]["workflow"]["key"] == "measure" and st["app"]["workflows"][1]["key"] == "measure"
+    with pytest.raises(Exception):
+        app.set_workflow({"workflow": "nowhere"})
+    app.project_action({"action": "close"})
+    st = app.project_action({"action": "demo", "site": "zambia-mpika"})
+    assert st["project"]["workflow"]["key"] == "measure" and st["project"]["workflow"]["todo"] == ["data", "longterm"]
+    job = app.run_workflow({"workflow": "measure"})
+    assert job["steps"] == ["data", "longterm"]
+    for _ in range(600):
+        if app.jobs[job["id"]].status != "running":
+            break
+        time.sleep(0.1)
+    assert app.jobs[job["id"]].status == "done"
+    g = app.state()["project"]["workflow"]
+    assert g["todo"] == [] and (g["progress"]["up_to_date"], g["progress"]["total"]) == (2, 2)
+    with pytest.raises(Exception, match="up to date"):
+        app.run_workflow({"workflow": "measure"})
+    assert app.run_workflow({"workflow": "measure", "again": True})["steps"] == ["data", "longterm"]
+    guide = JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
+    home = JS[JS.index("function viewHome"):JS.index("const OV = ")]
+    for part in ('data-act="run-workflow"', 'data-act="create-report"', 'data-act="run-workflow-again"', "Optional, never a step", "It never builds a report"):
+        assert part in guide
+    assert "Run all six steps" not in JS and "Run workflow" in home and "prog.up_to_date} of ${prog.total} calculation" in home

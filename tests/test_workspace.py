@@ -100,7 +100,8 @@ def test_the_frame_has_a_top_bar_two_panels_that_fold_a_canvas_and_one_status_li
         assert part in top
     menus = JS[JS.index("const MENU_SCREENS"):JS.index("function placeMenu")]
     assert "TB.tools.filter(t => t.workspace === w)" in menus and 'data-ws="${w}"' in menus      # built from the tool registry
-    assert 'class="itabs"' in JS and "function guidePanel" in JS and "data-run=" in JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
+    guide = JS[JS.index("function guidePanel"):JS.index("function renderInspector")]
+    assert 'class="itabs"' in JS and 'data-act="run-workflow"' in guide and 'id="gw-pick"' in guide      # the workflow and its switch (doc 61)
     assert "const WSS = ['Explore', 'Measure', 'Design', 'Decide'];" in JS and tuple(toolbox.WORKSPACES) == ("Explore", "Measure", "Design", "Decide")
     assert "avatar" not in JS and "Sign in" not in JS                           # no accounts: a settings control, not a person
     foot = JS[JS.index("function renderFoot"):JS.index("function renderTop")]

@@ -70,6 +70,7 @@
   // fetching the buildings for step 4 runs like a step and shows on that step's page, but is not one of the six
   STEP.buildings = { n: 4, title: 'Buildings from open data', verb: 'Get buildings', short: '', photo: 'hero.jpg', why: '', empty: ['', ''] };
   const pageOf = k => k === 'buildings' ? 'layout' : k;
+  const stepTitle = k => k === 'compare' ? 'Model comparison' : (STEP[k] || {}).title || k;
 
   const ICON = {
     check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.2"/></svg>',
@@ -384,7 +385,7 @@
     const bits = [`<span class="st">${ICON.check}Saved locally</span>`, `<span class="st">${SM.online ? 'Online street map on' : 'Offline'}</span>`];
     if (p && p.demo) bits.push('<span class="st">Demo data</span>');
     if (p && p.demo_site) bits.push('<span class="st">Public demonstration data</span>');
-    if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(job.tool ? 'a tool' : STEP[job.current || job.steps[0]].title.toLowerCase())}</span>`);
+    if (working) bits.push(`<span class="st">${ICON.ring}Working: ${esc(job.tool ? 'a tool' : stepTitle(job.current || job.steps[0]).toLowerCase())}</span>`);
     if (e && e.models.length) bits.push(`<span class="st">${esc([...new Set(e.models.map(m => m.label || 'No label'))].join(' and '))} · ${esc(e.state.text)}</span>`);
     else if (e) bits.push(`<span class="st">${esc(e.state.text)}</span>`);
     if (warns) bits.push(`<span class="st warn">${ICON.warn}${warns} to check</span>`);
@@ -498,24 +499,45 @@
     const n = r && r.noise.receptors.find(x => x.name === SEL.id), f = r && r.flicker.receptors.find(x => x.name === SEL.id);
     return n || f ? { st, r, n, f } : null;
   }
-  // The guided workflow: the six stages, each with a numbered circle and where it stands, and the next thing to do
+  // The guided workflow (doc 61): what the user wants to do is the path. The project's workflow with a switch to
+  // change it; each item with where it stands, a calculation it needs listed first; "Run workflow" runs only what is
+  // missing or out of date and never a report; "Create a report" last, optional, never a step; then the next workflow.
+  const WF_WORD = { done: 'Up to date', stale: 'Out of date', ready: 'Not run', blocked: 'Needs an earlier calculation', running: 'Calculating', skipped: 'Passed over: no mast to correct' };
+  function itemWord(it) {
+    if (it.kind === 'tool') return it.ran_at ? `Run ${when(it.ran_at)}` : 'Not run';
+    if (it.key === 'scenarios') return it.kept ? `${it.kept} kept` : it.status === 'blocked' ? 'Needs a layout' : 'None kept yet';
+    if (it.key === 'compare' && it.status === 'blocked') return 'Needs a wind map';
+    const running = job && job.status === 'running' && (job.current || job.steps[0]) === it.key;
+    return WF_WORD[running ? 'running' : it.status] || it.status;
+  }
   function guidePanel() {
+    const g = S.project && S.project.workflow;
+    if (!g) return '<p class="gw-intro">Open a project to follow a workflow.</p>';
     const busy = !!(job && job.status === 'running');
-    const rows = ORDER.map(k => {
-      const st = stepState(k), m = STEP[k], mark = st === 'done' ? ICON.check : st === 'stale' ? '!' : st === 'running' ? '' : m.n;
-      return `<li class="${st}"><button type="button" data-go="${k}"${view === k ? ' aria-current="step"' : ''}><span class="gn" aria-hidden="true">${mark}</span><span class="gt"><b>${m.n}. ${esc(m.title)}</b><small>${esc(STATUS_WORD[st] || '')}</small></span></button></li>`;
+    const W = S.app.workflows || [];
+    const pick = `<div class="gw-pick"><label for="gw-pick">Workflow</label><select id="gw-pick"${busy ? ' disabled' : ''}>${W.map(w => `<option value="${esc(w.key)}"${w.key === g.key ? ' selected' : ''}>${esc(w.title)}</option>`).join('')}</select></div>`;
+    const own = g.key === 'own' ? `<details class="gw-own"${(g.own_steps || []).length ? '' : ' open'}><summary>Choose the steps</summary>${(S.app.workflow_items || []).map(x => `<label class="check"><input type="checkbox" data-own="${esc(x.key)}"${(g.own_steps || []).includes(x.key) ? ' checked' : ''}> ${esc(x.title)}</label>`).join('')}</details>` : '';
+    const rows = g.items.map((it, i) => {
+      const running = job && job.status === 'running' && (job.current || job.steps[0]) === it.key;
+      const st = running ? 'running' : it.status, mark = st === 'done' ? ICON.check : st === 'stale' ? '!' : running ? '' : i + 1;
+      const tags = [it.first ? 'needed first' : '', it.optional ? 'optional' : ''].filter(Boolean).join(' · ');
+      return `<li class="${st}${it.optional ? ' opt' : ''}"><button type="button" data-go="${esc(it.opens)}"${view === it.opens ? ' aria-current="step"' : ''}><span class="gn" aria-hidden="true">${mark}</span><span class="gt"><b>${esc(it.title)}</b><small>${esc(itemWord(it))}${tags ? ' · ' + esc(tags) : ''}</small></span></button></li>`;
     }).join('');
-    const k = ORDER.find(x => stepOf(x).status !== 'done');
-    let next;
-    if (!k) next = '<section class="gw-next"><h3>Next</h3><p><b>All six steps are complete</b></p><p class="note">Change a setting or a layout and the steps it affects are marked out of date here.</p></section>';
-    else {
-      const st = stepOf(k), m = STEP[k];
-      const why = st.status === 'stale' ? (st.why || 'Its inputs changed since it ran.') : st.status === 'blocked' ? `Needs ${st.needs.join(' and ')} first.` : m.why;
-      const btn = st.status === 'blocked' ? '' : `<button class="btn primary" type="button" data-run="${k}"${busy ? ' disabled' : ''}>${esc(m.verb)}</button>`;
-      next = `<section class="gw-next"><h3>Next</h3><p><b>${m.n}. ${esc(m.title)}</b></p><p class="note">${esc(why)}</p><div class="links">${btn}<button class="btn quiet" type="button" data-go="${k}">Open the step</button></div></section>`;
+    const nx = g.items.find(it => !it.optional && !['done', 'skipped'].includes(it.status) && !(it.kind === 'tool' && it.ran_at) && !(it.key === 'scenarios' && it.kept));
+    let next = '';
+    if (nx) {
+      const st = nx.kind === 'calc' ? stepOf(nx.key) : null;
+      const why = st && st.status === 'stale' ? (st.why || 'Its inputs changed since it ran.') : st ? STEP[nx.key].why : nx.kind === 'tool' ? 'Opens the tool with this project\'s files filled in.' : nx.key === 'compare' ? 'Every wind map and wake model that can run here, side by side.' : 'Keep layouts, try changes and restore any of them without running it again.';
+      next = `<section class="gw-next"><h3>Next</h3><p><b>${esc(nx.title)}</b></p><p class="note">${esc(why)}</p><div class="links"><button class="btn quiet" type="button" data-go="${esc(nx.opens)}">Open</button></div></section>`;
     }
-    return `<p class="gw-intro">The six development stages, in order. Close this panel at any time and carry on from the menus.</p><ol class="gw">${rows}</ol>${next}
-      <button class="btn wide" type="button" data-act="runall"${busy ? ' disabled' : ''}>Run all six steps</button>`;
+    const main = g.todo.length
+      ? `<button class="btn primary wide" type="button" data-act="run-workflow"${busy ? ' disabled' : ''}>Run workflow</button>
+         <p class="hint">Runs ${esc(g.todo.map(stepTitle).join(', '))}: what is missing or out of date, in order. It never builds a report.</p>
+         <p class="gw-report"><button class="btn quiet small" type="button" data-act="create-report">Create a report</button> <small>${esc(g.report.title)}. Optional, never a step.</small></p>`
+      : `<button class="btn primary wide" type="button" data-act="create-report">Create a report</button><p class="hint">${esc(g.report.title)}. Optional, never a step.</p>
+         <details class="gw-more"><summary>More</summary><button class="btn quiet small" type="button" data-act="run-workflow-again"${busy ? ' disabled' : ''}>Run again</button></details>`;
+    const then = g.next ? `<p class="gw-then">After this: <button class="btn quiet small" type="button" data-wf="${esc(g.next.key)}">${esc(g.next.title)}</button></p>` : '';
+    return `${pick}<p class="gw-intro">${esc(g.text)}. Close this panel at any time and carry on from the menus.</p>${own}<ol class="gw">${rows}</ol>${next}${main}${then}`;
   }
   function renderInspector() {
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
@@ -670,7 +692,7 @@
       .concat(w === 'Design' ? ['<button type="button" class="toolcard" data-go="compare"><b>Model comparison</b><span>Wind maps and wake models side by side on this site, with what each rests on and how far it has been tested.</span></button>'] : [])
       .concat(w === 'Decide' ? [`<button type="button" class="toolcard" data-go="scenarios"><b>Scenarios</b><span>${esc(scenarioLine())}</span></button>`] : []) : [];
     return `<div class="page wsgrid"><header><div class="step">Workspace</div><h1>${esc(w)}</h1><p>${esc(WS_WHY[w])}</p></header>
-      ${p ? (inProject.length ? `<h2>In ${esc(p.name)}</h2><div class="toolgrid">${inProject.join('')}</div>` : '') : `<p class="note">No project is open. The tools below run on their own; the six steps of the guided path open with a project. <a href="#" data-go="home">Back to the tasks</a></p>`}
+      ${p ? (inProject.length ? `<h2>In ${esc(p.name)}</h2><div class="toolgrid">${inProject.join('')}</div>` : '') : `<p class="note">No project is open. The tools below run on their own; a project's calculations open with a project. <a href="#" data-go="home">Back to the tasks</a></p>`}
       <h2>Tools</h2>${mine ? `<div class="toolgrid">${mine.map(t => `<button type="button" class="toolcard" data-go="tool:${esc(t.key)}"><b>${esc(t.title)}</b><span>${esc(t.summary)}</span>${labelChip(t.label)}</button>`).join('')}</div>` : '<p class="loading">Opening the tools ...</p>'}
       <p class="hint" style="margin-top:14px">Every tool is free to every user. A label says how far a tool's model has been tested; it never limits who may use it.</p></div>`;
   }
@@ -786,7 +808,7 @@
   function workingPanel() {
     const cur = job.current || job.steps[Math.min(job.done.length, job.steps.length - 1)];
     const many = job.steps.length > 1 ? ` (step ${Math.min(job.done.length + 1, job.steps.length)} of ${job.steps.length} in this run)` : '';
-    return `<section class="card"><div class="working">${ICON.cups}<div><h2 id="w-title">Working: ${esc(STEP[cur].title.toLowerCase())}${many}</h2>
+    return `<section class="card"><div class="working">${ICON.cups}<div><h2 id="w-title">Working: ${esc(stepTitle(cur).toLowerCase())}${many}</h2>
       <p class="note">${S.project && S.project.map.engine === 'cfd' && ['map', 'layout', 'environment', 'pack'].includes(cur) ? 'A CFD run takes from an hour to several. You can close this window: the run goes on, and starting Bohemian Wind again brings you back to it.' : 'This can take from a few seconds to a few minutes.'} You can look at the other steps meanwhile.</p>
       ${S.project && S.project.map.engine === 'cfd' && cur === 'map' ? '<button class="btn" type="button" data-act="halt">Stop the CFD run</button>' : ''}
       ${cur === 'layout' ? '<button class="btn" type="button" data-act="cancel-run">Cancel the run</button>' : ''}
@@ -847,14 +869,14 @@
       const d = (S.app.demos || []).find(x => x.key === p.demo_site) || {};
       return `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: this demonstration</b></summary>
         <p class="note">${esc(d.about || '')} The mast records are real and public (World Bank / ESMAP, CC BY 4.0): twelve months of one campaign. The figures are screening estimates for learning the program, not an assessment of this site.</p>
-        <ol class="steps"><li><strong>Run all six steps</strong>${doneAll ? ' (done)' : ''} with the button above. About a minute; no internet needed.</li>
+        <ol class="steps"><li><strong>Run workflow</strong>${doneAll ? ' (done)' : ''} with the button above: it runs what this demonstration's workflow needs. About a minute; no internet needed.</li>
           <li><strong>What this site shows.</strong> ${esc(d.shows || '')}</li>
           <li><strong>Read the checks.</strong> <a href="#" data-go="data">1. Mast data</a> says which records could not be trusted and why; <a href="#" data-go="longterm">2. Long-term correction</a> says whether the reference follows the mast closely enough to correct it.</li>
           <li><strong>Compare the models.</strong> <a href="#" data-go="compare">Model comparison</a> sets every wind map on this terrain side by side${d.cfd ? ', the CFD map included' : ''}, with how far each has been tested.</li>
           ${change}</ol></details>`;
     }
     return `<details class="card more demo-guide"${doneAll ? '' : ' open'}><summary><b>Start here: ten minutes with the demo</b></summary><p class="note">This is the invented demo project of earlier versions. Every number in it is invented: the mast records, the terrain, the reference, the homes and the zones. No result says anything about a real site. It runs without the internet.</p>
-        <ol class="steps"><li><strong>Run all six steps</strong>${doneAll ? ' (done)' : ''} with the button above. It takes a few minutes.</li>
+        <ol class="steps"><li><strong>Run workflow</strong>${doneAll ? ' (done)' : ''} with the button above. It takes a few minutes.</li>
           <li><strong>Find the planted faults.</strong> Open <a href="#" data-go="data">1. Mast data</a>: five faults were put into the records: three days with no records, a vane stuck for 30 hours, a cup dead for 20 hours, an impossible gust and an impossible standard deviation. The checks should name each with its dates.</li>
           <li><strong>Look at the wind map and the layout.</strong> <a href="#" data-go="map">3. Wind map</a> shows where the wind is; <a href="#" data-go="layout">4. Layout and energy</a> places ten turbines and gives the energy with its uncertainty.</li>
           ${change}<li><strong>Open a report.</strong> Each step writes Word reports; the buttons are under the results of step 4.</li></ol></details>`;
@@ -864,8 +886,11 @@
     const done = p.steps.filter(s => s.status === 'done').length, stale = p.steps.some(s => s.status === 'stale');
     const running = job && job.status === 'running';
     const kind = p.demo_site ? 'Demonstration on public World Bank data' : p.demo ? 'Invented demonstration' : 'Project';
-    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)} · ${done} of 6 steps complete${stale ? ', some out of date' : ''}</p></div>
-      <div class="acts"><button class="btn primary" type="button" data-act="runall"${running ? ' disabled' : ''}>Run all six steps</button>
+    const g = p.workflow, prog = g ? g.progress : null;
+    const mainBtn = g && !g.todo.length ? '<button class="btn primary" type="button" data-act="create-report">Create a report</button>'
+      : `<button class="btn primary" type="button" data-act="run-workflow"${running ? ' disabled' : ''}>Run workflow</button>`;
+    let h = `<header class="ov-head"><div class="t"><h1>${esc(p.name)}</h1><p>${esc(kind)}${g ? ' · ' + esc(g.title) : ''}${prog ? ` · ${prog.up_to_date} of ${prog.total} calculation${prog.total === 1 ? '' : 's'} up to date` : ''}</p></div>
+      <div class="acts">${mainBtn}
       <button class="btn" type="button" data-act="reveal" data-path="">Open the project folder</button></div></header><div class="page" style="padding-top:0">`;
     if (running) h += workingPanel() + '<div style="height:18px"></div>';
     else if (lastError) h += errorPanel() + '<div style="height:18px"></div>';
@@ -1928,8 +1953,8 @@
     if (j.status === 'error') {
       const failed = j.steps[j.done.length] || j.steps[0];
       lastError = { step: failed, steps: j.steps.slice(j.done.length), message: j.error, kind: j.kind || '', log: logLines.slice(-14) };
-      toast(j.kind === 'cancelled' ? 'The run was cancelled. Your last completed result is unchanged.' : `${STEP[failed].title} did not finish.`, j.kind !== 'cancelled');
-    } else toast(SM.cancelAsked ? 'Too late to cancel: the step had already finished. Its result is the completed one now.' : j.steps.length > 1 ? `All ${j.steps.length} steps finished in ${num(j.seconds, 0)} s.` : `${STEP[j.steps[0]].title} finished.`, !!SM.cancelAsked);
+      toast(j.kind === 'cancelled' ? 'The run was cancelled. Your last completed result is unchanged.' : `${stepTitle(failed)} did not finish.`, j.kind !== 'cancelled');
+    } else toast(SM.cancelAsked ? 'Too late to cancel: the step had already finished. Its result is the completed one now.' : j.steps.length > 1 ? `${j.steps.length} calculations finished in ${num(j.seconds, 0)} s.` : `${stepTitle(j.steps[0])} finished.`, !!SM.cancelAsked);
     SM.cancelAsked = false;
     job = null;
     render(true);
@@ -2184,7 +2209,7 @@
       const f = main.querySelector('[data-s="environment"][data-k="sound_power_dba"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus({ preventScroll: true }); }
     }
     else if (what === 'new') act(async () => { startPanel = null;
-      S = await api('/api/project', { action: 'new', name: $('#np-name').value, folder: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value });
+      S = await api('/api/project', { action: 'new', name: $('#np-name').value, folder: $('#np-folder').value, lat: $('#np-lat').value, lon: $('#np-lon').value, elevation_m: $('#np-elev').value, workflow: need || undefined });
       view = land('data'); lastError = null; render();
     });
     else if (what === 'open') act(async () => {
@@ -2204,12 +2229,30 @@
     }
     else if (what === 'close') act(async () => { S = await api('/api/project', { action: 'close' }); view = 'home'; startPanel = null; lastError = null; SEL = null; render(); });
     else if (what === 'runall') runSteps(ORDER);
+    else if (what === 'run-workflow' || what === 'run-workflow-again') act(async () => {
+      lastError = null; job = await api('/api/run', { workflow: S.project.workflow.key, again: what === 'run-workflow-again' });
+      logLines = []; render(true); poll();
+    });
+    else if (what === 'create-report') { view = 'pack'; menuOpen = null; render(); }
     else if (what === 'cancel-run') act(async () => { a.disabled = true; await api('/api/stop', {}); SM.cancelAsked = true; toast('Cancelling the run ...'); });
     else if (what === 'halt') act(async () => { a.disabled = true; await api('/api/stop', {}); toast('Stopping the CFD run.'); });
     else if (what === 'reveal') act(() => api('/api/reveal', { path: a.dataset.path }));
     else if (what === 'detach') act(async () => { S = await api('/api/settings', { section: 'layout', values: { [a.dataset.kind + '_file']: '' } }); render(true); });
   });
 
+  // the guided workflow: choose it, tick your own steps, or move on to the next one. Nothing is run and nothing goes out of date.
+  document.addEventListener('change', e => {
+    const el = e.target;
+    if (el.id === 'gw-pick') act(async () => { S = await api('/api/workflow', { workflow: el.value }); render(true); });
+    else if (el.dataset && el.dataset.own !== undefined) act(async () => {
+      const steps = [...document.querySelectorAll('[data-own]:checked')].map(x => x.dataset.own);
+      S = await api('/api/workflow', { workflow: 'own', steps }); render(true);
+    });
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-wf]');
+    if (b) act(async () => { S = await api('/api/workflow', { workflow: b.dataset.wf }); UI.right = true; UI.tab = 'guide'; keepUI(); render(true); });
+  });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && menuOpen) { const was = menuOpen; menuOpen = null; renderMenu(); renderTop(); const b = topbar.querySelector(`[data-top="${was}"]`); if (b) b.focus(); return; }
     if (e.key === 'Escape' && noticeOpen) { noticeOpen = false; renderFoot(); const b = $('#foot [data-notice]'); if (b) b.focus(); return; }
