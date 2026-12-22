@@ -63,6 +63,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - The build server can check that an ordinary Windows user without administrator rights installs the setup program where Setup proposes, runs the demo and removes it (`check.py standard-user`; it reports and does not yet stop a build), and a workflow runs the same on a released setup program on two generations of Windows. On the 0.3.10-dev setup program it passed on both: installed in 48 and 35 seconds, the demo in 42 and 31 seconds, nothing left behind.
 
 ### Changed
+- The guided workflow follows the workflow you choose, with a switch at its top; a calculation a step needs that has not run is listed first. A project started from a home card takes that card's workflow, a demonstration opens on what it was made to show, and an older project on Design a wind farm.
+- Run workflow takes the place of Run all six steps: it runs the calculations the workflow needs that are missing or out of date, in order, and never builds a report. When all are up to date the main button is Create a report; Run again is in the panel's More.
 - A new look: a light top bar with Explore, Measure, Design and Decide menus, the project explorer with its scenarios on the left, the inspector and the guided workflow on the right, four headline figures on the overview, and a switch between light and dark.
 - The screening notice can be read in full from the status line with one click.
 - The overview's headline for homes gives the noise and the shadow flicker counts side by side; a count above zero reads amber.

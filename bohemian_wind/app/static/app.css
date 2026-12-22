@@ -796,3 +796,14 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .smbar p:empty { display: none; }
 /* A small button, for toolbars such as the site map's */
 .btn.small, .btn.primary.small { min-height: 32px; padding: 5px 12px; font-size: 13.5px; border-radius: 9px; }
+/* The guided workflow: the switch, your own steps, the report line and the workflow after it */
+.gw-pick { display: grid; gap: 4px; margin-bottom: 8px; }
+.gw-pick label { font-size: 12px; font-weight: 650; color: var(--muted); }
+.gw-pick select { font: inherit; font-size: 14px; font-weight: 650; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+.gw-own { margin: 8px 0 4px; }
+.gw-own summary { cursor: pointer; font-size: 13px; font-weight: 650; color: var(--ink-2); margin-bottom: 6px; }
+.gw-own .check { margin-bottom: 4px; }
+ol.gw li.opt .gt b { font-weight: 600; color: var(--ink-2); }
+.gw-report, .gw-then { margin-top: 10px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gw-more { margin-top: 8px; }
+.gw-more summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
