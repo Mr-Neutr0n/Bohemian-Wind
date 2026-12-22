@@ -60,14 +60,14 @@ def notes(version: str, changelog: str, exe: str, sha256: str, commit: str) -> s
               f"   (Get-FileHash .\\{exe}).Hash -eq '{sha256.upper()}'",
               "   ```",
               "",
-              "Start **Bohemian Wind** from the Start menu. To try it without any data, choose **Open the demo "
-              "project**, then **Run all six steps**.",
+              "Start **Bohemian Wind** from the Start menu. To try it without any data, choose **Try a "
+              "demonstration**, pick one of the five sites, then **Run workflow**.",
               "",
               "## How this build was made",
               "",
               f"Built by this repository's build server from commit {commit}. Every test was run with the Python, the "
               "packages and the OpenFOAM inside the setup program; then the program was installed on a clean Windows "
-              "machine, ran the demo project through all six steps, and was removed again without leaving anything "
+              "machine, ran the demo project through every calculation and its permitting evidence, and was removed again without leaving anything "
               "behind.",
               "",
               "The licences of everything inside are in the installation's `licenses` folder, starting with "

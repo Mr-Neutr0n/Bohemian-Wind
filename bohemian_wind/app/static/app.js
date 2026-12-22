@@ -412,7 +412,7 @@
       <nav class="wsm" aria-label="Workspaces">${WSS.map(w => `<button type="button" data-top="ws:${w}" aria-haspopup="true" aria-expanded="${menuOpen === 'ws:' + w}" class="${onWs && ws === w ? 'active' : ''}" title="${esc(WS_WHY[w])}">${w}</button>`).join('')}
         <button type="button" class="alltools${view === 'toolbox' ? ' active' : ''}" data-go="toolbox">All tools</button></nav>
       <div class="tb-acts">
-        ${p ? `<button class="tb guide" type="button" data-top="guide" aria-pressed="${guideOn}" title="The six development stages, with where each stands and what to do next">${ICON.guide}<span>Guided workflow</span></button>` : ''}
+        ${p ? `<button class="tb guide" type="button" data-top="guide" aria-pressed="${guideOn}" title="The workflow you chose, with where each calculation stands and what to do next">${ICON.guide}<span>Guided workflow</span></button>` : ''}
         <button class="tb" type="button" data-top="undo"${canUndo ? '' : ' disabled'} title="Undo the last change to a setting" aria-label="Undo the last change to a setting">${ICON.undo}<span class="tl">Undo</span></button>
         <span class="tb saved" title="Every change is written to the project folder on this computer as it is made">${ICON.check}<span>Saved</span></span>
         <button class="tb" type="button" data-top="export" aria-haspopup="true" aria-expanded="${menuOpen === 'export'}" title="Files of the finished, up-to-date steps">${ICON.out}<span>Export</span></button>
@@ -439,7 +439,7 @@
       if (k === 'layout') { if (r.csv) f.push([r.csv, 'Turbine coordinates (CSV)']); if (r.map_print) f.push([r.map_print, 'Layout map, print version']);
         const h = r.hourly; if (h && !h.error) { if (h.typical_csv) f.push([h.typical_csv, 'A typical year, hour by hour']); if (h.measured_csv) f.push([h.measured_csv, 'Every measured hour']); } }
       if (k === 'environment') { if (r.noise_csv) f.push([r.noise_csv, 'Noise at every home (CSV)']); if (r.flicker_csv) f.push([r.flicker_csv, 'Shadow flicker at every home (CSV)']); }
-      if (k === 'pack' && r.index) f.push([r.index, 'Permitting pack: summary page']);
+      if (k === 'pack' && r.index) f.push([r.index, 'Summary page of the permitting evidence']);
       if (r.kmz) f.push([r.kmz, 'Google Earth file (.kmz)']);
       (r.reports || []).forEach(x => f.push([x.file, `${x.what} (${/\.pdf$/i.test(x.file) ? 'PDF' : 'Word'})`]));
       return f.length ? { key: k, stale: st.status !== 'done', at: r.at, files: f } : null;
@@ -471,7 +471,7 @@
     if (menuOpen === 'export') {
       const items = S.project ? exportItems() : [];
       menu.innerHTML = !S.project ? '<p>Open a project to export its results. A tool run on its own lists its files under its result.</p>'
-        : (items.length ? items.map(it => `<h3>${STEP[it.key].n}. ${esc(STEP[it.key].title)} · ${esc(when(it.at))}</h3>` + (it.stale
+        : (items.length ? items.map(it => `<h3>${it.key === 'pack' ? 'Environmental and permitting evidence' : `${STEP[it.key].n}. ${esc(STEP[it.key].title)}`} · ${esc(when(it.at))}</h3>` + (it.stale
             ? `<div class="off">${ICON.warn}<span>Out of date: run the step again to export it.<small>${it.files.length} file${it.files.length > 1 ? 's' : ''} held back, so that nothing out of date goes out.</small></span></div>`
             : it.files.map(([f, t]) => `<a href="${fileUrl(f, it.at)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(''))).join('')
           : '<p>Nothing to export yet: run a step first.</p>')
@@ -618,7 +618,7 @@
     return (head + tail).length <= n + 8 ? head + tail : '…' + p.slice(-(n - 1));
   };
   const opened = t => { if (!t) return ''; const d = new Date(t.replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + t.slice(11, 16); };
-  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : STEP[v] ? `${STEP[v].n}. ${STEP[v].title}` : 'Overview';      // every place a project can be left at
+  const viewName = v => v === 'sitemap' ? 'Site map' : v === 'scenarios' ? 'Scenarios' : v === 'compare' ? 'Model comparison' : v === 'reports' ? 'Reports' : STEP[v] ? `${STEP[v].n}. ${STEP[v].title}` : 'Overview';      // every place a project can be left at
   function startPanelHtml() {
     if (startPanel === 'new') return '<div class="start-form">' + card('Create project', `
         <div class="field"><label for="np-name">Project name</label><input id="np-name" type="text" placeholder="For example: Example Hill" autocomplete="off"></div>
