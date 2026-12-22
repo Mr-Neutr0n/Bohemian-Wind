@@ -255,9 +255,9 @@ PROJECT = {
                                           "The limit that applies to the site, entered with where it is written."),
 }
 
-STEP_TITLES = {"data": "1. Mast data", "longterm": "2. Long-term correction", "map": "3. Wind map", "layout": "4. Layout and energy",
-               "environment": "5. Noise and shadow flicker", "pack": "6. Permitting pack",
-               "uncertainty": "Uncertainty (steps 2 and 4)"}
+STEP_TITLES = {"data": "Mast data", "longterm": "Long-term correction", "map": "Wind map", "layout": "Layout and energy",
+               "environment": "Noise and shadow flicker", "pack": "Environmental and permitting evidence",
+               "uncertainty": "Uncertainty (long-term correction and energy)"}
 
 
 def _at(d: dict, path: str):
@@ -425,8 +425,8 @@ def rows_table(rows: list) -> dict:
 def count_text(n: int, provisional: int) -> str:
     """'27 working values stand behind ...' in words that fit the counts."""
     if n == 0:
-        return "No working value stands behind these steps."
-    head = f"{n} working value{'s stand' if n != 1 else ' stands'} behind the steps covered here. "
+        return "No working value stands behind these calculations."
+    head = f"{n} working value{'s stand' if n != 1 else ' stands'} behind the calculations covered here. "
     if provisional == n:
         what = ("All of them are" if n > 1 else "It is") + " the program's own starting value" + ("s" if n > 1 else "")
     elif provisional == 0:

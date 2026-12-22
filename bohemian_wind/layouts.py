@@ -98,7 +98,7 @@ def save(project, name: str) -> dict:
     aside so that it can be restored."""
     lay = project.result("layout")
     if not lay or project.status("layout") != "done":
-        raise LayoutError("There is no up-to-date layout to keep: run step 4 first.")
+        raise LayoutError("There is no up-to-date layout to keep: run Layout and energy first.")
     env = project.result("environment") if project.status("environment") == "done" else None
     key = _key(project, name)
     reg = _registry(project)
@@ -330,7 +330,7 @@ def restore(project, name: str) -> dict:
     src = project.folder / FOLDER / RUNS / key
     if not (src / "run.json").is_file():
         raise LayoutError(f"'{k['name']}' was kept without its run (by an earlier version, or the copy failed): use its positions "
-                          "and run steps 4 and 5 again instead.")
+                          "and run Layout and energy, then Noise and shadow flicker, again instead.")
     state = json.loads((src / "run.json").read_text(encoding="utf-8"))
     kept_first = None
     if project.result("layout") and project.status("layout") == "done" and current(project) is None:
@@ -483,7 +483,7 @@ def compare(project, a: str, b: str) -> dict:
             warnings.append(f"The two layouts did not rest on the same {what}: part of the difference between them comes from that, "
                             "not from where the turbines stand.")
     if (sa is None) != (sb is None):
-        warnings.append(f"Only '{(A if sa else B)['name']}' was kept with its noise and flicker screening: run step 5 for the other "
+        warnings.append(f"Only '{(A if sa else B)['name']}' was kept with its noise and flicker screening: run Noise and shadow flicker for the other "
                         "before keeping it, to compare the homes affected.")
     elif sa is None:
         warnings.append("Neither layout was kept with its noise and flicker screening, so the homes affected are not compared.")
@@ -575,18 +575,18 @@ def main(argv, say=print) -> int:
         if args.cmd == "save":
             k = save(project, args.name)
             say(f"Kept '{k['name']}': {k['figures']['n_placed']} turbines, net P50 {k['figures']['p50_gwh']:.1f} GWh a year"
-                + ("" if k["screening"] else "; without the noise and flicker screening (step 5 is not up to date)") + ".")
+                + ("" if k["screening"] else "; without the noise and flicker screening (not up to date)") + ".")
         elif args.cmd == "list":
             for x in listing(project):
                 say(f"{x['name']}: {x['turbines']} turbines, net P50 {x['p50_gwh']:.1f} GWh a year, kept {x['saved']}"
                     + ("" if x["screened"] else " (no screening)"))
         elif args.cmd == "duplicate":
-            say(f"Positions copied to {duplicate(project, args.name, args.new)}. Move turbines, then: layout use, run steps 4 and 5, layout save.")
+            say(f"Positions copied to {duplicate(project, args.name, args.new)}. Move turbines, then: layout use, run layout environment, layout save.")
         elif args.cmd == "move":
             r = move(project, args.name, args.turbine, args.east, args.north)
             say(f"{r['turbine']} of '{args.name}' moved {r['east_m']:+.0f} m east, {r['north_m']:+.0f} m north.")
         elif args.cmd == "use":
-            say(f"Step 4 now takes the positions of {use(project, args.name)} as given. Run steps 4 and 5.")
+            say(f"The layout now takes the positions of {use(project, args.name)} as given. Run Layout and energy, then Noise and shadow flicker.")
         elif args.cmd == "new":
             mv = []
             for m_ in args.move:
@@ -594,7 +594,7 @@ def main(argv, say=print) -> int:
                 mv.append((t, float(e_), float(n_)))
             r = new_scenario(project, args.base, args.new, args.remove, mv)
             say(f"New scenario '{r['name']}' from '{r['parent']}': {'; '.join(r['changes']) or 'no change yet'}. "
-                "Step 4 now takes its positions as given: run steps 4 and 5, then keep it (layout save).")
+                "The layout now takes its positions as given: run Layout and energy, then Noise and shadow flicker, then keep it (layout save).")
         elif args.cmd == "restore":
             r = restore(project, args.name)
             say(f"'{r['restored']}' is the project's result again (layout {r['layout']}, screening {r['environment']})."
@@ -614,7 +614,7 @@ def main(argv, say=print) -> int:
             say(APP_NOTICE)
         elif args.cmd == "design":
             design_again(project)
-            say("Step 4 places the turbines itself again. Run steps 4 and 5.")
+            say("The program places the turbines itself again. Run Layout and energy, then Noise and shadow flicker.")
         else:
             c = write_comparison(project, args.a, args.b)
             say(c["headline"])

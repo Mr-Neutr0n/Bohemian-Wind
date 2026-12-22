@@ -209,6 +209,7 @@ def test_the_reports_are_one_list_and_the_screen_reads_it():
     assert "Decide: [['scenarios', 'Compare scenarios'], ['reports', 'Reports']]" in JS
     assert "view === 'reports' ? viewReports()" in JS and "data-rep=" in JS and "'/api/report'" in JS
     assert "else if (what === 'create-report') { view = 'reports';" in JS
+    assert "if (REP) REP.stamp = '';" in JS[JS.index("if (j.status === 'gone')"):]                  # a finished run refreshes the list
 
 
 def _site_check_run(p):

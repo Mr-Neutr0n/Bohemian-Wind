@@ -26,7 +26,7 @@ def run(a: dict, out: Path, log) -> dict:
         raise ToolError(f"{Path(a['timeseries']).name} could not be read as a time series: {e}") from e
     heights = {c: float(m.group(1)) for c in raw.columns if (m := re.fullmatch(r"ws_(\d+(?:\.\d+)?)m", str(c)))}
     if len(heights) < 2:
-        raise ToolError("The file needs wind speed columns at two or more heights, named like ws_80m and ws_60m (step 1 writes "
+        raise ToolError("The file needs wind speed columns at two or more heights, named like ws_80m and ws_60m (the mast data check writes "
                         "timeseries_by_height.csv in its run folder).")
     df = raw[list(heights)].apply(pd.to_numeric, errors="coerce")
     flags = {"Learned (each cup against the others)": dg.learned(df), "Simple rules": dg.simple_rules(df), "Physical (ratio between heights)": dg.physical(df, heights)}
@@ -63,6 +63,6 @@ def run(a: dict, out: Path, log) -> dict:
 register(Tool(
     "instrument_diagnostics", "Instrument diagnostics (learned check)", "Measure",
     "Each anemometer set against what the others say it should read: finds a cup that drags or ices while its numbers still look plausible. Optional and offline; it suggests, it never changes the data.",
-    [Param("timeseries", "Time series of the mast", "file", required=True, help="A CSV with a time column and wind speeds named ws_80m, ws_60m, ...: timeseries_by_height.csv from a step 1 run folder."),
+    [Param("timeseries", "Time series of the mast", "file", required=True, help="A CSV with a time column and wind speeds named ws_80m, ws_60m, ...: timeseries_by_height.csv from a mast data run folder."),
      Param("scoreboard", "Show how the check scores on planted faults", "bool", default=False, advanced=True)],
     run, gives="The stretches each method suggests, side by side, and a file of them.", label="Experimental", example=_example))

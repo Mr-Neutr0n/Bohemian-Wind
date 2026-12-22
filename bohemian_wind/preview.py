@@ -42,7 +42,7 @@ class Context:
         from . import climate as _climate  # noqa: PLC0415
         lay = project.result("layout")
         if not lay or not lay.get("positions"):
-            raise PreviewError("There is no completed layout yet: run step 4 first, then move its turbines.")
+            raise PreviewError("There is no completed layout yet: run Layout and energy first, then move its turbines.")
         self.at = lay.get("at") or ""
         self.folder = str(project.folder)
         turbine = project.turbine()
@@ -152,11 +152,11 @@ def estimate(ctx: Context, turbines: list) -> dict:
     if not inside.all():
         out = [ctx.base[i]["id"] for i in np.flatnonzero(~inside)]
         warnings.append(f"{', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the edge of the wind map: no preview for "
-                        f"{'it' if len(out) == 1 else 'them'}, and step 4 would refuse the position.")
+                        f"{'it' if len(out) == 1 else 'them'}, and Layout and energy would refuse the position.")
     if len(added) and not n_in.all():
         out = [new_ids[i] for i in np.flatnonzero(~n_in)]
         warnings.append(f"The added turbine{'s' if len(out) > 1 else ''} {', '.join(out)} {'is' if len(out) == 1 else 'are'} beyond the "
-                        "edge of the wind map: no preview for it, and step 4 would refuse the position.")
+                        "edge of the wind map: no preview for it, and Layout and energy would refuse the position.")
     moved_m = np.where(keep, moved_m, 0.0)
     ruled_out = []
     if ctx.buildable is not None:                       # a moved turbine on land the last run's rules left out
@@ -169,7 +169,7 @@ def estimate(ctx: Context, turbines: list) -> dict:
             ruled_out += [new_ids[i] for i in range(len(added)) if n_in[i] and not non[i]]
         if ruled_out:
             warnings.append(f"{', '.join(ruled_out)} now {'stands' if len(ruled_out) == 1 else 'stand'} on land the siting rules of the "
-                            "last run leave out (an excluded area, a setback, steep ground or outside the boundary). Step 4 keeps "
+                            "last run leave out (an excluded area, a setback, steep ground or outside the boundary). Layout and energy keeps "
                             "a given position there, with a warning.")
     inside = inside | ~keep                                                 # a removed turbine needs no place on the map
     xs, ys = np.where(inside, x, ctx.bx), np.where(inside, y, ctx.by)

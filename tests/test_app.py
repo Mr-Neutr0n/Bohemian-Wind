@@ -74,7 +74,7 @@ def test_a_long_term_correction_older_than_the_data_is_not_used(tmp_path):
     assert p.warnings(p.climate()) == ["Only 5 of the 12 calendar months were measured."]      # carried to the map and the energy
     p.s["results"]["data"]["at"] = "2099-01-01 00:00:00"            # the mast data were checked again afterwards
     assert p.status("longterm") == "stale"
-    with pytest.raises(ProjectError, match="Run step 2"):
+    with pytest.raises(ProjectError, match="Run Long-term correction again"):
         p.speed_scale()
 
 
@@ -133,9 +133,9 @@ def test_a_new_data_run_marks_later_steps_out_of_date(project, tmp_path):
     p.run("data", log=quiet)
     assert p.status("data") == "done" and p.status("longterm") == "stale" and p.status("map") == "stale"
     assert p.status("layout") == "stale" and p.status("environment") == "stale"     # they rest on a map that is out of date
-    with pytest.raises(ProjectError, match=r"'Wind map' \(step 3\) is out of date. 'Mast data' was run again"):   # nothing new is built on it
+    with pytest.raises(ProjectError, match=r"'Wind map' is out of date. 'Mast data' was run again"):   # nothing new is built on it
         p.run("layout", log=quiet)
-    with pytest.raises(ProjectError, match="Run step 2"):          # the old long-term mean belongs to the old data
+    with pytest.raises(ProjectError, match="Run Long-term correction again"):          # the old long-term mean belongs to the old data
         p.run("map", log=quiet)
     p.run("longterm", log=quiet)
     assert p.status("layout") == "stale"         # the layout rests on the long-term mean too
@@ -489,7 +489,7 @@ def test_the_vane_is_checked_against_the_reanalysis_when_the_reference_is_downlo
     # verdict is not passed off as a verdict on the new correction
     p.update("data", {"direction_offset_deg": -170})
     stale = p.warnings(clim)
-    assert not any("wrong way round" in w for w in stale) and any("run step 2 again" in w for w in stale)
+    assert not any("wrong way round" in w for w in stale) and any("run Long-term correction again" in w for w in stale)
     res = p.run("longterm", log=quiet)
     assert p.warnings(clim) == []
     assert abs(res["vane_check"]["median_deg"]) < 3 and not res["vane_check"]["caution"] and not res["cautions"]

@@ -100,7 +100,7 @@ def data(project) -> dict:
             except Exception as e:  # noqa: BLE001  (the map still opens without the wind picture)
                 out["notes"].append(f"The wind map could not be drawn on the map: {e}")
     else:
-        out["notes"].append("No terrain yet: run the wind map (step 3), or noise and shadow flicker, to get the terrain shading.")
+        out["notes"].append("No terrain yet: run the wind map, or noise and shadow flicker, to get the terrain shading.")
     for kind, layer in (("boundary", "boundary"), ("exclusions", "zones"), ("receptors", "homes")):
         try:
             feats = project.features(kind)
@@ -127,7 +127,7 @@ def save_turbines(project, turbines: list) -> dict:
     from . import layouts  # noqa: PLC0415
     lay = project.result("layout")
     if not lay:
-        raise SiteMapError("There is no layout yet: run step 4 first, then move its turbines.")
+        raise SiteMapError("There is no layout yet: run Layout and energy first, then move its turbines.")
     was = {q["id"]: q for q in lay["positions"]}
     known = [t for t in turbines or [] if not t.get("new")]
     extra = [t for t in turbines or [] if t.get("new")]

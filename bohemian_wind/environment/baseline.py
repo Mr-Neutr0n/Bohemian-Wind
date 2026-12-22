@@ -85,7 +85,7 @@ CATEGORIES = [
     _c("settlement", "Village or settlement", "People", "A", "500", False, True,
        ("village", "town", "trading centre", "trading center", "commercial centre", "commercial center", "market",
         "homesteads", "worker settlement", "workers settlement", "labour camp", "manyatta"),
-       "A group of homes as one outline. Add receptor points on its edge facing the site, or step 5 takes the nearest "
+       "A group of homes as one outline. Add receptor points on its edge facing the site, or the noise and flicker screening takes the nearest "
        "point of the outline."),
     _c("school", "School", "People", "PA", "500", False, True, ("college", "nursery", "kindergarten", "polytechnic")),
     _c("health", "Clinic or hospital", "People", "PA", "500", False, True,
@@ -653,7 +653,7 @@ def read(path, check_name: bool = True) -> Baseline:
     _check_items(b)
     _check_given(b)
     if not b.receptor_items():
-        b.add("warning", "W18", "No feature is a receptor (a home or other place where people live or work): step 5 will "
+        b.add("warning", "W18", "No feature is a receptor (a home or other place where people live or work): the noise and flicker screening will "
                                 "have nothing to assess. Add a Receptor layer, or set Receptor to yes where it applies.")
     if b.name.get("n") == 2 and not any(i.status for i in b.items):
         b.add("warning", "W19", "This is a Baseline 2 (checked in the field) but no feature has a Status: record for each "

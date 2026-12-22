@@ -151,6 +151,8 @@ def test_the_canvas_shows_one_result_as_map_chart_or_table_with_one_selection():
     render = JS[JS.index("function renderMain"):JS.index("function render(")]
     assert "restoreDrafts()" in render and "applySelection('render')" in render            # drawn again, the screen keeps what was typed and chosen
     assert "SEL = null" not in JS[JS.index("const wsb = "):JS.index("const task = ")]       # a change of workspace does not clear the selection
+    # the first press on the map does not move the page, or the click would miss the turbine
+    assert "focus.call(el, { ...o, preventScroll: true })" in JS[JS.index("SM.map = L.map(el"):][:400]
 
 
 def test_complete_describes_the_run_and_the_label_describes_the_model():
@@ -159,7 +161,7 @@ def test_complete_describes_the_run_and_the_label_describes_the_model():
         assert word in ev
     assert "it does not make the model validated" in JS and "never limits who may use it" in JS
     export = JS[JS.index("function exportItems"):JS.index("function renderInspector")]
-    assert "stale: st.status !== 'done'" in export and "Out of date: run the step again to export it." in export     # nothing out of date goes out
+    assert "stale: st.status !== 'done'" in export and "Out of date: run it again to export it." in export     # nothing out of date goes out
 
 
 # ---------- what is missing, and a run that does not finish ----------

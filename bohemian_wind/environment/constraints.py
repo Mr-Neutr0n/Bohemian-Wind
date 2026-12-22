@@ -353,7 +353,7 @@ def buildable(grid: Grid, rules: Rules, exclusions: list | None = None, receptor
               zone)
     if n_line:
         apply(f"Within {rules.line_buffer_m:g} m of roads and lines ({n_line})", lines)
-    if receptors:
+    if receptors and rules.receptor_setback_m > 0:
         xy = np.array([[r["x"], r["y"]] for r in receptors])
         apply(f"Within {rules.receptor_setback_m:g} m of homes and other receptors ({len(receptors)})",
               near_points(grid, xy, rules.receptor_setback_m))

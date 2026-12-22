@@ -59,7 +59,7 @@ def _answer(intent: str, text: str, figures=(), proposal=None, insufficient: boo
 def turbine_low(project, q: str, ids=None) -> dict:
     lay, run, stale = _run(project, "layout")
     if not lay:
-        return _answer("turbine_low", f"{INSUFFICIENT}: there is no layout yet (step 4).", insufficient=True, would_settle="A run of step 4.")
+        return _answer("turbine_low", f"{INSUFFICIENT}: there is no layout yet.", insufficient=True, would_settle="A run of Layout and energy.")
     pos = lay["positions"]
     want = (ids or [m.upper() for m in TURBINE.findall(q)])
     t = next((p for p in pos if p["id"].upper() in want), None) if want else min(pos, key=lambda p: p["p50_mwh"])
@@ -89,14 +89,14 @@ def remove(project, q: str, ids=None) -> dict:
     lay, run, stale = _run(project, "layout")
     if not lay or project.status("layout") != "done":
         return _answer("remove", f"{INSUFFICIENT}: a scenario is made from an up-to-date layout, and there is none.", insufficient=True,
-                       would_settle="A completed run of step 4.")
+                       would_settle="A completed run of Layout and energy.")
     pos = {p["id"].upper(): p["id"] for p in lay["positions"]}
     m = NUMBER_DBA.search(q)
     if m and ("nearest home" in q.lower() or "above" in q.lower() or "over" in q.lower()):
         env, erun, estale = _run(project, "environment")
         if not env or estale:
-            return _answer("remove", f"{INSUFFICIENT}: the noise screening (step 5) is {'out of date' if env else 'not run'}, so the homes above "
-                           f"{m.group(1)} dB(A) are not known.", insufficient=True, would_settle="A completed run of step 5.")
+            return _answer("remove", f"{INSUFFICIENT}: the noise screening is {'out of date' if env else 'not run'}, so the homes above "
+                           f"{m.group(1)} dB(A) are not known.", insufficient=True, would_settle="A completed run of Noise and shadow flicker.")
         level = float(m.group(1))
         homes = [h for h in env["noise"]["receptors"] if h["level_dba"] > level]
         if not homes:
@@ -161,7 +161,7 @@ def representative(project, q: str, ids=None) -> dict:
 def energy(project, q: str, ids=None) -> dict:
     lay, run, stale = _run(project, "layout")
     if not lay:
-        return _answer("energy", f"{INSUFFICIENT}: there is no layout yet (step 4).", insufficient=True, would_settle="A run of step 4.")
+        return _answer("energy", f"{INSUFFICIENT}: there is no layout yet.", insufficient=True, would_settle="A run of Layout and energy.")
     figs = [_fig(f"{lay['n_placed']} turbines, {lay['capacity_mw']:.1f} MW", run, stale)]
     if lay.get("uncertainty"):
         u = lay["uncertainty"]
@@ -177,7 +177,7 @@ def energy(project, q: str, ids=None) -> dict:
 def noise(project, q: str, ids=None) -> dict:
     env, run, stale = _run(project, "environment")
     if not env:
-        return _answer("noise", f"{INSUFFICIENT}: the noise screening (step 5) has not been run.", insufficient=True, would_settle="A run of step 5.")
+        return _answer("noise", f"{INSUFFICIENT}: the noise screening has not been run.", insufficient=True, would_settle="A run of Noise and shadow flicker.")
     nz = env["noise"]
     over = [h for h in nz["receptors"] if h.get("over_limit")]
     figs = [_fig(f"{nz['over_limit']:,} of {nz['n_receptors']:,} homes over {nz['limit_dba']:g} dB(A)", run, stale)]

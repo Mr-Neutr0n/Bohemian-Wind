@@ -75,7 +75,7 @@ def _example(folder: Path) -> dict:
 def run(a: dict, out: Path, log) -> dict:
     gen = _column(a["generation"], ("net_mw", "generation_mw", "mw"), "generation")
     if gen.size != HOURS:
-        raise ToolError(f"{Path(a['generation']).name} holds {gen.size:,} hours; a year of 8,760 is needed (step 4's "
+        raise ToolError(f"{Path(a['generation']).name} holds {gen.size:,} hours; a year of 8,760 is needed (Layout and energy's "
                         "hourly_output_typical_year.csv is one).")
     if a.get("demand"):
         dem = year_of(_column(a["demand"], ("demand_mw", "load_mw", "mw"), "demand"), Path(a["demand"]).name, "demand")
@@ -131,7 +131,7 @@ def run(a: dict, out: Path, log) -> dict:
 register(Tool(
     "generation_vs_demand", "Generation against demand", "Decide",
     "A year of hourly generation set against a demand profile: what the site uses itself, exports, curtails under an export limit, and imports.",
-    [Param("generation", "Hourly generation", "file", required=True, help="8,760 hours with a column net_mw: step 4's hourly_output_typical_year.csv."),
+    [Param("generation", "Hourly generation", "file", required=True, help="8,760 hours with a column net_mw: a layout's hourly_output_typical_year.csv."),
      Param("demand", "Demand profile", "file", help="A column demand_mw with 8,760 hours, 24 hours (a typical day) or 288 (a typical day for each month)."),
      Param("constant_demand_mw", "Or a constant demand", "number", unit="MW", low=0, high=100000),
      Param("export_limit_mw", "Export limit", "number", unit="MW", low=0, high=100000, help="Leave empty for no limit; 0 for no export at all."),

@@ -89,7 +89,7 @@ def test_after_step_1_the_wind_resource_report_is_written_and_the_micrositing_re
     r = project.result("data")
     names = [Path(x["file"]).name for x in r["reports"] if x["file"].endswith(".docx")]
     assert names == ["Wind_Resource_Analysis_Demo_Ridge_invented_data.docx", "Project_Wind_Summary_Demo_Ridge_invented_data.docx"]
-    assert any("Micrositing" in s and "step 4" in s for s in r["reports_skipped"])
+    assert any("Micrositing" in s and "Layout and energy" in s for s in r["reports_skipped"])
     text = _text(project.folder / r["reports"][0]["file"])
     assert kit.NOTICE in text and "No long-term correction has been made" in text
     assert "Wind Resource Analysis" in text and "Departures from usual practice" in text
@@ -195,37 +195,38 @@ def test_every_step_leaves_a_wind_resource_report_of_the_stage_reached_and_a_goo
         return "\n".join([q.text for q in d.paragraphs] + [" | ".join(c.text for c in r.cells) for t in d.tables for r in t.rows])
 
     def row(text: str, step: str) -> str:
-        return next(line for line in text.splitlines() if line.startswith(step))
+        rows = text[text.index("Stage reached"):].splitlines()                   # the table of how far the analysis has come
+        return next(line for line in rows if line.startswith(step))
 
     r = p.run("data", log=lambda m: None)
     t = wra()
-    assert "How far the analysis has been taken" in t and "Done" in row(t, "1 Mast data")
-    assert all("Not run yet" in row(t, s) for s in ("2 Long-term", "3 Wind map", "4 Layout", "5 Noise"))
-    assert "No wind map has been made yet (step 3)" in t and "No layout or energy estimate has been made yet (step 4)" in t
+    assert "How far the analysis has been taken" in t and "Done" in row(t, "Mast data")
+    assert all("Not run yet" in row(t, s) for s in ("Long-term", "Wind map", "Layout", "Noise"))
+    assert "No wind map has been made yet" in t and "No layout or energy estimate has been made yet" in t
     assert p.result("data")["kmz"] == "maps/mast.kmz"                     # no map yet: the mast and its wind alone
     kml = zipfile.ZipFile(p.folder / "maps" / "mast.kmz").read("doc.kml").decode("utf-8")
-    assert "<Placemark><name>Met mast</name>" in kml and "not made yet (step 3)" in kml and "measured period" in kml
+    assert "<Placemark><name>Met mast</name>" in kml and "not made yet" in kml and "measured period" in kml
     assert "files/energy_rose.png" in zipfile.ZipFile(p.folder / "maps" / "mast.kmz").namelist()
 
     p.run("longterm", log=lambda m: None)
     t = wra()
-    assert "Done" in row(t, "2 Long-term") and "factor" in row(t, "2 Long-term") and "Not run yet" in row(t, "3 Wind map")
+    assert "Done" in row(t, "Long-term") and "factor" in row(t, "Long-term") and "Not run yet" in row(t, "Wind map")
     assert "long-term corrected" in zipfile.ZipFile(p.folder / "maps" / "mast.kmz").read("doc.kml").decode("utf-8")
 
     m = p.run("map", log=lambda s: None)
     t = wra()
-    assert "Done" in row(t, "3 Wind map") and "Google Earth file written" in row(t, "3 Wind map") and "Not run yet" in row(t, "4 Layout")
+    assert "Done" in row(t, "Wind map") and "Google Earth file written" in row(t, "Wind map") and "Not run yet" in row(t, "Layout")
     assert "The wind over the site" in t and "wind_map.kmz" in t and m["kmz"] == "maps/wind_map.kmz"
     assert any(x["file"].startswith("reports/Wind_Resource_Analysis") for x in p.result("map")["reports"])
 
     p.run("layout", log=lambda s: None)
     t = wra()
     lay = p.result("layout")
-    assert "Done" in row(t, "4 Layout") and f"{lay['p50_gwh']:.1f} GWh" in row(t, "4 Layout") and "Energy estimate of the indicative layout" in t
+    assert "Done" in row(t, "Layout") and f"{lay['p50_gwh']:.1f} GWh" in row(t, "Layout") and "Energy estimate of the indicative layout" in t
     p.s["map"]["height_m"] = float(p.s["map"]["height_m"]) + 10          # a setting changed: later steps are out of date
     p.save()
     p.run("longterm", log=lambda s: None)
     t = wra()
-    assert "Out of date" in row(t, "3 Wind map") and "The wind map is out of date and is not shown: run step 3 again" in t
+    assert "Out of date" in row(t, "Wind map") and "The wind map is out of date and is not shown: run the wind map again" in t
     assert "The layout and its energy estimate are out of date" in t
     assert r["version"]

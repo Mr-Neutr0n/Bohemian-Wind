@@ -304,7 +304,7 @@ def create(folder, today: date | None = None, months: int = 14, log=lambda m: No
         "the mast records, the terrain, the long-term reference, the homes and the exclusion zones. The coordinates are\n"
         "arbitrary. Nothing comes from a real project, and no result means anything about a real site.\n\n"
         "constraints\\ holds the same site as a site baseline in one file (YYYYMMDD_DEMO_Baseline1_Rev00.zip): choose it\n"
-        "under 'Site baseline' in step 4 to try the baseline rules.\n\n"
+        "under 'Site baseline' in Layout and energy to try the baseline rules.\n\n"
         "Faults planted in the mast records for the checks to find:\n" + "".join(f"  - {p}\n" for p in PLANTED), encoding="utf-8")
     s = project.s
     s["demo"] = True

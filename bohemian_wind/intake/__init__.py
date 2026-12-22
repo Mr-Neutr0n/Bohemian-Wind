@@ -195,7 +195,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
     from . import summary as _summary  # noqa: PLC0415
     if _summary.find(path):                      # monthly summary tables instead of logger files (intake/summary.py)
         if channels or clock:
-            raise IntakeError("Channel settings and clock corrections apply to logger files, not to summary tables. Take them out to run step 1.")
+            raise IntakeError("Channel settings and clock corrections apply to logger files, not to summary tables. Take them out to check the mast data.")
         try:
             run_dir = _summary.run(path, out_root, site_name=site_name, settings_path=settings_path, log=log)
         except _summary.SummaryError as e:
@@ -227,7 +227,7 @@ def run_checks(path, out_root, site_name: str | None = None, settings_path=None,
     log(f"Logger format: {det['label']} ({det['found']}).")
     if det["format"] == "sympro" and clock:
         raise IntakeError("Clock corrections are applied to Campbell TOA5 files and the text exports this version reads, "
-                          "not yet to NRG SymphoniePRO files. Take them out to run step 1.")
+                          "not yet to NRG SymphoniePRO files. Take them out to check the mast data.")
     if det["format"] == "sympro":
         from .. import report as _report  # noqa: PLC0415
         from ..pipeline import PipelineError, run  # noqa: PLC0415

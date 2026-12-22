@@ -215,16 +215,16 @@ def _flow_cfd(c: FlowContext) -> FlowResult:
     from . import cfd  # noqa: PLC0415
     grid, centres, notes, cautions = c.grid, c.centres, [], []
     if c.cfd_dir is None or not (Path(c.cfd_dir) / "cfd.npz").is_file():
-        raise FlowError("No CFD run is stored for this map: run step 3 with the CFD engine first.")
+        raise FlowError("No CFD run is stored for this map: run the wind map with the CFD engine first.")
     speeds, heights, stored, meta = cfd.load(c.cfd_dir)
     half = float(meta["core_half_m"])
     if c.keep_half_m is not None and abs(half - c.keep_half_m) > 1.0:
-        raise FlowError("The stored CFD run covers another area than the map: run step 3 again.")
+        raise FlowError("The stored CFD run covers another area than the map: run the wind map again.")
     if len(stored) != len(centres) or np.max(np.abs((np.asarray(stored) - centres + 180.0) % 360.0 - 180.0)) > 0.5:
-        raise FlowError("The stored CFD run was made for other wind directions (sectors or vane correction): run step 3 again.")
+        raise FlowError("The stored CFD run was made for other wind directions (sectors or vane correction): run the wind map again.")
     grid = grid.crop(half)
     if tuple(speeds.shape[2:]) != grid.shape:
-        raise FlowError("The stored CFD run was made on another terrain grid: run step 3 again.")
+        raise FlowError("The stored CFD run was made on another terrain grid: run the wind map again.")
     try:
         ratio = cfd.ratios(speeds, heights, c.height_m, grid, c.mast_xy)
     except cfd.CfdError as e:

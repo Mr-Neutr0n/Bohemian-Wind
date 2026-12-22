@@ -48,7 +48,7 @@ def run(a: dict, out: Path, log) -> dict:
                     "rows": rows}],
         "cautions": ["No wind was measured: use this to choose where to measure, not to plan on."] + list(src.get("cautions") or []),
         "notes": [f"Wind rose: {src['rose']}.", f"Source: {src['credit']}.",
-                  "To carry this into a project, choose 'No mast yet' under 'Where the wind comes from' in step 1 and give the same source."],
+                  "To carry this into a project, choose 'No mast yet' under 'Where the wind comes from' in Mast data and give the same source."],
         "files": [{"file": "climate.json", "what": "The wind climate, in the form the later steps read"}],
         "data": {"mean_ws": clim["mean_ws"], "height_m": clim["height_m"], "weibull_k": clim["weibull_k"], "alpha": sh["alpha"],
                  "measured": False, "speed_uncertainty_pct": src["speed_uncertainty_pct"]},

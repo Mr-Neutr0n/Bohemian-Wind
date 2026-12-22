@@ -269,7 +269,7 @@ _models.register(_models.Model(
     label="Experimental", evidence="Atlas against two of the masts this program was tried on: within 1 % at one, 13 % high at the other.",
     default=False, bundled=True))
 _models.register(_models.Model(
-    "mast", "resource", "Met mast records (step 1)",
+    "mast", "resource", "Met mast records",
     "Checked ten-minute records at the top measurement height: sector frequencies and Weibull fits.",
     "Logger files of a met mast.", "The wind at the mast; carried elsewhere by a flow model.",
     "Seconds to minutes.", "MIT", "This program", label="Calculation-verified", evidence_ref="docs/validation.md",
