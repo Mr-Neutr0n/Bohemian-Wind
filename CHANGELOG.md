@@ -7,6 +7,9 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
+- Reports, in Decide and one click from Export and every workspace: the site check record, wind resource analysis, measurements and data quality, wind flow and model comparison, layout and energy estimate, environmental and permitting evidence, scenario comparison, decision record, project summary and full project report, each with what it holds, whether its calculations are up to date and how many points are open, and one button to create it. Creating one runs no calculation, and a report whose calculations are out of date is held back. Also `reports FOLDER [--create KEY]` and the assistant's `reports`.
+- Every report lists its open points on its first page; the Word reports count them on the cover.
+- The permitting evidence says the evidence label of the model behind each figure, and which site topics nobody has checked yet: protected areas, heritage, airfields, telecoms, land and the grid.
 - Workflows by goal: the six tasks of the home screen, and a choice of your own steps, each a list of what to open in order, shared by the screen, the command line (`workflows`, `run FOLDER --workflow NAME`) and the assistant interface.
 - A tool opened from a project starts with the project's files filled in: its folder, turbines, homes, hourly output, mast time series, boundary and settings.
 - Five demonstrations on real, public wind measurements: Sujawal (Pakistan), Mpika (Zambia), Adigala (Ethiopia), Kagbeni (Nepal) and Launakalana (Papua New Guinea), each on a different kind of ground and ready to run every step offline.
@@ -63,6 +66,8 @@ What changed in each version of Bohemian Wind. The format follows [Keep a Change
 - The build server can check that an ordinary Windows user without administrator rights installs the setup program where Setup proposes, runs the demo and removes it (`check.py standard-user`; it reports and does not yet stop a build), and a workflow runs the same on a released setup program on two generations of Windows. On the 0.3.10-dev setup program it passed on both: installed in 48 and 35 seconds, the demo in 42 and 31 seconds, nothing left behind.
 
 ### Changed
+- The permitting pack is the Environmental and permitting evidence report, written from Reports with the same folder and files; Permitting is no longer a step in the project explorer, and a project last left on the pack opens on Reports.
+- The decision record puts its open points just under the question, on its first page.
 - The guided workflow follows the workflow you choose, with a switch at its top; a calculation a step needs that has not run is listed first. A project started from a home card takes that card's workflow, a demonstration opens on what it was made to show, and an older project on Design a wind farm.
 - Calculated is not settled: the overview says how many calculations are up to date and how many points are still open, and lists them by stage in a Still open card. "Complete" became "Up to date" for a run. The stage reviews keep every warning, the most serious first and a repeated one once, and no longer ask for a permitting pack. Homes over a shadow flicker limit (worst case) are an open point of Design and a rule of the next investigation, after the noise rule. The P50 shows the most serious caution it rests on.
 - Run workflow takes the place of Run all six steps: it runs the calculations the workflow needs that are missing or out of date, in order, and never builds a report. When all are up to date the main button is Create a report; Run again is in the panel's More.

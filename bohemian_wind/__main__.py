@@ -6,6 +6,7 @@
     python -m bohemian_wind demo FOLDER          a demonstration on public data in FOLDER, every step run (--site, --invented)
     python -m bohemian_wind run FOLDER [STEP..]  run steps of a project (default: all six)
     python -m bohemian_wind workflows [FOLDER]   the workflows by goal, or where a project's workflow stands (run --workflow NAME)
+    python -m bohemian_wind reports FOLDER       the reports and where each stands; --create KEY writes one
     python -m bohemian_wind results FOLDER       what the project holds, as JSON: status and main figures of every step
     python -m bohemian_wind layout ...           scenarios: keep, make from another, restore, rename, compare (see: layout --help)
     python -m bohemian_wind overview FOLDER      where the project stands and the next investigation, with its reason
@@ -29,7 +30,7 @@ import sys
 from . import APP_NOTICE, __version__
 
 COMMANDS = ("app", "desktop", "demo", "run", "results", "layout", "mcp", "validate", "baseline", "check", "watch", "qc", "models",
-            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows")
+            "tool", "tools", "ask", "overview", "assumptions", "bench", "workflows", "reports")
 
 
 def main(argv=None) -> int:
@@ -62,6 +63,9 @@ def main(argv=None) -> int:
     if argv[0] == "workflows":
         from .workflows import main as workflows_main
         return workflows_main(argv[1:])
+    if argv[0] == "reports":
+        from .reporting import main as reports_main
+        return reports_main(argv[1:])
     if argv[0] == "mcp":
         from .mcp import main as mcp_main
         return mcp_main()

@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .reporting import REPORTS
+
 CALCS = ("data", "longterm", "map", "layout", "environment")     # the project's calculations, in order
 
 # key: (title, kind, what it opens, the calculations it needs). kind: "calc" (a calculation of the project),
@@ -40,11 +42,7 @@ ITEMS = {
 }
 
 # The report each workflow ends with (the Reports screen writes them; a report is never a step)
-REPORT_TITLES = {"site_check": "Site check record", "wind_resource": "Wind resource analysis",
-                 "measurements": "Measurements and data quality", "flow": "Wind flow and model comparison",
-                 "layout_energy": "Layout and energy estimate", "environment": "Environmental and permitting evidence",
-                 "scenarios": "Scenario comparison", "decision": "Decision record", "summary": "Project summary",
-                 "full": "Full project report"}
+REPORT_TITLES = {r[0]: r[1] for r in REPORTS}       # the one list of reports, in reporting.py
 
 # (item, optional). The order is the order of work.
 WORKFLOWS = (

@@ -813,3 +813,22 @@ ol.gw li.opt .gt b { font-weight: 600; color: var(--ink-2); }
 .still-open ul { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-2); display: grid; gap: 4px; }
 .kpi .kpi-caution { flex-basis: 100%; display: flex; gap: 6px; align-items: flex-start; color: var(--warning); font-size: 12px; line-height: 1.35; margin-top: 4px; text-align: left; }
 .kpi .kpi-caution svg { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+
+/* Reports (doc 61, part 5): one row per report, one action each */
+.reports-page table.reports { table-layout: fixed; width: 100%; }
+.reports-page table.reports col.c1 { width: 43%; }
+.reports-page table.reports col.c2 { width: 29%; }
+.reports-page table.reports col.c3 { width: 14%; }
+.reports-page table.reports col.c4 { width: 7.5em; }
+.reports-page table.reports td, .reports-page table.reports th { vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.reports-page table.reports .runstate { white-space: normal; align-items: flex-start; }
+.reports-page table.reports .runstate svg { flex: none; margin-top: 3px; }
+.reports-page table.reports td:last-child .btn { width: 100%; white-space: nowrap; overflow-wrap: normal; }
+.reports-page table.reports .runstate.none { font-weight: 400; }
+.reports-page table.reports td small { color: var(--muted); }
+.reports-page tr.cur td { background: var(--tint); }
+.reports-page tr.rep-points td { background: var(--raised); padding-top: 4px; }
+.reports-page .rep-files { margin-top: 6px; gap: 6px 12px; }
+.reports-page .rep-files a { font-size: 12.5px; }
+button.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--signal); text-decoration: underline; cursor: pointer; }
+button.linkish:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }

@@ -141,6 +141,10 @@ def record(project, question: str = "", decision: dict | None = None, made: date
         why = project.stale_reason(step)
         if why:
             opens.append(f"Step '{step}' is out of date and its figures are left out: {why}")
+    from . import review  # noqa: PLC0415
+    for st in review.stages(project, ls):            # the stage reviews' points: warnings, homes over the limits
+        if st["key"] != "explore":
+            opens += [x for x in st["open"] if x not in opens]
     question = question or "Does this site go to the next stage, and what has to be settled first?"
     html = ev.record_html(project.s["name"] or "Project", question, fs, ls, opens, APP_NOTICE, decision, made,
                           trace + [("Settings and step results", "project.json")])

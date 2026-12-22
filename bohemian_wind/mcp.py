@@ -90,6 +90,13 @@ TOOLS = [
                     "in order, and the report it ends with. With a project folder: the project's workflow, where each "
                     "item stands, and what 'Run workflow' would run.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}}},
+    {"name": "reports",
+     "description": "The reports a project can have (site check record, wind resource analysis, measurements and data quality, "
+                    "wind flow and model comparison, layout and energy estimate, environmental and permitting evidence, "
+                    "scenario comparison, decision record, project summary, full project report): what each holds, whether "
+                    "the calculations behind it are up to date and how many points are open. With create: write that one. "
+                    "A report runs no calculation, and one whose calculations are out of date is held back.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "create": {"type": "string"}}, "required": ["folder"]}},
     {"name": "list_tools",
      "description": "The engineering tools that run on their own, without a project: mast analysis, noise, shadow flicker, "
                     "site check and more. Each with its inputs. Use run_tool to run one.",
@@ -216,6 +223,14 @@ def call(name: str, args: dict) -> str:
     if name == "ask_bohemian":
         from . import assistant  # noqa: PLC0415
         return json.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]
+    if name == "reports":
+        from . import reporting  # noqa: PLC0415
+        if args.get("create"):
+            lines = []
+            got = reporting.create(project, str(args["create"]), log=lines.append)
+        else:
+            got = reporting.status(project)
+        return json.dumps({"reports": _short(got), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "get_provenance":
         return json.dumps(provenance.record(project), indent=1, default=str)[:MAX_TEXT]
     raise ValueError(f"Unknown tool {name!r}.")
