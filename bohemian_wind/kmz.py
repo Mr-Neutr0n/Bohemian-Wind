@@ -22,13 +22,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from . import ORG, __version__
+from . import __version__
 from .maps import WIND_COLOURS, _font, wind_class_labels, wind_rgb
+from .notices import ESTIMATE_NOTE as NOTICE
 from .terrain import Grid, utm
 
 NAVY, TEAL, INK, MUTED = "#222952", "#008781", "#16202A", "#4A5560"
-NOTICE = ("Developer estimate prepared by Bohemian Renewables with open-source tools. It is not an accredited or "
-          "bankable energy yield assessment and must not be used for financing decisions.")
 
 
 def _png(fig, dpi: int = 200, transparent: bool = False) -> bytes:
@@ -64,7 +63,7 @@ def legend_png(height_m: float) -> bytes:
     for i, (c, lab) in enumerate(zip(WIND_COLOURS, labels)):
         ax.add_patch(plt.Rectangle((0.08, 1.8 + i), 0.26, 0.86, facecolor=c, edgecolor="#9AA4AE", lw=0.4))
         ax.text(0.40, 1.8 + i + 0.43, lab, ha="left", va="center", fontsize=7.6, color=INK)
-    ax.text(0.5, n + 2.05, ORG, ha="center", va="center", fontsize=6.6, color=MUTED)
+    ax.text(0.5, n + 2.05, "Made with Bohemian Wind", ha="center", va="center", fontsize=6.6, color=MUTED)
     return _png(fig, dpi=180)
 
 
@@ -281,7 +280,7 @@ def mast_facts(name: str, site: dict, clim: dict, longterm: dict | None, height_
     if engine:
         facts += [("Map height", f"{height_m:g} m above ground"), ("Flow model", how), ("Cell size", cells)]
     else:                                         # no wind map yet: the file shows the mast alone
-        facts.append(("Wind map", "not made yet (step 3): this file shows the mast and its wind only"))
+        facts.append(("Wind map", "not made yet: this file shows the mast and its wind only"))
     facts.append(("Software", f"Bohemian Wind v{__version__}"))
     if clim.get("summary"):                       # step 1 read monthly summary tables (intake/summary.py)
         basis = ("monthly summary tables, no ten-minute record checked"
@@ -294,5 +293,5 @@ def mast_facts(name: str, site: dict, clim: dict, longterm: dict | None, height_
              f"Measurement period: {period}" + ("; from monthly summary tables" + ("" if clim.get("no_direction") else
                                                  ", directions from a reanalysis") if clim.get("summary") else ""),
              (f"Map: {how}; {'atlas cells of about 250 m' if engine == 'atlas' else f'{cell_m:g} m cells'}; {height_m:g} m above ground"
-              + (f"; {terrain}" if terrain else "")) if engine else "Wind map: not made yet (step 3)"]
+              + (f"; {terrain}" if terrain else "")) if engine else "Wind map: not made yet"]
     return facts, lines

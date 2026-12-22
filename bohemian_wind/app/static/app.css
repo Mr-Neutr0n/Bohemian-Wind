@@ -626,7 +626,7 @@ details.ask > summary h2 { display: inline; }
 .ask-figs { margin: 4px 0 4px 16px; padding: 0; font-size: 12px; }
 .ask-prop { border-left: 3px solid var(--warning); padding-left: 8px; margin: 6px 0; }
 .ask-form { display: flex; gap: 6px; margin-top: 8px; }
-.ask-form input { flex: 1; min-width: 0; }
+.ask-form input { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--line-strong); border-radius: 9px; padding: 7px 10px; min-height: 36px; }
 .mi-form { display: grid; gap: 4px; padding: 4px 10px 8px; font-size: 13px; }
 .sm3d-label { font: 700 11px/1 system-ui, sans-serif; color: #fff; background: #0b1f3a; padding: 2px 4px; border-radius: 4px; pointer-events: none; }
 #sm3d .maplibregl-canvas { outline: none; }
@@ -831,6 +831,11 @@ ol.gw li.opt .gt b { font-weight: 600; color: var(--ink-2); }
 .reports-page .rep-files { margin-top: 6px; gap: 6px 12px; }
 .reports-page .rep-files a { font-size: 12.5px; }
 /* a narrow canvas (both panels open on a small window): each report becomes a block, the columns one under another */
+.rep-by { margin-bottom: 14px; }
+.rep-by summary { cursor: pointer; font-size: 13.5px; }
+.rep-by summary span { color: var(--signal); margin-left: 8px; }
+.rep-by[open] summary { margin-bottom: 10px; }
+.rep-by .note { margin-bottom: 12px; }
 .reports-page { container-type: inline-size; }
 @container (max-width: 720px) {
   .reports-page table.reports, .reports-page table.reports tbody, .reports-page table.reports tr, .reports-page table.reports td { display: block; width: auto; }

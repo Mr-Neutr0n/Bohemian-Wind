@@ -16,7 +16,7 @@ import shutil
 from datetime import datetime
 from html import escape
 
-from . import APP_NOTICE
+from . import APP_NOTICE, issuer, notices
 
 # key, title, what it holds, calculations it needs, calculations it uses when they have run, the stages whose open points it lists
 REPORTS = (
@@ -127,6 +127,9 @@ def status(project, key: str | None = None):
                "Out of date: run " + ", ".join(stale) + " again first (Run workflow). Nothing out of date goes into a report." if stale and k != "full" else "")
         if k == "site_check" and not _site_check(project):
             why = "Needs a site check run in this project: open Site check in Explore and run it from the site's boundary."
+        if k == "measurements" and project.result("data") and not project.result("data").get("report"):
+            why = ("This mast is known from summary tables, so there are no records to report on. The wind resource analysis sets out "
+                   "what the tables say.")
         if nomast and k in NOT_WITHOUT_MAST:
             why = NOT_WITHOUT_MAST[k]
         pts = open_points(project, stg, all_stages)
@@ -172,6 +175,16 @@ def _relink(html: str, was, now) -> str:
     return re.sub(r"\b(src|href)=(['\"])([^'\"]*)\2", fix, html)
 
 
+def _from_now(html: str, project) -> str:
+    """A run's own page as a report of this project: it names who the report is from today, not on the day of the run."""
+    mine = issuer.line_html(issuer.details(project))
+    was = re.search(r'<div class="small prepared">.*?</div>(?:<div class="small">.*?</div>)?', html, re.S)
+    if was:
+        return html[:was.start()] + mine + html[was.end():]
+    at = html.find('<div class="notice">')
+    return html[:at] + mine + html[at:] if at >= 0 else html
+
+
 def _page(project, title: str, body: str, points: list) -> str:
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
     from . import __version__  # noqa: PLC0415
@@ -183,6 +196,7 @@ td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-ali
 .notice{{border:1px solid #c9b26a;background:#fbf6e3;padding:8px 10px;margin:12px 0}}.open{{border-left:3px solid #8a6d1a;padding-left:10px}}
 img{{max-width:100%}}</style></head><body>
 <h1>{e(project.s['name'])}: {e(title)}</h1><div class="small">Written {datetime.now():%d %B %Y, %H:%M} by Bohemian Wind {e(__version__)}.</div>
+{issuer.line_html(issuer.details(project))}
 <div class="notice">{e(APP_NOTICE)}</div>
 <h2>Open points</h2><ul class="open">{pts}</ul>
 {body}
@@ -219,9 +233,10 @@ def create(project, key: str, log=print) -> dict:
     elif k == "measurements":
         d = project.result("data")
         src = f / d["report"]
-        html = src.read_text(encoding="utf-8")
+        html = notices.refresh(src.read_text(encoding="utf-8"))
         block = ("<section style='border:1px solid #c9b26a;background:#fbf6e3;padding:8px 12px;margin:12px 0'><h2>Open points</h2><ul>"
-                 + ("".join(f"<li>{e(p)}</li>" for p in points) or "<li>None recorded.</li>") + "</ul></section>")
+                 + ("".join(f"<li>{e(p)}</li>" for p in points) or "<li>None recorded.</li>") + "</ul>"
+                 + issuer.line_html(issuer.details(project)) + "</section>")
         m = re.search(r"<body[^>]*>", html)
         html = html[:m.end()] + block + html[m.end():] if m else block + html
         out = project.path("reports", f"Measurements_and_data_quality_{s}.html")
@@ -278,7 +293,7 @@ def create(project, key: str, log=print) -> dict:
         files.append(review.report(project)["file"])
     elif k == "site_check":
         run = _site_check(project)
-        html = (run / "decision_record.html").read_text(encoding="utf-8")
+        html = _from_now(notices.refresh((run / "decision_record.html").read_text(encoding="utf-8")), project)
         target = project.path("reports", f"Site_check_record_{s}.html")
         if "<h2>Open points</h2>" not in html:            # a run from before the record put its open points at the top
             m = re.search(r"<body[^>]*>", html)
@@ -296,13 +311,19 @@ def create(project, key: str, log=print) -> dict:
 
 
 def main(argv, say=print) -> int:
-    """bohemian-wind reports FOLDER [--create KEY]: the reports and where each stands, or write one."""
+    """bohemian-wind reports FOLDER [--create KEY] [--name N --organisation O --logo FILE --prefix P --footer LINE]: the
+    reports and where each stands, or write one; the details say who the reports are from and are kept for the next."""
     from .project import Project, ProjectError  # noqa: PLC0415
     if not argv:
-        say("Usage: bohemian-wind reports FOLDER [--create KEY]   keys: " + ", ".join(KEYS))
+        say("Usage: bohemian-wind reports FOLDER [--create KEY] [--name N] [--organisation O] [--logo FILE] [--prefix P] [--footer LINE]\n"
+            "keys: " + ", ".join(KEYS))
         return 2
     try:
         project = Project.open(argv[0])
+        given = {k: argv[argv.index(f"--{k}") + 1] for k in (*issuer.FIELDS, "logo") if f"--{k}" in argv and argv.index(f"--{k}") + 1 < len(argv)}
+        if given:
+            issuer.save(project, given)
+        say(f"Prepared by: {issuer.who(issuer.details(project))}")
         if "--create" in argv:
             key = argv[argv.index("--create") + 1] if argv.index("--create") + 1 < len(argv) else ""
             out = create(project, key, log=say)
@@ -314,6 +335,6 @@ def main(argv, say=print) -> int:
             say(f"{r['key']:<14} {r['title']}: {state}; {r['open']} points open" + (f"  [{r['why_not']}]" if r["why_not"] else ""))
         say(APP_NOTICE)
         return 0
-    except (ProjectError, ReportError) as e:
+    except (ProjectError, ReportError, issuer.IssuerError) as e:
         say(f"ERROR: {e}")
         return 2

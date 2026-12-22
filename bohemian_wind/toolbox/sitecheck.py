@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .. import assumptions as assume
 from .. import evidence as ev
-from .. import sitecheck
+from .. import issuer, sitecheck
 from ..project import APP_NOTICE
 from . import Param, Tool, ToolError, common, register
 
@@ -145,7 +145,7 @@ def run(a: dict, out: Path, log) -> dict:
         name, "Is this site worth the next step: a visit, a land search and a measurement campaign?", facts, lines, opens, APP_NOTICE,
         made=datetime.now(), trace=[("Inputs, settings and versions", "run.json in this folder"), ("What the map showed", "site_check.geojson"),
                                     ("Screening profile", prof["name"])],
-        assumptions=atable),
+        assumptions=atable, by=issuer.details()),
         encoding="utf-8")
     common.write_csv(out / "evidence.csv", ["topic", "state", "count", "confidence", "source", "coverage", "note"],
                      [[x["topic"], x["state"], "" if x["count"] is None else x["count"], x["confidence"], x["source"], x["coverage"], x["note"]] for x in lines])
@@ -185,7 +185,7 @@ def run(a: dict, out: Path, log) -> dict:
         "cautions": cautions, "notes": cap["assumptions"] + ([res_["credit"]] if res_["credit"] else []),
         "files": [{"file": "decision_record.html", "what": "One page for the decision: figures, evidence, what is open"},
                   {"file": "site_check.geojson", "what": "The boundary and what the map showed, for a GIS program"},
-                  {"file": "boundary.geojson", "what": "The boundary alone: step 4 of a project takes it as the site boundary"},
+                  {"file": "boundary.geojson", "what": "The boundary alone: a project's layout takes it as the site boundary"},
                   {"file": "evidence.csv", "what": "The evidence lines"}] + [{"file": i["file"], "what": "The map"} for i in images],
         "images": images, "data": res_, "models_used": [],
     }

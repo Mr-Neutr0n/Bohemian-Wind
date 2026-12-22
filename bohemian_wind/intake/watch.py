@@ -16,7 +16,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from .. import DISCLAIMER
+from ..notices import is_notice
 from . import folder_signature
 
 STATUS_FILE = "intake/status.json"
@@ -54,7 +54,7 @@ def news(before: list, after: list) -> list:
             left[_kind(f)] -= 1
     out = []
     for f in after:
-        if f in was or f == DISCLAIMER or f.startswith("Data: "):
+        if f in was or is_notice(f) or f.startswith("Data: "):
             continue
         k = _kind(f)
         if left[k] > 0:

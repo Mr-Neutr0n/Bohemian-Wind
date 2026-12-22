@@ -55,7 +55,7 @@ def lines(project) -> list:
             out.append(ev.line("Wind", ev.UNKNOWN, clim["source"]["name"], "a model value at the reference point", ev.LOW,
                                "Not measured: modelled by the source, which may stand 15 % or more from a mast.", None, "wind"))
     else:
-        out.append(ev.line("Wind", ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "Step 1 has not been run.", None, "wind"))
+        out.append(ev.line("Wind", ev.UNKNOWN, "", "not asked", ev.UNASSESSED, "No wind data has been read yet.", None, "wind"))
     # what the project's files show
     homes, hname = _features(project, "receptors_file")
     fetched = project.result("buildings") or {}
@@ -110,10 +110,13 @@ def facts(project) -> tuple:
         sc = project.speed_scale(clim) if (lt or not project.measured(clim) or not project.result("longterm")) else None
         if sc:
             f.append((f"Mean wind speed at {clim['height_m']:g} m", f"{sc['mean_ws']:.2f} m/s", sc["short"]))
+        basis = (clim.get("summary") or {}).get("position_basis")
+        if basis:                                # a mast known from tables: how its position is known, wherever the project is judged
+            f.append(("Mast position", basis, "as stated with the summary tables"))
         trace.append(("Wind climate", d.get("climate") or ""))
     if lay:
         t = lay["turbine"]
-        f.append(("Layout", f"{lay['n_placed']} x {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW", f"generic turbine, hub {t['hub_m']:g} m; step 4"))
+        f.append(("Layout", f"{lay['n_placed']} x {t['rated_kw'] / 1000:g} MW = {lay['capacity_mw']:.1f} MW", f"generic turbine, hub {t['hub_m']:g} m; Layout and energy"))
         if lay.get("uncertainty"):
             u = lay["uncertainty"]
             f.append(("Net energy, P50", f"{lay['p50_gwh']:.0f} GWh a year", f"wake loss {lay['wake_loss_pct']:.1f} %, other losses {lay['other_loss_pct']:.1f} %"))
@@ -128,29 +131,30 @@ def facts(project) -> tuple:
         trace.append(("Layout and energy", "layout/layout.json, layout/turbines.csv"))
     if env:
         nz, fl = env["noise"], env["flicker"]
-        f.append(("Homes over the noise level", f"{nz['over_limit']:,} of {nz['n_receptors']:,}", "ISO 9613-2 screening; step 5"))
-        f.append(("Homes over a shadow flicker limit", f"{fl['over_limit']:,} of {fl['n_receptors']:,}", "worst case, astronomical; step 5"))
+        f.append(("Homes over the noise level", f"{nz['over_limit']:,} of {nz['n_receptors']:,}", "ISO 9613-2 screening; Noise and shadow flicker"))
+        f.append(("Homes over a shadow flicker limit", f"{fl['over_limit']:,} of {fl['n_receptors']:,}", "worst case, astronomical; Noise and shadow flicker"))
         trace.append(("Noise and shadow flicker", "environment/"))
     return f, trace
 
 
 def record(project, question: str = "", decision: dict | None = None, made: datetime | None = None) -> dict:
     """Write decision/decision_record.html in the project; returns {"file", "lines", "facts", "open"}."""
-    from .project import APP_NOTICE  # noqa: PLC0415
+    from . import issuer  # noqa: PLC0415
+    from .project import APP_NOTICE, STEP_NAMES  # noqa: PLC0415
     ls = lines(project)
     fs, trace = facts(project)
     opens = [f"{x['topic']}: {x['state']}. {x['note']}" for x in ev.weakest(ls)]
     for step in ("data", "longterm", "map", "layout", "environment"):
         why = project.stale_reason(step)
         if why:
-            opens.append(f"Step '{step}' is out of date and its figures are left out: {why}")
+            opens.append(f"{STEP_NAMES[step]} is out of date and its figures are left out: {why}")
     from . import review  # noqa: PLC0415
     for st in review.stages(project, ls):            # the stage reviews' points: warnings, homes over the limits
         if st["key"] != "explore":
             opens += [x for x in st["open"] if x not in opens]
     question = question or "Does this site go to the next stage, and what has to be settled first?"
     html = ev.record_html(project.s["name"] or "Project", question, fs, ls, opens, APP_NOTICE, decision, made,
-                          trace + [("Settings and step results", "project.json")])
+                          trace + [("Settings and results", "project.json")], by=issuer.details(project))
     path = project.path("decision", "decision_record.html")
     path.write_text(html, encoding="utf-8")
     return {"file": project.rel(path), "lines": ls, "facts": fs, "open": opens, "counts": ev.counts(ls)}

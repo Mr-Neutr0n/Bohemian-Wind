@@ -54,11 +54,11 @@ GWA_CREDIT = ("Wind atlas: data obtained from the Global Wind Atlas 4.0, a free,
               "operated by the Technical University of Denmark (DTU). The Global Wind Atlas 4.0 is released in partnership "
               "with the World Bank Group, utilizing data provided by Vortex, using funding provided by the Energy Sector "
               "Management Assistance Program (ESMAP). globalwindatlas.info; CC BY 4.0; Davis et al. (2023), Bull. Amer. "
-              "Meteor. Soc., doi:10.1175/BAMS-D-21-0075.1. Changed: scaled to mast measurements by Bohemian Renewables.")
-GWA_CHANGED = " Changed: scaled to mast measurements by Bohemian Renewables."
+              "Meteor. Soc., doi:10.1175/BAMS-D-21-0075.1. Changed: scaled to mast measurements with Bohemian Wind.")
+GWA_CHANGED = " Changed: scaled to mast measurements with Bohemian Wind."
 TERRAIN_CREDIT = "Terrain: SRTM data courtesy of the U.S. Geological Survey, via Terrain Tiles on AWS (Mapzen/Tilezen)."
 POWER_CREDIT = "Long-term index: NASA Langley Research Center POWER Project (MERRA-2 monthly wind speed at 50 m)."
-DISCLAIMER = ("[COMPLIANCE] Screening map prepared by Bohemian Renewables with open-source tools and public data. "
+DISCLAIMER = ("[COMPLIANCE] Screening map prepared by the user with Bohemian Wind, free open-source software, and public data. "
               "It is not a flow model, not an accredited or bankable assessment, and must not be used for financing decisions.")
 
 

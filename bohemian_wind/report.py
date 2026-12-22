@@ -18,7 +18,7 @@ import pandas as pd  # noqa: E402
 import matplotlib.dates as mdates  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from . import APP_NAME, DISCLAIMER, ORG, __version__  # noqa: E402
+from . import APP_NAME, DISCLAIMER, __version__  # noqa: E402
 from .points import VISIT_PAD  # noqa: E402
 from .qc import (FLAG_ORDER, FLAG_TEXT, NO_SIGNAL_V, PRESSURE_BAND_HPA, STUCK_RECORDS,  # noqa: E402
                  maintenance_mask, site_pressure)
@@ -503,7 +503,7 @@ def write_html(path: Path, ctx: dict) -> None:
 
     parts = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>{html.escape(name)} – met mast data screening</title><style>{CSS}</style></head><body><main>",
              f"<h1>{html.escape(name)}: met mast data screening</h1>",
-             f"<p class='muted'>{html.escape(ORG)} · {APP_NAME} v{__version__} · generated {ctx['generated']}</p>",
+             f"<p class='muted'>{APP_NAME} v{__version__} · generated {ctx['generated']}</p>",
              f"<div class='flag'><b>[COMPLIANCE]</b> {html.escape(DISCLAIMER)}</div>",
              f"<div class='cards'>{card_html}</div>",
              ("<h2>Findings to check</h2><div class='find'><ul>" + "".join(f"<li>{x}</li>" for x in find) + "</ul></div>"

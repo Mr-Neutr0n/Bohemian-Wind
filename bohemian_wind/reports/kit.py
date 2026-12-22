@@ -1,7 +1,7 @@
-"""Word documents in the Bohemian Renewables house template.
+"""Word documents from the program's report template.
 
-template.docx beside this file carries the house styles, the header with the logo and the footer; this module
-fills it: a cover, document control, numbered headings, tables with the teal header row, figures with captions,
+template.docx beside this file carries the styles, the line under the header and the page foot; this module fills it
+with the name, the logo and the foot line of whoever made the report (issuer.py): a cover, document control, numbered headings, tables with the teal header row, figures with captions,
 and the notice every estimate carries. Needs the python-docx package.
 """
 from __future__ import annotations
@@ -10,16 +10,13 @@ import io
 from datetime import datetime
 from pathlib import Path
 
-from .. import ORG, __version__
+from .. import __version__, issuer
+from ..notices import ESTIMATE_NOTE as NOTICE    # [COMPLIANCE] on the cover and under every estimate; never removed
 
 TEMPLATE = Path(__file__).with_name("template.docx")
-LOGO = Path(__file__).resolve().parents[1] / "app" / "static" / "img" / "bohemian-logo.png"
 NAVY, TEAL, TINT, GREY, AMBER_FILL, AMBER = "222952", "008781", "E6F3F2", "7F7F7F", "FFF6DD", "EDA100"
 BULLET_NUM_ID = 8                     # a round-bullet list of the template
 TEXT_W_CM = 15.9                      # A4 less the template's margins
-# [COMPLIANCE] Printed on the cover and under every estimate. Do not remove or soften.
-NOTICE = ("Developer estimate prepared by Bohemian Renewables with open-source tools. It is not an accredited or "
-          "bankable energy yield assessment and must not be used for financing decisions.")
 
 
 class ReportError(RuntimeError):
@@ -35,9 +32,10 @@ def available() -> bool:
 
 
 class Report:
-    def __init__(self, kind: str, project: str, doc_id: str, lines: list | None = None, date: datetime | None = None):
+    def __init__(self, kind: str, project: str, doc_id: str, lines: list | None = None, date: datetime | None = None,
+                 by: dict | None = None):
         """kind: the report's name on the cover ("Wind Resource Analysis"); project: the project's name;
-        lines: further cover lines (mast, place)."""
+        lines: further cover lines (mast, place); by: who the report is from (issuer.details), else nobody named."""
         try:
             from docx import Document  # noqa: PLC0415
         except ImportError as e:
@@ -45,33 +43,61 @@ class Report:
         if not TEMPLATE.is_file():
             raise ReportError(f"The report template is missing: {TEMPLATE}")
         self.doc = Document(str(TEMPLATE))
-        self.kind, self.project, self.doc_id = kind, project, doc_id
+        self.by = by or {}
+        self.kind, self.project, self.doc_id = kind, project, f"{self.by.get('prefix') or ''}{doc_id}"
         self.date = date or datetime.now()
         self.n_fig = self.n_tab = 0
         self._foot()
         self.doc.core_properties.title = f"{kind}: {project}"
-        self.doc.core_properties.author = ORG
+        self.doc.core_properties.author = self.doc.core_properties.last_modified_by = issuer.who(self.by)
+        self._from()
         self.doc.core_properties.created = self.doc.core_properties.modified = self.date
         self._cover(lines or [])
 
     # ---------- pieces of the page ----------
+
+    @staticmethod
+    def _dated(p, text: str) -> None:
+        """The document's number and date where the template says [Month Year]; the page number beside it stays."""
+        for r in p.runs:
+            if "[Month Year]" in r.text:
+                r.text = text
 
     def _foot(self) -> None:
         text = f"{self.doc_id}  ·  {self.date:%d %B %Y}"
         for sec in self.doc.sections:
             for part in (sec.footer, sec.first_page_footer, sec.header, sec.first_page_header):
                 for p in part.paragraphs:
-                    if "[Month Year]" in p.text:
-                        for r in p.runs[1:]:
-                            r.text = ""
-                        p.runs[0].text = text
+                    self._dated(p, text)
                 for tb in part.tables:
                     for cell in tb._cells:
                         for p in cell.paragraphs:
-                            if "[Month Year]" in p.text:
-                                for r in p.runs[1:]:
-                                    r.text = ""
-                                p.runs[0].text = text
+                            self._dated(p, text)
+
+    def _from(self) -> None:
+        """The header and the page foot of whoever made the report: the logo, or the name where there is none, above the
+        header's line, and the foot line in the middle of the foot. Nothing where nothing was given."""
+        from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: PLC0415
+        from docx.shared import Cm, Pt  # noqa: PLC0415
+        head = self.by.get("organisation") or self.by.get("name") or ""
+        for sec in self.doc.sections:
+            for part in (sec.header, sec.first_page_header):
+                if not (self.by.get("logo") or head):
+                    continue
+                p = part.paragraphs[0].insert_paragraph_before()
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
+                if self.by.get("logo"):
+                    pic = p.add_run().add_picture(self.by["logo"], height=Cm(0.8))
+                    if pic.width > Cm(4.5):                                      # a wide logo: as wide as fits, lower
+                        pic.height, pic.width = int(pic.height * Cm(4.5) / pic.width), Cm(4.5)
+                else:
+                    self._run(p, head, size=8, colour=TEAL)
+            for part in (sec.footer, sec.first_page_footer):
+                if self.by.get("footer"):
+                    p = part.add_paragraph(style=part.paragraphs[0].style)
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    self._run(p, self.by["footer"], size=8, colour=NAVY)
 
     def _run(self, p, text: str, *, bold=False, italic=False, size=None, colour=None):
         from docx.shared import Pt, RGBColor  # noqa: PLC0415
@@ -103,20 +129,24 @@ class Report:
         for ln in lines:
             self._para(ln, align="center", size=11, colour=GREY, after=2)
         self._para(f"{self.doc_id}  ·  Rev 00", align="center", size=9, colour=TEAL, before=6, after=40)
-        if LOGO.is_file():
-            p = self._para(align="center", after=40)
-            p.add_run().add_picture(str(LOGO), width=Cm(9.5))
+        if self.by.get("logo"):
+            p = self._para(align="center", after=18)
+            pic = p.add_run().add_picture(self.by["logo"], width=Cm(9.5))
+            if pic.height > Cm(5):                                               # a square or tall logo
+                pic.width, pic.height = int(pic.width * Cm(5) / pic.height), Cm(5)
+        self._para(f"Prepared by {issuer.who(self.by)}" if issuer.named(self.by) else issuer.NOT_NAMED, align="center", size=11,
+                   colour=NAVY, after=22)
         self._para(f"{self.date:%B %Y}", align="center", italic=True, size=11, colour=GREY, after=60)
         self.flag(NOTICE)
         self._cover_end = self.page_break()
 
-    def control(self, prepared: str = "Bohemian Wind", basis: list | None = None) -> None:
+    def control(self, basis: list | None = None) -> None:
         """Document control and what the document rests on."""
         self.title("Document control")
-        self.table(["Rev", "Date", "Description", "Prepared with", "Reviewed", "Approved"],
-                   [["00", f"{self.date:%d/%m/%Y}", "First issue, generated from the project's results", prepared, "", ""]],
+        self.table(["Rev", "Date", "Description", "Prepared by", "Reviewed", "Approved"],
+                   [["00", f"{self.date:%d/%m/%Y}", "First issue, generated from the project's results", issuer.who(self.by), "", ""]],
                    widths=[1.2, 2.3, 5.6, 2.9, 1.9, 2.0], caption=None)
-        self.small(f"{ORG}. Generated by Bohemian Wind v{__version__}, open-source software. A person named under "
+        self.small(f"Generated by Bohemian Wind v{__version__}, free open-source software. A person named under "
                    "Reviewed and Approved takes the document as their own; until then it is a machine-made draft.")
         if basis:
             self.title("What this document rests on")
@@ -304,7 +334,8 @@ class Report:
         self._para(after=4)
 
     def figure(self, image, caption: str, width_cm: float = 15.0) -> None:
-        """image: PNG bytes, or the path of a picture."""
+        """image: PNG bytes, or the path of a picture. A map (a picture from the project's folder) says under it who
+        prepared it, when a name was given."""
         from docx.shared import Cm  # noqa: PLC0415
         if image is None:
             return
@@ -312,6 +343,8 @@ class Report:
             if not Path(image).is_file():
                 return
             src = str(image)
+            if issuer.named(self.by):
+                caption += f". Prepared by {issuer.who(self.by)}"
         else:
             src = io.BytesIO(image)
         p = self._para(align="center", after=0, keep=True)

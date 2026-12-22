@@ -102,11 +102,12 @@ def text(lines: list) -> str:
 
 def record_html(title: str, question: str, facts: list, lines: list, open_points: list, notice: str,
                 decision: dict | None = None, made: datetime | None = None, trace: list | None = None,
-                assumptions: dict | None = None) -> str:
+                assumptions: dict | None = None, by: dict | None = None) -> str:
     """One page: the question, the figures with where each comes from, the evidence lines, what is open, and a place
-    for the decision. facts: [(label, value, where it comes from)]; trace: [(what, file or run)]."""
+    for the decision. by: who it is from (issuer.details). facts: [(label, value, where it comes from)]; trace: [(what, file or run)]."""
     made = made or datetime.now()
     d = decision or {}
+    from . import issuer  # noqa: PLC0415
     e = lambda v: escape(str(v if v is not None else ""))  # noqa: E731
     colour = {PRESENT: "#1d6f5c", ABSENT: "#1d6f5c", NONE_MAPPED: "#8a6d1a", CONFLICTING: "#a33a2a", UNKNOWN: "#666"}
     rows = "".join(
@@ -128,6 +129,7 @@ td,th{{border-bottom:1px solid #ddd;padding:5px 8px;text-align:left;vertical-ali
 .notice{{border:1px solid #c9b26a;background:#fbf6e3;padding:8px 10px;margin:12px 0}}.small{{color:#555;font-size:12px}}
 .box{{border:1px solid #bbb;padding:10px;min-height:52px}}@media print{{body{{margin:0}}}}</style></head><body>
 <h1>{e(title)}: decision record</h1><div class="small">Written {made:%d %B %Y, %H:%M}. One page: what was asked, what is known, what is not.</div>
+{issuer.line_html(by or {})}
 <div class="notice">{e(notice)}</div>
 <h2>The question</h2><p>{e(question)}</p>
 <h2>Open points</h2><p class="small">Open before a decision rests on this.</p><ul>{opens}</ul>

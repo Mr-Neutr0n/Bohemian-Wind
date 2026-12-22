@@ -28,7 +28,7 @@ MAX_TEXT = 60_000          # characters of a result handed to the assistant at o
 _FOLDER = {"type": "string", "description": "The project folder (the one that holds project.json)."}
 TOOLS = [
     {"name": "project_status",
-     "description": "The state of a Bohemian Wind project: its name, each of the six steps with its status (done, out of "
+     "description": "The state of a Bohemian Wind project: its name, each of its calculations with its status (done, out of "
                     "date, ready, waiting), when it ran and why it is out of date. Start here.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}},
     {"name": "run_steps",
@@ -59,7 +59,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}},
     {"name": "new_scenario",
      "description": "A new scenario from a kept one, with turbines removed (remove: [\"T07\"]) or moved (moves: [{id, east, north}] in "
-                    "metres). The base stays as it was; step 4 then takes the new positions as given and must be run.",
+                    "metres). The base stays as it was; Layout and energy then takes the new positions as given and must be run.",
      "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "base": {"type": "string"}, "new": {"type": "string"},
                                                       "remove": {"type": "array", "items": {"type": "string"}},
                                                       "moves": {"type": "array", "items": {"type": "object"}}},
@@ -95,8 +95,12 @@ TOOLS = [
                     "wind flow and model comparison, layout and energy estimate, environmental and permitting evidence, "
                     "scenario comparison, decision record, project summary, full project report): what each holds, whether "
                     "the calculations behind it are up to date and how many points are open. With create: write that one. "
-                    "A report runs no calculation, and one whose calculations are out of date is held back.",
-     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "create": {"type": "string"}}, "required": ["folder"]}},
+                    "A report runs no calculation, and one whose calculations are out of date is held back. With details: who the "
+                    "reports are from (the user's own name, never invented), kept in the project and on this computer.",
+     "inputSchema": {"type": "object", "properties": {"folder": _FOLDER, "create": {"type": "string"},
+                     "details": {"type": "object", "properties": {
+                         "name": {"type": "string"}, "organisation": {"type": "string"}, "logo": {"type": "string", "description": "path of a PNG or JPEG"},
+                         "prefix": {"type": "string"}, "footer": {"type": "string"}}}}, "required": ["folder"]}},
     {"name": "list_tools",
      "description": "The engineering tools that run on their own, without a project: mast analysis, noise, shadow flicker, "
                     "site check and more. Each with its inputs. Use run_tool to run one.",
@@ -133,7 +137,7 @@ def _short(obj, depth=0):
 
 def call(name: str, args: dict) -> str:
     from . import provenance  # noqa: PLC0415
-    from .project import STEPS, Project  # noqa: PLC0415
+    from .project import STEP_NAMES, STEPS, Project  # noqa: PLC0415
     if name == "list_tools":
         from . import toolbox  # noqa: PLC0415
         return json.dumps({"tools": toolbox.listing(), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
@@ -185,7 +189,7 @@ def call(name: str, args: dict) -> str:
             raise ValueError(f"Unknown step {step!r}. The steps are: {', '.join(STEPS)}.")
         res = project.result(step)
         if not res:
-            return f"Step {step} has not been run in this project."
+            return f"{STEP_NAMES[step]} has not been run in this project."
         memo = {}
         return json.dumps({"step": step, "status": project.status(step, memo), "result": _short(res), "notice": APP_NOTICE},
                           indent=1, default=str)[:MAX_TEXT]
@@ -224,13 +228,15 @@ def call(name: str, args: dict) -> str:
         from . import assistant  # noqa: PLC0415
         return json.dumps(assistant.ask(project, str(args.get("question") or "")), indent=1, default=str)[:MAX_TEXT]
     if name == "reports":
-        from . import reporting  # noqa: PLC0415
+        from . import issuer, reporting  # noqa: PLC0415
+        if isinstance(args.get("details"), dict):
+            issuer.save(project, {k: v for k, v in args["details"].items() if k in (*issuer.FIELDS, "logo")})
         if args.get("create"):
             lines = []
             got = reporting.create(project, str(args["create"]), log=lines.append)
         else:
             got = reporting.status(project)
-        return json.dumps({"reports": _short(got), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
+        return json.dumps({"reports": _short(got), "prepared_by": issuer.who(issuer.details(project)), "notice": APP_NOTICE}, indent=1, default=str)[:MAX_TEXT]
     if name == "get_provenance":
         return json.dumps(provenance.record(project), indent=1, default=str)[:MAX_TEXT]
     raise ValueError(f"Unknown tool {name!r}.")
@@ -249,7 +255,7 @@ def handle(msg: dict) -> dict | None:
         asked = params.get("protocolVersion")
         return ok({"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {}},
                    "serverInfo": {"name": "bohemian-wind", "version": __version__},
-                   "instructions": "Bohemian Wind runs on the user's own computer. Results are developer estimates: repeat "
+                   "instructions": "Bohemian Wind runs on the user's own computer. Results are screening estimates: repeat "
                                    "the notice that comes with them, and never present them as bankable or accredited. Take "
                                    "every figure from the tools; do not work one out yourself."})
     if method == "ping":

@@ -19,6 +19,7 @@ from . import assumptions as assume
 from . import evidence as ev
 from .environment import constraints
 from .environment.constraints import Feature
+from .notices import MAP_FOOT
 from .terrain import Grid, metres_per_degree
 
 OSM_NAME = "OpenStreetMap"
@@ -412,8 +413,7 @@ def draw(path, grid: Grid, res: dict, boundary: list, title: str = "Site check")
     ax.set_xlabel("km east of the centre of the boundary")
     ax.set_ylabel("km north of the centre of the boundary")
     ax.set_title(title, loc="left", fontsize=11, fontweight="bold")
-    fig.text(0.01, 0.01, "Developer screening from public maps, Bohemian Renewables. Not an accredited or bankable assessment. "
-             + (res.get("credit") or ""), fontsize=6.5, color="#555")
+    fig.text(0.01, 0.01, MAP_FOOT + " " + (res.get("credit") or ""), fontsize=6.5, color="#555")
     fig.tight_layout(rect=(0, 0.02, 1, 1))
     fig.savefig(path)
     plt.close(fig)

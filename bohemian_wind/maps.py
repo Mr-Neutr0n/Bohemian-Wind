@@ -20,7 +20,7 @@ from matplotlib.colors import BoundaryNorm, ListedColormap  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Circle, Patch  # noqa: E402
 
-from . import ORG
+from .notices import FOOT
 from .terrain import Grid
 
 THEMES = {
@@ -69,7 +69,6 @@ def wind_rgb(mean_ws) -> np.ndarray:
 
 
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}   # fixed in both themes
-FOOT = "Developer estimate, Bohemian Renewables, open-source tools. Not an accredited or bankable assessment."
 
 
 _FONT = None
@@ -360,7 +359,3 @@ def buildings_map(rows: list, path, *, half_km: float, theme: str = "dark", titl
     ax.set_ylim(-half_km, half_km)
     ax.set_aspect("equal")
     return _save(fig, path)
-
-
-def credit_line(*credits: str) -> str:
-    return " ".join(c for c in credits if c) + f" Prepared by {ORG}."
